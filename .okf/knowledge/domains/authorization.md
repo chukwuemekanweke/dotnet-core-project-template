@@ -81,7 +81,9 @@ PostgreSQL transaction-scoped advisory lock. Reconciliation is idempotent, remov
 permission claims, preserves unrelated claims and user-role membership, and runs after EF migrations.
 Initial Administrator bootstrap targets an existing verified user by GUID from privileged deployment
 configuration. A role claim marker makes bootstrap globally one-time; recovery requires deliberate
-removal of the marker through controlled database maintenance before rerunning the migrator.
+removal of the marker through controlled database maintenance before rerunning the migrator. Production
+bootstrap configuration is owned by `src/BackendProjectTemplate.DatabaseMigrator/appsettings.Production.json`;
+WebAPI appsettings do not opt into administrator bootstrap.
 
 CAF-BE-017 administrative user security mutations share a PostgreSQL transaction-scoped advisory lock.
 Locking an Administrator and removing the Administrator role count usable (verified, non-deleted,

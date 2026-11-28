@@ -38,7 +38,8 @@ configuration precedence validator and installs the console lifetime), awaits
 `0` is the only success signal. A failure or a cancellation (SIGTERM/Ctrl+C) of `ApplicationStopping` returns
 `1`. Configuration and production-secret failures throw before the host is built and end the process with the
 runtime's nonzero unhandled-exception code. `When_StartingHostInProductionWithoutSecrets_Should` relies on that
-throw.
+throw. The project publishes `appsettings*.json`; environment-specific files may supply non-secret migrator
+options, while production connection strings and other runtime secrets remain KeyPerFile-only.
 
 Never reintroduce a keep-alive loop, HTTP endpoints, health checks or a migration "state" for the migrator.
 Orchestrators must not treat a running migrator as successful. Keep the runner free of process concerns.
