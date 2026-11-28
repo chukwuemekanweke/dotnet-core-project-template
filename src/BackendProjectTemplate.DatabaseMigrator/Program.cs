@@ -18,9 +18,8 @@ builder.AddProductionSecrets(
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddPostgresWritePersistence(builder.Configuration);
 builder.Services.AddIdentityUserManagement(builder.Configuration);
-// Telemetry is wired only when an OTLP endpoint is configured (deployments also set OpenTelemetry:ServiceName; this
-// project ships no appsettings.json). Disposing the host below shuts the providers down, which flushes the batch
-// exporters before this short-lived process exits.
+// Telemetry is wired only when an OTLP endpoint is configured (deployments also set OpenTelemetry:ServiceName).
+// Disposing the host below shuts the providers down, which flushes the batch exporters before this short-lived process exits.
 if (!string.IsNullOrWhiteSpace(builder.Configuration["OpenTelemetry:OtlpEndpoint"]))
 {
     builder.Services.AddBackendTelemetry(builder.Configuration);
