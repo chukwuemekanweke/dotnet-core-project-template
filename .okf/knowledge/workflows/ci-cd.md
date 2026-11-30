@@ -139,6 +139,10 @@ own tests.
   development stack defaults them to the user portal's `/billing/checkout/success` and `/cancelled` pages on
   `template-user.chidelu.com`, and production reads optional `BACHS_SUCCESS_URL`/`BACHS_CANCEL_URL` from
   `stack.env` (empty = no return URL sent). Bachs rejects localhost/private-network URLs.
+- KYCAID is enabled by default in the development deployment for WebAPI session creation and Jobs
+  reconciliation. Compose supplies the development form ID, which the host may override with the non-secret
+  `KYCAID_FORM_ID`; the API key remains a service-isolated runtime secret for both hosts.
+  `KYCAID_ENABLED=false` is the explicit development opt-out. Production remains disabled by default.
 - Runtime-secret instances `bpt-dev-{webapi,consumer,jobs,migrator}` (Doppler project
   `backend-project-template`, configs `dev_*`, groups 21001–21004, environment segment `dev`);
   `deploy/stack.development.env.example` must carry the same group ids as the host `stack.env`.
