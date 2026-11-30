@@ -64,8 +64,8 @@ services:
       ObjectStorage__CloudflareR2__PublicBucketName: ${CLOUDFLARE_R2_PUBLIC_BUCKET_NAME:-prod-public-weur}
       ObjectStorage__CloudflareR2__PrivateBucketName: ${CLOUDFLARE_R2_PRIVATE_BUCKET_NAME:-prod-private-weur}
       ObjectStorage__CloudflareR2__PublicBaseUrl: ${CLOUDFLARE_R2_PUBLIC_BASE_URL:-https://pub-0c671c99962543c1a440d1d9f1ce3a90.r2.dev}
-      Kyc__Kycaid__Enabled: ${KYCAID_ENABLED:-false}
-      Kyc__Kycaid__FormId: ${KYCAID_FORM_ID:-}
+      Kyc__Kycaid__Enabled: ${KYCAID_ENABLED:-true}
+      Kyc__Kycaid__FormId: ${KYCAID_FORM_ID:-6427a3331b0af143ba18b05540db6abb36fc}
       Payments__Credo__PublicKey: ${CREDO_PUBLIC_KEY:-}
       Payments__SafeHaven__SettlementAccountNumber: ${SAFEHAVEN_SETTLEMENT_ACCOUNT_NUMBER:-}
       Payments__SafeHaven__AutoSweepAccountNumber: ${SAFEHAVEN_AUTO_SWEEP_ACCOUNT_NUMBER:-}
@@ -188,8 +188,8 @@ services:
       Messaging__RabbitMq__VirtualHost: ${RABBITMQ_VIRTUAL_HOST:-/}
       Messaging__RabbitMq__EventsExchange: x.events.backendprojecttemplate
       Messaging__RabbitMq__CommandsExchange: x.commands.backendprojecttemplate
-      Kyc__Kycaid__Enabled: ${KYCAID_ENABLED:-false}
-      Kyc__Kycaid__FormId: ${KYCAID_FORM_ID:-}
+      Kyc__Kycaid__Enabled: ${KYCAID_ENABLED:-true}
+      Kyc__Kycaid__FormId: ${KYCAID_FORM_ID:-6427a3331b0af143ba18b05540db6abb36fc}
       Payments__Credo__PublicKey: ${CREDO_PUBLIC_KEY:-}
       Payments__SafeHaven__SettlementAccountNumber: ${SAFEHAVEN_SETTLEMENT_ACCOUNT_NUMBER:-}
       Payments__SafeHaven__AutoSweepAccountNumber: ${SAFEHAVEN_AUTO_SWEEP_ACCOUNT_NUMBER:-}
