@@ -18,6 +18,9 @@ public sealed class IdentityUserService(UserManager<AppUser> userManager) : IAut
     public Task<string> GetSecurityStampAsync(AppUser user) =>
         userManager.GetSecurityStampAsync(user);
 
+    public async Task<IReadOnlyList<string>> GetRolesAsync(AppUser user) =>
+        [.. await userManager.GetRolesAsync(user)];
+
     public Task<bool> GetTwoFactorEnabledAsync(AppUser user) =>
         userManager.GetTwoFactorEnabledAsync(user);
 

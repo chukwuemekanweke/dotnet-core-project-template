@@ -30,7 +30,7 @@ public sealed class WhenCompletingChallengeWithRecoveryCode_Should
             .Returns(IdentityResult.Success);
         context.StakeholderRepository.FirstOrDefaultAsync(
             Arg.Any<ISpecification<Stakeholder>>(), Arg.Any<CancellationToken>()).Returns(stakeholder);
-        context.AccessTokenService.Generate(user, stakeholder.Id, Arg.Any<Guid>())
+        context.AccessTokenService.Generate(user, stakeholder.Id, Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<string>>())
             .Returns(new AccessToken("access", context.Clock.GetUtcNow().AddMinutes(5)));
         context.RefreshTokenService.IssueAsync(user, Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(),
             Arg.Any<CancellationToken>())

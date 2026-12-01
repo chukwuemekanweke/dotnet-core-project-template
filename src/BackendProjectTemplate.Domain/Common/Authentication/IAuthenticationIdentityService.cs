@@ -9,6 +9,7 @@ public interface IAuthenticationIdentityService
     Task<AppUser?> FindByEmailAsync(string email);
     Task<AppUser?> FindByLoginAsync(string loginProvider, string providerKey);
     Task<string> GetSecurityStampAsync(AppUser user);
+    Task<IReadOnlyList<string>> GetRolesAsync(AppUser user);
     Task<bool> GetTwoFactorEnabledAsync(AppUser user);
     Task<string?> GetAuthenticatorKeyAsync(AppUser user);
     Task<IdentityResult> ResetAuthenticatorKeyAsync(AppUser user);

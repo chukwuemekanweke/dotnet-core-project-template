@@ -59,7 +59,7 @@ internal sealed class AuthenticationFlowTestContext
     public IRepository<Stakeholder> StakeholderRepository { get; } = Substitute.For<IRepository<Stakeholder>>();
     public StakeholderResolver StakeholderResolver => new(StakeholderRepository);
     public RegistrationCountryValidator RegistrationCountryValidator => new(CountryRepository, IpGeolocationService);
-    public AuthenticationSessionIssuer SessionIssuer => new(AccessTokenService, RefreshTokenService, SessionService);
+    public AuthenticationSessionIssuer SessionIssuer => new(IdentityService, AccessTokenService, RefreshTokenService, SessionService);
     public PasswordCredentialVerifier PasswordCredentialVerifier => new(IdentityService);
     public IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>();
     public IUnitOfWorkTransaction Transaction { get; } = Substitute.For<IUnitOfWorkTransaction>();
@@ -73,6 +73,7 @@ internal sealed class AuthenticationFlowTestContext
                 (string)call[2], null, null, null, Clock.GetUtcNow(), (DateTimeOffset)call[3]));
         UnitOfWork.BeginTransactionAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(Transaction));
+        IdentityService.GetRolesAsync(Arg.Any<AppUser>()).Returns(Array.Empty<string>());
         IdentityService.CreateAsync(Arg.Any<AppUser>()).Returns(IdentityResult.Success);
         IdentityService.AddLoginAsync(Arg.Any<AppUser>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>())
             .Returns(IdentityResult.Success);

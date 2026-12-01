@@ -48,7 +48,7 @@ public sealed class WhenVerifyingOtpWithConcurrentConfirmation_Should
 
         result.Status.ShouldBe(SignUpOtpStatus.AlreadyVerified);
         result.Tokens.ShouldBeNull();
-        context.AccessTokenService.DidNotReceiveWithAnyArgs().Generate(default!, default, default);
+        context.AccessTokenService.DidNotReceiveWithAnyArgs().Generate(default!, default, default, default!);
         await context.RefreshTokenService.DidNotReceiveWithAnyArgs().IssueAsync(
             default!,
             default(Guid),

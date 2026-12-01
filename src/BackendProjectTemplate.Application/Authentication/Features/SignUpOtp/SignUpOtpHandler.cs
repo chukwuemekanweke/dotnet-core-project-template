@@ -90,7 +90,8 @@ public sealed class SignUpOtpHandler(
 
         var session = await sessionService.CreateAsync(stakeholder, request.IpAddress,
             request.UserAgent, refreshTokenService.GetExpiry(AuthenticationOtpDefaults.EmailConfirmationSessionLifetime), cancellationToken);
-        var accessToken = accessTokenService.Generate(user, stakeholder.Id, session.Id);
+        var roles = await identityService.GetRolesAsync(user);
+        var accessToken = accessTokenService.Generate(user, stakeholder.Id, session.Id, roles);
         var refreshToken = await refreshTokenService.IssueAsync(
             user,
             session.Id,

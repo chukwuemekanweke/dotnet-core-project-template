@@ -62,7 +62,7 @@ internal sealed class AuthenticationControllerTestContext
     public IUnitOfWorkTransaction Transaction { get; } = Substitute.For<IUnitOfWorkTransaction>();
     public StakeholderResolver StakeholderResolver => new(StakeholderRepository);
     public RegistrationCountryValidator RegistrationCountryValidator => new(CountryRepository, IpGeolocationService);
-    public AuthenticationSessionIssuer SessionIssuer => new(AccessTokenService, RefreshTokenService, SessionService);
+    public AuthenticationSessionIssuer SessionIssuer => new(IdentityService, AccessTokenService, RefreshTokenService, SessionService);
     public PasswordCredentialVerifier PasswordCredentialVerifier => new(IdentityService);
 
     public AuthenticationControllerTestContext()
@@ -77,6 +77,7 @@ internal sealed class AuthenticationControllerTestContext
         CurrentActor.FlowId.Returns(Guid.CreateVersion7().ToString("N"));
         UnitOfWork.BeginTransactionAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(Transaction));
+        IdentityService.GetRolesAsync(Arg.Any<AppUser>()).Returns(Array.Empty<string>());
         IdentityService.AccessFailedAsync(Arg.Any<AppUser>()).Returns(IdentityResult.Success);
         IdentityService.ResetAccessFailedCountAsync(Arg.Any<AppUser>()).Returns(IdentityResult.Success);
         CountryRepository.GetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())

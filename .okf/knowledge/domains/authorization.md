@@ -20,6 +20,7 @@ code_refs:
     - src/BackendProjectTemplate.WebAPI/Features/Authentication/AdminUsers/**
     - src/BackendProjectTemplate.Infrastructure/Authorization/**
     - src/BackendProjectTemplate.Infrastructure/Authentication/ServiceCollectionExtensions.cs
+    - src/BackendProjectTemplate.Infrastructure/Authentication/JwtTokenGenerator.cs
     - src/BackendProjectTemplate.Infrastructure/Authentication/RedisStepUpMfaProofStore.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/DatabaseInitializationExtensions.cs
     - src/BackendProjectTemplate.WebAPI/Features/Providers/ProvidersController.cs
@@ -55,7 +56,9 @@ in the four known roles; it never changes the role or permission catalogs.
 Permission policies require authentication plus both `ActiveSessionRequirement` and
 `PermissionRequirement`. `IdentityUserPermissionService` resolves current server-side role membership
 on every authorized request and evaluates `RolePermissionMappings`; JWT permission or role claims are
-not authoritative. Role additions/removals converge on the next request with no permission cache.
+not authoritative. Access tokens still carry the user's Identity roles as `role` claims (resolved at
+issue and refresh) because the admin portal BFF gates sign-in and navigation on them; they can lag a
+role change by up to one access-token lifetime, so never use them for server-side authorization. Role additions/removals converge on the next request with no permission cache.
 Unknown permissions, deleted/missing users, and dependency failures fail closed. Resource and tenant
 authorization still applies independently.
 

@@ -32,7 +32,7 @@ public sealed class WhenCompletingAuthenticatorChallenge_Should
         context.IdentityService.VerifyAuthenticatorTokenAsync(user, "123456").Returns(true);
         context.StakeholderRepository.FirstOrDefaultAsync(
             Arg.Any<ISpecification<Stakeholder>>(), Arg.Any<CancellationToken>()).Returns(stakeholder);
-        context.AccessTokenService.Generate(user, stakeholder.Id, Arg.Any<Guid>()).Returns(accessToken);
+        context.AccessTokenService.Generate(user, stakeholder.Id, Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<string>>()).Returns(accessToken);
         context.RefreshTokenService.IssueAsync(user, Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(),
             Arg.Any<CancellationToken>()).Returns(refreshToken);
 
