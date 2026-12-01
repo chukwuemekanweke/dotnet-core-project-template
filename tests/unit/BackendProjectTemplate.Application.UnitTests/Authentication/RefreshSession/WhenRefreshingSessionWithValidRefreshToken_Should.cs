@@ -42,7 +42,7 @@ public sealed class WhenRefreshingSessionWithValidRefreshToken_Should
         context.IdentityService.GetSecurityStampAsync(user).Returns(securityStamp);
         context.StakeholderRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<Stakeholder>>(), Arg.Any<CancellationToken>())
             .Returns(stakeholder);
-        context.AccessTokenService.Generate(user, stakeholder.Id, session.Id).Returns(expectedAccessToken);
+        context.AccessTokenService.Generate(user, stakeholder.Id, session.Id, Arg.Any<IReadOnlyCollection<string>>()).Returns(expectedAccessToken);
         context.RefreshTokenService.RotateAsync(storedRefreshToken, user, Arg.Any<CancellationToken>())
             .Returns(expectedRefreshToken);
 

@@ -12,21 +12,26 @@ public sealed class JwtTokenGenerator(IOptions<JwtOptions> options, TimeProvider
 {
     private readonly JwtOptions _options = options.Value;
 
-    public AccessToken Generate(AppUser user, Guid stakeholderId, Guid sessionId)
+    private const string RoleClaimType = "role";
+
+    public AccessToken Generate(AppUser user, Guid stakeholderId, Guid sessionId, IReadOnlyCollection<string> roles)
     {
         var now = timeProvider.GetUtcNow();
         var expiresAtUtc = now.AddMinutes(_options.LifetimeMinutes);
         var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SigningKey));
         var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
-        {
+        // Role claims are informational for clients (e.g. admin BFF gating); server-side
+        // authorization still resolves current role membership on every request.
+        Claim[] claims =
+        [
             new Claim(JwtRegisteredClaimNames.Jti, Guid.CreateVersion7().ToString("N")),
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new Claim(JwtRegisteredClaimNames.Sid, sessionId.ToString()),
             new Claim(JwtRegisteredClaimNames.Email, user.Email ?? user.UserName ?? string.Empty),
-            new Claim(CustomClaimTypes.StakeholderId, stakeholderId.ToString())
-        };
+            new Claim(CustomClaimTypes.StakeholderId, stakeholderId.ToString()),
+            .. roles.Distinct(StringComparer.Ordinal).Select(role => new Claim(RoleClaimType, role))
+        ];
 
         var token = new JwtSecurityToken(
             issuer: _options.Issuer,

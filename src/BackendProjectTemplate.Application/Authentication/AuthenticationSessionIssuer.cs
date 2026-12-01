@@ -6,6 +6,7 @@ using BackendProjectTemplate.Domain.Stakeholders.Entities;
 namespace BackendProjectTemplate.Application.Authentication;
 
 public sealed class AuthenticationSessionIssuer(
+    IAuthenticationIdentityService identityService,
     IAccessTokenService accessTokenService,
     IRefreshTokenService refreshTokenService,
     IAuthenticationSessionService sessionService)
@@ -23,7 +24,8 @@ public sealed class AuthenticationSessionIssuer(
             userAgent,
             refreshTokenService.GetExpiry(),
             cancellationToken);
-        var accessToken = accessTokenService.Generate(user, stakeholder.Id, session.Id);
+        var roles = await identityService.GetRolesAsync(user);
+        var accessToken = accessTokenService.Generate(user, stakeholder.Id, session.Id, roles);
         var refreshToken = await refreshTokenService.IssueAsync(
             user,
             session.Id,

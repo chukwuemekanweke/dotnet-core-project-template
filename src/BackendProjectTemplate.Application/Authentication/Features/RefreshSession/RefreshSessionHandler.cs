@@ -72,7 +72,8 @@ public sealed class RefreshSessionHandler(
             return new RefreshSessionResult(RefreshSessionStatus.EmailNotVerified, null);
         }
 
-        var accessToken = accessTokenService.Generate(user, currentStakeholder.Id, session.Id);
+        var roles = await identityService.GetRolesAsync(user);
+        var accessToken = accessTokenService.Generate(user, currentStakeholder.Id, session.Id, roles);
         var refreshToken = await refreshTokenService.RotateAsync(currentRefreshToken, user, cancellationToken);
         await sessionService.TouchAsync(session, request.IpAddress, request.UserAgent, cancellationToken);
 
