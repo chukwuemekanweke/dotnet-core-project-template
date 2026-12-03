@@ -3,8 +3,6 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
 using BackendProjectTemplate.Domain.Providers.Entities;
-using BackendProjectTemplate.Domain.Stakeholders.Entities;
-using BackendProjectTemplate.Domain.Stakeholders.Specifications;
 using BackendProjectTemplate.Infrastructure.Notifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -20,18 +18,17 @@ public sealed class WhenSendingEmailNotificationWithConfiguredTemplate_Should
         var tenantId = Guid.CreateVersion7();
         var templateRoot = Path.Combine(Path.GetTempPath(), $"email-templates-{Guid.CreateVersion7():N}");
         const string language = "fr";
-        var tenantTemplateDirectory = Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "moveaex", language, "NotificationTypes");
-        Directory.CreateDirectory(tenantTemplateDirectory);
+        var templateDirectory = Path.Combine(templateRoot, "EmailTemplates", language, "NotificationTypes");
+        Directory.CreateDirectory(templateDirectory);
         await File.WriteAllTextAsync(
-            Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "moveaex", language, "BaseTemplate.html"),
-            "<html><body><header>{{:Subject:}}</header>{{:BodyHtml:}}<footer>Tenant Footer</footer></body></html>");
+            Path.Combine(templateRoot, "EmailTemplates", language, "BaseTemplate.html"),
+            "<html><body><header>{{:Subject:}}</header>{{:BodyHtml:}}<footer>Footer</footer></body></html>");
         await File.WriteAllTextAsync(
-            Path.Combine(tenantTemplateDirectory, "SignInSuccessful.html"),
+            Path.Combine(templateDirectory, "SignInSuccessful.html"),
             "Une connexion à votre compte a réussi.\nAdresse IP : {{:IpAddress:}}\nAgent utilisateur : {{:UserAgent:}}");
 
         var providerRepository = Substitute.For<IReadRepository<Provider>>();
         var templateRepository = Substitute.For<IReadRepository<EmailNotificationTemplate>>();
-        var tenantRepository = Substitute.For<IReadRepository<Tenant>>();
         var emailNotificationLogRepository = Substitute.For<IRepository<EmailNotificationLog>>();
         var transportProvider = Substitute.For<IEmailTransportProvider>();
         var hostEnvironment = Substitute.For<IHostEnvironment>();
@@ -39,8 +36,7 @@ public sealed class WhenSendingEmailNotificationWithConfiguredTemplate_Should
         var options = Options.Create(new EmailNotificationsOptions
         {
             FromAddress = "no-reply@test.local",
-            FromName = "Backend Project Template",
-            TemplateSetsRootPath = "EmailTemplates/TemplateSets"
+            FromName = "Backend Project Template"
         });
         var now = DateTimeOffset.UtcNow;
         var timeProvider = Substitute.For<TimeProvider>();
@@ -68,10 +64,6 @@ public sealed class WhenSendingEmailNotificationWithConfiguredTemplate_Should
                 Arg.Any<EmailNotificationTemplateByNotificationTypeSpecification>(),
                 Arg.Any<CancellationToken>())
             .Returns(EmailNotificationTemplate.Create(NotificationType.SignInSuccessful, language, "Notification de connexion réussie", "Connexion réussie depuis {{:IpAddress:}}", "SignInSuccessful.html"));
-        tenantRepository.FirstOrDefaultAsync(
-                Arg.Any<TenantByIdSpecification>(),
-                Arg.Any<CancellationToken>())
-            .Returns(Tenant.Create(tenantId, "Moveaex", "moveaex"));
         transportProvider.ProviderKey.Returns("mailtrap");
         transportProvider.SendAsync(Arg.Any<EmailDeliveryMessage>(), Arg.Any<CancellationToken>())
             .Returns(new EmailTransportSendResult("mailtrap-message-id"));
@@ -80,7 +72,6 @@ public sealed class WhenSendingEmailNotificationWithConfiguredTemplate_Should
         var sut = new EmailNotificationDispatcher(
             providerRepository,
             templateRepository,
-            tenantRepository,
             emailNotificationLogRepository,
             [transportProvider],
             hostEnvironment,
@@ -97,8 +88,7 @@ public sealed class WhenSendingEmailNotificationWithConfiguredTemplate_Should
                 message.HtmlBody.Contains("<header>Connexion r&#233;ussie depuis 127.0.0.1</header>", StringComparison.Ordinal) &&
                 message.HtmlBody.Contains("Adresse IP : 127.0.0.1", StringComparison.Ordinal) &&
                 message.HtmlBody.Contains("Agent utilisateur : Test Agent", StringComparison.Ordinal) &&
-                message.HtmlBody.EndsWith("<footer>Tenant Footer</footer></body></html>", StringComparison.Ordinal) &&
-                message.TextBody.Contains("Adresse IP : 127.0.0.1", StringComparison.Ordinal)),
+                message.HtmlBody.EndsWith("<footer>Footer</footer></body></html>", StringComparison.Ordinal)),
             Arg.Any<CancellationToken>());
 
         await emailNotificationLogRepository.Received(1).AddAsync(

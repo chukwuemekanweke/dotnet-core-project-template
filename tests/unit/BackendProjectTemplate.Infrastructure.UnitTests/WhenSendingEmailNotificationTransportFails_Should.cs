@@ -3,8 +3,6 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
 using BackendProjectTemplate.Domain.Providers.Entities;
-using BackendProjectTemplate.Domain.Stakeholders.Entities;
-using BackendProjectTemplate.Domain.Stakeholders.Specifications;
 using BackendProjectTemplate.Infrastructure.Notifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -23,21 +21,18 @@ public sealed class WhenSendingEmailNotificationTransportFails_Should
         var templateDirectory = Path.Combine(
             templateRoot,
             "EmailTemplates",
-            "TemplateSets",
-            "default",
             "en",
             "NotificationTypes");
         Directory.CreateDirectory(templateDirectory);
         await File.WriteAllTextAsync(
-            Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "default", "en", "BaseTemplate.html"),
-            "<html><body>{{:raw:BodyHtml:}}</body></html>");
+            Path.Combine(templateRoot, "EmailTemplates", "en", "BaseTemplate.html"),
+            "<html><body>{{:BodyHtml:}}</body></html>");
         await File.WriteAllTextAsync(
             Path.Combine(templateDirectory, "SignInSuccessful.html"),
             "<p>IP address: {{:IpAddress:}}</p>");
 
         var providerRepository = Substitute.For<IReadRepository<Provider>>();
         var templateRepository = Substitute.For<IReadRepository<EmailNotificationTemplate>>();
-        var tenantRepository = Substitute.For<IReadRepository<Tenant>>();
         var logRepository = Substitute.For<IRepository<EmailNotificationLog>>();
         var transportProvider = Substitute.For<IEmailTransportProvider>();
         var hostEnvironment = Substitute.For<IHostEnvironment>();
@@ -58,10 +53,6 @@ public sealed class WhenSendingEmailNotificationTransportFails_Should
                 "Sign-in notification",
                 "New sign-in",
                 "SignInSuccessful.html"));
-        tenantRepository.FirstOrDefaultAsync(
-                Arg.Any<TenantByIdSpecification>(),
-                Arg.Any<CancellationToken>())
-            .Returns(Tenant.Create(tenantId, "Default", "default"));
         transportProvider.ProviderKey.Returns("mailtrap");
         transportProvider.SendAsync(Arg.Any<EmailDeliveryMessage>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<EmailTransportSendResult>(
@@ -71,15 +62,13 @@ public sealed class WhenSendingEmailNotificationTransportFails_Should
         var sut = new EmailNotificationDispatcher(
             providerRepository,
             templateRepository,
-            tenantRepository,
             logRepository,
             [transportProvider],
             hostEnvironment,
             Options.Create(new EmailNotificationsOptions
             {
                 FromAddress = "no-reply@test.local",
-                FromName = "Backend Project Template",
-                TemplateSetsRootPath = "EmailTemplates/TemplateSets"
+                FromName = "Backend Project Template"
             }),
             unitOfWork,
             timeProvider);

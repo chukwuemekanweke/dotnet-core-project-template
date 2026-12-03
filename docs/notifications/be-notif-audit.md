@@ -13,7 +13,7 @@ Baseline build/test before any BE-NOTIF change: format, build and all 12 test pr
 | Transport to Consumer | Jobs `OutboxMessageProcessor` → `RabbitMqOutboxMessageDispatcher` |
 | Consumption | `BaseMessageHandler` (inbox dedup by message ID) → `SendNotificationHandler` → `EmailNotificationDispatcher` |
 | Registry | `notifications.EmailNotificationTemplates` seeded by `0001.template-seeder.postdeploy.sql` |
-| Templates | `Consumer/EmailTemplates/TemplateSets/{brand}/{language}` |
+| Templates | `Consumer/EmailTemplates/TemplateSets/{brand}/{language}` at baseline; BE-NOTIF-01 replaced this with one shared set, `Consumer/EmailTemplates/{language}`, and a single app-level `Brand` config |
 | Provider | `IEmailTransportProvider` / `MailtrapEmailTransportProvider` |
 | Audit | `EmailNotificationLog`, Mailtrap delivery webhooks, Loki custom events, `email-delivery-overview` dashboard |
 
@@ -106,7 +106,15 @@ Allocated in BE-NOTIF-01 so ticket branches do not collide. Values 21–23 are r
 - Processed outbox rows retained OTP plaintext indefinitely.
 - Type 11 had templates and a producer but no registry rows.
 
+- Permanent Mailtrap rejections (4xx) were requeued by RabbitMQ; they are now dead-lettered, and only connection failures, timeouts, 408, 429 and 5xx are retried.
+- Transport retries could send an OTP after its expiry; the deadline is now checked before every attempt.
+
 Residual risk: OTPs remain in plaintext in the broker queue, any dead-letter queue and database backups taken before dispatch. Broker DLQ retention and backup policy are operational decisions outside this repository.
+
+Accepted limitations (deferred):
+
+- A send accepted by Mailtrap followed by a failed `Sent` save can produce a duplicate on redelivery: https://trello.com/c/fwkBsiRt.
+- Malformed placeholders inside blocks that do not render are not detected: https://trello.com/c/pvkZdeo0.
 
 ## Shared-file coordination
 

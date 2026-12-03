@@ -1,3 +1,5 @@
+using System.Net.Mail;
+
 namespace BackendProjectTemplate.Infrastructure.Notifications;
 
 internal static class EmailPortalLinkResolver
@@ -17,45 +19,41 @@ internal static class EmailPortalLinkResolver
             ["ContinueSetupUrl"] = "confirm-email"
         };
 
-    public static EmailPortalLinks Resolve(EmailNotificationsOptions options, EmailBrandOptions brand)
+    /// <remarks>Options are validated at startup; this only builds URLs from those validated values.</remarks>
+    public static EmailTrustedValues Resolve(EmailNotificationsOptions options)
     {
-        var values = new Dictionary<string, string>(StringComparer.Ordinal)
+        var brand = options.Brand;
+        var supportEmail = brand.SupportEmail?.Trim() ?? string.Empty;
+        var text = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["Product"] = brand.ProductName,
-            ["ProductName"] = brand.ProductName,
-            ["BrandMarkText"] = brand.BrandMarkText,
-            ["AdminPortalUrl"] = Combine(options.AdminPortalBaseUrl, string.Empty)
+            ["ProductName"] = brand.ProductName.Trim(),
+            ["BrandMarkText"] = brand.BrandMarkText.Trim(),
+            ["SupportEmail"] = supportEmail,
+            ["OrganizationName"] = brand.OrganizationName?.Trim() ?? string.Empty,
+            ["PostalAddress"] = brand.PostalAddress?.Trim() ?? string.Empty
+        };
+        var urls = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["AdminPortalUrl"] = Combine(options.AdminPortalBaseUrl, string.Empty),
+            ["PrivacyUrl"] = string.IsNullOrWhiteSpace(brand.PrivacyUrl)
+                ? string.Empty
+                : new Uri(brand.PrivacyUrl.Trim(), UriKind.Absolute).AbsoluteUri,
+            ["SupportEmailUrl"] = supportEmail.Length == 0
+                ? string.Empty
+                : $"mailto:{new MailAddress(supportEmail).Address}"
         };
 
         foreach (var (key, route) in UserPortalRoutes)
         {
-            values[key] = Combine(options.UserPortalBaseUrl, route);
+            urls[key] = Combine(options.UserPortalBaseUrl, route);
         }
 
-        AddOptional(values, "SupportEmail", brand.SupportEmail);
-        AddOptional(values, "OrganizationName", brand.OrganizationName);
-        AddOptional(values, "PostalAddress", brand.PostalAddress);
-        AddOptional(values, "PrivacyUrl", brand.PrivacyUrl);
-
-        var allowedUrls = values
-            .Where(pair => pair.Key.EndsWith("Url", StringComparison.Ordinal))
-            .Select(pair => pair.Value)
-            .ToHashSet(StringComparer.Ordinal);
-
-        return new EmailPortalLinks(values, allowedUrls);
+        return new EmailTrustedValues(text, urls);
     }
 
     private static string Combine(string baseUrl, string relativePath)
     {
-        var normalizedBase = baseUrl.EndsWith("/", StringComparison.Ordinal) ? baseUrl : $"{baseUrl}/";
+        var normalizedBase = baseUrl.EndsWith('/') ? baseUrl : $"{baseUrl}/";
         return new Uri(new Uri(normalizedBase, UriKind.Absolute), relativePath).AbsoluteUri;
-    }
-
-    private static void AddOptional(Dictionary<string, string> values, string key, string? value)
-    {
-        if (!string.IsNullOrWhiteSpace(value))
-        {
-            values[key] = value.Trim();
-        }
     }
 }

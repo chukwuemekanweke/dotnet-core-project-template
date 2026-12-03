@@ -11,15 +11,43 @@ namespace BackendProjectTemplate.Consumer.UnitTests;
 
 public sealed class WhenHandlingEmailNotificationCommandWithInvalidConfiguration_Should
 {
-    [Fact]
-    public async Task ThrowNonTransientException()
+    public static TheoryData<Exception> NonRetryableFailures => new()
     {
-        var customTelemetryContext = Substitute.For<ICustomTelemetryContext>();
-        var currentActorAccessor = Substitute.For<ICurrentActorAccessor>();
-        var messageContext = Substitute.For<IMessageContext>();
+        new NotificationConfigurationException("No email provider is configured."),
+        new EmailDeliveryRejectedException("The email provider rejected the request with HTTP status 422.")
+    };
+
+    [Theory]
+    [MemberData(nameof(NonRetryableFailures))]
+    public async Task ThrowNonTransientException(Exception failure)
+    {
+        var (handler, command, messageInboxRepository) = CreateHandler(failure);
+
+        var exception = await Should.ThrowAsync<CannotProcessMessageNonTransientException>(() =>
+            handler.HandleAsync(command, CancellationToken.None));
+
+        exception.Message.ShouldBe(failure.Message);
+        await messageInboxRepository.DidNotReceive().AddAsync(Arg.Any<MessageInbox>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PropagateTransientFailuresSoTheMessageIsRedelivered()
+    {
+        var failure = new HttpRequestException("Connection refused");
+        var (handler, command, messageInboxRepository) = CreateHandler(failure);
+
+        var exception = await Should.ThrowAsync<HttpRequestException>(() => handler.HandleAsync(command, CancellationToken.None));
+
+        exception.ShouldBeSameAs(failure);
+        await messageInboxRepository.DidNotReceive().AddAsync(Arg.Any<MessageInbox>(), Arg.Any<CancellationToken>());
+    }
+
+    private static (SendNotificationHandler Handler, SendNotificationCommand Command, IRepository<MessageInbox> Inbox) CreateHandler(
+        Exception failure)
+    {
         var emailNotificationService = Substitute.For<IEmailNotificationService>();
-        var unitOfWork = Substitute.For<IUnitOfWork>();
         var messageInboxRepository = Substitute.For<IRepository<MessageInbox>>();
+        var messageContext = Substitute.For<IMessageContext>();
         messageContext.CorrelationId.Returns(Guid.CreateVersion7().ToString("N"));
         var command = new SendNotificationCommand(
             Guid.CreateVersion7(),
@@ -35,21 +63,18 @@ public sealed class WhenHandlingEmailNotificationCommandWithInvalidConfiguration
 
         emailNotificationService
             .SendAsync(command, Arg.Any<CancellationToken>())
-            .Returns(_ => Task.FromException<EmailNotificationSendResult?>(new NotificationConfigurationException("No email provider is configured.")));
+            .Returns(_ => Task.FromException<EmailNotificationSendResult?>(failure));
 
-        var exception = await Should.ThrowAsync<CannotProcessMessageNonTransientException>(() =>
-            new SendNotificationHandler(
-                    customTelemetryContext,
-                    currentActorAccessor,
-                    messageContext,
-                    emailNotificationService,
-                    unitOfWork,
-                    TimeProvider.System,
-                    messageInboxRepository,
-                    Substitute.For<ILogger<SendNotificationHandler>>())
-                .HandleAsync(command, CancellationToken.None));
+        var handler = new SendNotificationHandler(
+            Substitute.For<ICustomTelemetryContext>(),
+            Substitute.For<ICurrentActorAccessor>(),
+            messageContext,
+            emailNotificationService,
+            Substitute.For<IUnitOfWork>(),
+            TimeProvider.System,
+            messageInboxRepository,
+            Substitute.For<ILogger<SendNotificationHandler>>());
 
-        exception.Message.ShouldBe("No email provider is configured.");
+        return (handler, command, messageInboxRepository);
     }
 }
-

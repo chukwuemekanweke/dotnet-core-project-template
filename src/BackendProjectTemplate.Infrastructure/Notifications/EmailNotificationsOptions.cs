@@ -6,8 +6,7 @@ public sealed class EmailNotificationsOptions
 
     public string FromAddress { get; init; } = string.Empty;
     public string FromName { get; init; } = string.Empty;
-    public string TemplateSetsRootPath { get; init; } = "EmailTemplates/TemplateSets";
-    public string DefaultBrandKey { get; init; } = "default";
+    public string TemplatesRootPath { get; init; } = "EmailTemplates";
     public string BaseTemplateFileName { get; init; } = "BaseTemplate.html";
     public string NotificationTemplatesFolder { get; init; } = "NotificationTypes";
     public string UserPortalBaseUrl { get; init; } = "https://localhost:9000";
@@ -18,14 +17,14 @@ public sealed class EmailNotificationsOptions
     /// Rejected at startup outside the Development environment.
     /// </summary>
     public bool AllowLoopbackHttpPortalUrls { get; init; }
-    public Dictionary<string, EmailBrandOptions> Brands { get; init; } = new(StringComparer.OrdinalIgnoreCase)
+
+    /// <summary>Application-wide branding shared by every tenant.</summary>
+    public EmailBrandOptions Brand { get; init; } = new()
     {
-        ["default"] = new()
-        {
-            ProductName = "Backend Project Template",
-            BrandMarkText = "B"
-        }
+        ProductName = "Backend Project Template",
+        BrandMarkText = "B"
     };
+
     public MailtrapOptions Mailtrap { get; init; } = new();
 
     public void Validate(bool isDevelopment = false)
@@ -38,49 +37,25 @@ public sealed class EmailNotificationsOptions
 
         ArgumentException.ThrowIfNullOrWhiteSpace(FromAddress);
         ArgumentException.ThrowIfNullOrWhiteSpace(FromName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(TemplateSetsRootPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(DefaultBrandKey);
+        ArgumentException.ThrowIfNullOrWhiteSpace(TemplatesRootPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(BaseTemplateFileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(NotificationTemplatesFolder);
 
-        ValidateHttpsBaseUrl(UserPortalBaseUrl, nameof(UserPortalBaseUrl));
-        ValidateHttpsBaseUrl(AdminPortalBaseUrl, nameof(AdminPortalBaseUrl));
-
-        if (!Brands.TryGetValue(DefaultBrandKey, out _))
-        {
-            throw new InvalidOperationException($"Email brand configuration '{DefaultBrandKey}' is required.");
-        }
-
-        foreach (var (brandKey, brand) in Brands)
-        {
-            ValidateBrandKey(brandKey);
-            brand.Validate(brandKey);
-        }
+        ValidatePortalBaseUrl(UserPortalBaseUrl, nameof(UserPortalBaseUrl));
+        ValidatePortalBaseUrl(AdminPortalBaseUrl, nameof(AdminPortalBaseUrl));
+        Brand.Validate();
     }
 
-    public EmailBrandOptions ResolveBrand(string? brandKey) =>
-        !string.IsNullOrWhiteSpace(brandKey) && Brands.TryGetValue(brandKey, out var brand)
-            ? brand
-            : Brands[DefaultBrandKey];
-
-    internal static void ValidateBrandKey(string brandKey)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(brandKey);
-        if (brandKey.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('-' or '_')))
-        {
-            throw new InvalidOperationException(
-                "Email brand keys may contain only ASCII letters, digits, hyphens and underscores.");
-        }
-    }
-
-    private void ValidateHttpsBaseUrl(string value, string propertyName)
+    private void ValidatePortalBaseUrl(string value, string propertyName)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
             !IsPermittedPortalScheme(uri) ||
+            !string.IsNullOrEmpty(uri.UserInfo) ||
             !string.IsNullOrEmpty(uri.Query) ||
             !string.IsNullOrEmpty(uri.Fragment))
         {
-            throw new InvalidOperationException($"{propertyName} must be an absolute HTTPS URL without a query or fragment.");
+            throw new InvalidOperationException(
+                $"{propertyName} must be an absolute HTTPS URL without credentials, a query or a fragment.");
         }
     }
 

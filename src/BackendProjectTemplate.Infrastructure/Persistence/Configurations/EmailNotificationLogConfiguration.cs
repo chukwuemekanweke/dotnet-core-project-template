@@ -63,12 +63,6 @@ public sealed class EmailNotificationLogConfiguration : IEntityTypeConfiguration
 
         builder.Property(log => log.FailureCategory);
 
-        builder.Property(log => log.TemplateVersion)
-            .HasMaxLength(64);
-
-        builder.Property(log => log.BrandKey)
-            .HasMaxLength(100);
-
         builder.Property(log => log.SuppressionReason);
 
         builder.Property(log => log.SuppressedAtUtc);

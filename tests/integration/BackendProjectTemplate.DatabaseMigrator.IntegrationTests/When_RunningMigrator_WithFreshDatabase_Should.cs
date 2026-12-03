@@ -34,6 +34,13 @@ public sealed class When_RunningMigrator_WithFreshDatabase_Should(PostgresFixtur
               AND "Language" IN ('en', 'fr')
               AND "Preheader" <> ''
             """)).ShouldBe(2);
+        (await _database.ScalarAsync<long>("""
+            SELECT COUNT(*)
+            FROM information_schema.columns
+            WHERE table_schema = 'notifications'
+              AND table_name = 'EmailNotificationLogs'
+              AND column_name IN ('TemplateVersion', 'BrandKey')
+            """)).ShouldBe(0);
     }
 
     [Fact]

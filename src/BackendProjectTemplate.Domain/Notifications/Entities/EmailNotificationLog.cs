@@ -52,8 +52,6 @@ public sealed class EmailNotificationLog : Entity, IAggregateRoot
     public DateTimeOffset? DeliveredAtUtc { get; private set; }
     public string? FailureReason { get; private set; }
     public EmailNotificationFailureCategory? FailureCategory { get; private set; }
-    public string? TemplateVersion { get; private set; }
-    public string? BrandKey { get; private set; }
     public EmailNotificationSuppressionReason? SuppressionReason { get; private set; }
     public DateTimeOffset? SuppressedAtUtc { get; private set; }
     public EmailDeliveryStatus DeliveryStatus { get; private set; }
@@ -97,15 +95,8 @@ public sealed class EmailNotificationLog : Entity, IAggregateRoot
         DateTimeOffset enqueuedAtUtc) =>
         new(messageId, tenantId, countryId, notificationType, language, notificationContent, to, cc, bcc, enqueuedAtUtc);
 
-    public void MarkRendered(string language, string brandKey, string templateVersion)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(brandKey);
-        Language = SupportedLanguages.Normalize(language);
-        BrandKey = brandKey.Trim();
-        TemplateVersion = NormalizeTemplateVersion(templateVersion);
-        FailureReason = null;
-        FailureCategory = null;
-    }
+    /// <summary>Records the language actually rendered, which differs from the request after an English fallback.</summary>
+    public void SetRenderedLanguage(string language) => Language = SupportedLanguages.Normalize(language);
 
     public void MarkSent(string providerMessageId, DateTimeOffset utcNow)
     {
@@ -196,14 +187,5 @@ public sealed class EmailNotificationLog : Entity, IAggregateRoot
         ArgumentException.ThrowIfNullOrWhiteSpace(providerMessageId);
 
         return providerMessageId.Trim();
-    }
-
-    private static string NormalizeTemplateVersion(string templateVersion)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(templateVersion);
-        var normalized = templateVersion.Trim().ToLowerInvariant();
-        return normalized.Length == 64 && normalized.All(Uri.IsHexDigit)
-            ? normalized
-            : throw new ArgumentException("Template version must be a SHA-256 hexadecimal hash.", nameof(templateVersion));
     }
 }

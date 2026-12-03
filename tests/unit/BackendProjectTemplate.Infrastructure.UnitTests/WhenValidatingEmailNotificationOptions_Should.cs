@@ -40,28 +40,48 @@ public sealed class WhenValidatingEmailNotificationOptions_Should
         Should.Throw<InvalidOperationException>(() => options.Validate(isDevelopment: true));
     }
 
-    [Fact]
-    public void RejectPathTraversalBrandKey()
+    [Theory]
+    [InlineData("http://portal.test/privacy", null)]
+    [InlineData("https://user:pass@portal.test/privacy", null)]
+    [InlineData("javascript:alert(1)", null)]
+    [InlineData(null, "Support <support@test.local>")]
+    [InlineData(null, "not-an-email")]
+    public void RejectUnsafeBrandLinks(string? privacyUrl, string? supportEmail)
     {
-        var options = CreateOptions();
-        options.Brands["../other"] = new EmailBrandOptions
+        var options = CreateOptions(brand: new EmailBrandOptions
         {
-            ProductName = "Other",
-            BrandMarkText = "O"
-        };
+            ProductName = "Product",
+            BrandMarkText = "P",
+            PrivacyUrl = privacyUrl,
+            SupportEmail = supportEmail
+        });
 
         Should.Throw<InvalidOperationException>(() => options.Validate());
     }
 
+    [Fact]
+    public void RejectCredentialedPortalBaseUrl()
+    {
+        Should.Throw<InvalidOperationException>(() => CreateOptions("https://user:pass@portal.test").Validate());
+    }
+
     private static EmailNotificationsOptions CreateOptions(
         string userPortalBaseUrl = "https://portal.test",
-        bool allowLoopbackHttp = false) =>
+        bool allowLoopbackHttp = false,
+        EmailBrandOptions? brand = null) =>
         new()
         {
             AllowLoopbackHttpPortalUrls = allowLoopbackHttp,
             FromAddress = "no-reply@test.local",
             FromName = "Test",
             UserPortalBaseUrl = userPortalBaseUrl,
-            AdminPortalBaseUrl = "https://admin.test"
+            AdminPortalBaseUrl = "https://admin.test",
+            Brand = brand ?? new EmailBrandOptions
+            {
+                ProductName = "Product",
+                BrandMarkText = "P",
+                SupportEmail = "support@test.local",
+                PrivacyUrl = "https://portal.test/privacy"
+            }
         };
 }

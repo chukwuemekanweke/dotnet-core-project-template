@@ -1,24 +1,18 @@
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Domain.Common.Notifications;
 using System.Net;
-using System.Net.Mail;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace BackendProjectTemplate.Infrastructure.Notifications;
 
+/// <summary>
+/// Supports <c>{{:Key:}}</c> text, <c>{{:url:Key:}}</c> trusted backend URLs, non-nesting
+/// <c>{{?Key}}...{{/Key}}</c> and <c>{{^Key}}...{{/Key}}</c> blocks, and the base template's single
+/// <c>{{:BodyHtml:}}</c> marker.
+/// </summary>
 internal static partial class EmailTemplateRenderer
 {
-    private static readonly Regex ConditionalPattern = ConditionalRegex();
-    private static readonly Regex ConditionalFragmentPattern = ConditionalFragmentRegex();
-    private static readonly Regex PlaceholderPattern = PlaceholderRegex();
-    private static readonly Regex PlaceholderFragmentPattern = PlaceholderFragmentRegex();
-    private static readonly Regex HeadPattern = HeadRegex();
-    private static readonly Regex LinkPattern = LinkRegex();
-    private static readonly Regex LineBreakPattern = LineBreakRegex();
-    private static readonly Regex TagPattern = TagRegex();
-    private static readonly Regex ExcessBlankLinesPattern = ExcessBlankLinesRegex();
+    private const string BodyMarker = "{{:BodyHtml:}}";
 
     public static EmailTemplateRenderResult Render(
         NotificationType notificationType,
@@ -27,244 +21,114 @@ internal static partial class EmailTemplateRenderer
         string bodyTemplate,
         string baseTemplate,
         IReadOnlyDictionary<string, string> payloadValues,
-        EmailPortalLinks portalLinks,
+        EmailTrustedValues trustedValues,
         string language)
     {
-        var replacements = new Dictionary<string, string>(payloadValues, StringComparer.Ordinal);
-        foreach (var (key, value) in portalLinks.Values)
+        // Trusted keys always win, including empty ones, so a payload cannot supply a backend-owned value.
+        var values = new Dictionary<string, string>(payloadValues, StringComparer.Ordinal);
+        foreach (var (key, value) in trustedValues.Text.Concat(trustedValues.Urls))
         {
-            replacements[key] = value;
+            values[key] = value;
         }
-        replacements["LanguageCode"] = language;
 
-        var subject = RenderSubject(subjectTemplate, replacements, notificationType);
-        var preheader = RenderSubject(preheaderTemplate, replacements, notificationType);
-        var renderedBody = RenderHtml(
-            bodyTemplate,
-            replacements,
-            portalLinks.AllowedUrls,
-            notificationType,
-            "body");
+        values.Remove("BodyHtml");
+        values["LanguageCode"] = language;
 
-        replacements["Subject"] = subject;
-        replacements["Preheader"] = preheader;
-        replacements["BodyHtml"] = renderedBody;
+        var subject = RenderText(subjectTemplate, values, notificationType, "subject");
+        var preheader = RenderText(preheaderTemplate, values, notificationType, "preheader");
+        var body = RenderHtml(bodyTemplate, values, trustedValues.Urls, notificationType, "body");
 
-        var htmlBody = RenderHtml(
-            baseTemplate,
-            replacements,
-            portalLinks.AllowedUrls,
-            notificationType,
-            "base template",
-            allowRawBody: true);
-        var textBody = $"{subject}{Environment.NewLine}{Environment.NewLine}{ConvertHtmlToText(htmlBody)}".Trim();
-        var templateVersion = ComputeVersion(subjectTemplate, preheaderTemplate, bodyTemplate, baseTemplate);
+        values["Subject"] = subject;
+        values["Preheader"] = preheader;
 
-        return new EmailTemplateRenderResult(subject, htmlBody, textBody, templateVersion);
+        // The rendered body is inserted once at the marker and never evaluated again.
+        var markerIndex = baseTemplate.IndexOf(BodyMarker, StringComparison.Ordinal);
+        if (markerIndex < 0 || baseTemplate.IndexOf(BodyMarker, markerIndex + 1, StringComparison.Ordinal) >= 0)
+        {
+            throw ConfigurationError(notificationType, "base", $"must contain '{BodyMarker}' exactly once");
+        }
+
+        var html =
+            RenderHtml(baseTemplate[..markerIndex], values, trustedValues.Urls, notificationType, "base") +
+            body +
+            RenderHtml(baseTemplate[(markerIndex + BodyMarker.Length)..], values, trustedValues.Urls, notificationType, "base");
+
+        return new EmailTemplateRenderResult(subject, html);
     }
 
-    private static string RenderSubject(
+    private static string RenderText(
         string template,
-        IReadOnlyDictionary<string, string> replacements,
-        NotificationType notificationType)
+        IReadOnlyDictionary<string, string> values,
+        NotificationType notificationType,
+        string part)
     {
-        if (ContainsHeaderBreak(template))
-        {
-            throw ConfigurationError(notificationType, "subject", "contains a carriage return or line feed");
-        }
+        var rendered = Substitute(template, values, notificationType, part, (isUrl, key) => isUrl
+            ? throw ConfigurationError(notificationType, part, $"cannot use URL placeholder '{key}'")
+            : RequiredValue(values, key, notificationType, part));
 
-        var conditioned = RenderConditionals(template, replacements, notificationType, "subject");
-        EnsureNoMalformedTokens(conditioned, notificationType, "subject");
-        var rendered = PlaceholderPattern.Replace(conditioned, match =>
-        {
-            var kind = match.Groups["kind"].Value;
-            var key = match.Groups["key"].Value;
-            if (kind is not ("" or "text"))
-            {
-                throw ConfigurationError(notificationType, "subject", $"uses unsupported placeholder kind '{kind}'");
-            }
-
-            return GetRequiredValue(replacements, key, notificationType, "subject");
-        });
-
-        if (ContainsHeaderBreak(rendered))
-        {
-            throw ConfigurationError(notificationType, "subject", "renders a carriage return or line feed");
-        }
-
-        return rendered;
+        return rendered.Contains('\r') || rendered.Contains('\n')
+            ? throw ConfigurationError(notificationType, part, "renders a carriage return or line feed")
+            : rendered;
     }
 
     private static string RenderHtml(
         string template,
-        IReadOnlyDictionary<string, string> replacements,
-        IReadOnlySet<string> allowedUrls,
+        IReadOnlyDictionary<string, string> values,
+        IReadOnlyDictionary<string, string> trustedUrls,
         NotificationType notificationType,
-        string templatePart,
-        bool allowRawBody = false)
-    {
-        var conditioned = RenderConditionals(template, replacements, notificationType, templatePart);
-        EnsureNoMalformedTokens(conditioned, notificationType, templatePart);
-        return PlaceholderPattern.Replace(conditioned, match =>
-        {
-            var kind = match.Groups["kind"].Value;
-            var key = match.Groups["key"].Value;
-            var value = GetRequiredValue(replacements, key, notificationType, templatePart);
+        string part) =>
+        Substitute(template, values, notificationType, part, (isUrl, key) => WebUtility.HtmlEncode(isUrl
+            ? RequiredValue(trustedUrls, key, notificationType, part)
+            : RequiredValue(values, key, notificationType, part)));
 
-            return kind switch
-            {
-                "" or "text" => WebUtility.HtmlEncode(value),
-                "url" => WebUtility.HtmlEncode(ValidateUrl(value, allowedUrls, notificationType, key)),
-                "mailto" => WebUtility.HtmlEncode(CreateMailTo(value, notificationType, key)),
-                "raw" when allowRawBody && key == "BodyHtml" => value,
-                "raw" => throw ConfigurationError(notificationType, templatePart, "contains an untrusted raw HTML placeholder"),
-                _ => throw ConfigurationError(notificationType, templatePart, $"uses unsupported placeholder kind '{kind}'")
-            };
-        });
-    }
-
-    private static string RenderConditionals(
+    // Blocks are resolved against the template first, then every placeholder is replaced in a single pass,
+    // so text that comes from values is never evaluated as template syntax.
+    private static string Substitute(
         string template,
-        IReadOnlyDictionary<string, string> replacements,
+        IReadOnlyDictionary<string, string> values,
         NotificationType notificationType,
-        string templatePart)
+        string part,
+        Func<bool, string, string> replace)
     {
-        var rendered = template;
-        while (ConditionalPattern.IsMatch(rendered))
-        {
-            rendered = ConditionalPattern.Replace(rendered, match =>
-            {
-                var startKey = match.Groups["key"].Value;
-                var endKey = match.Groups["endKey"].Value;
-                if (!string.Equals(startKey, endKey, StringComparison.Ordinal))
-                {
-                    throw ConfigurationError(notificationType, templatePart, $"contains mismatched optional block '{startKey}'/'{endKey}'");
-                }
+        var withBlocks = BlockRegex().Replace(template, block =>
+            HasValue(values, block.Groups["key"].Value) == (block.Groups["op"].Value == "?")
+                ? block.Groups["content"].Value
+                : string.Empty);
 
-                var hasValue = replacements.TryGetValue(startKey, out var value) && !string.IsNullOrWhiteSpace(value);
-                var includeWhenPresent = match.Groups["op"].Value == "?";
-                return hasValue == includeWhenPresent
-                    ? match.Groups["content"].Value
-                    : string.Empty;
-            });
+        if (TokenFragmentRegex().IsMatch(PlaceholderRegex().Replace(withBlocks, string.Empty)))
+        {
+            throw ConfigurationError(notificationType, part, "contains a malformed placeholder or block");
         }
 
-        if (ConditionalFragmentPattern.IsMatch(rendered))
-        {
-            throw ConfigurationError(notificationType, templatePart, "contains a malformed optional block");
-        }
-
-        return rendered;
+        return PlaceholderRegex().Replace(
+            withBlocks,
+            placeholder => replace(placeholder.Groups["url"].Success, placeholder.Groups["key"].Value));
     }
 
-    private static string GetRequiredValue(
-        IReadOnlyDictionary<string, string> replacements,
+    private static bool HasValue(IReadOnlyDictionary<string, string> values, string key) =>
+        values.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value);
+
+    private static string RequiredValue(
+        IReadOnlyDictionary<string, string> values,
         string key,
         NotificationType notificationType,
-        string templatePart) =>
-        replacements.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
-            ? value
-            : throw ConfigurationError(notificationType, templatePart, $"requires replacement key '{key}'");
-
-    private static string ValidateUrl(
-        string value,
-        IReadOnlySet<string> allowedUrls,
-        NotificationType notificationType,
-        string key)
-    {
-        // Loopback http is only reachable when configuration validation allowed it for Development.
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
-            !(uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)) ||
-            !string.IsNullOrEmpty(uri.UserInfo) ||
-            !allowedUrls.Contains(uri.AbsoluteUri))
-        {
-            throw ConfigurationError(notificationType, "body", $"contains unsafe or non-allowlisted URL key '{key}'");
-        }
-
-        return uri.AbsoluteUri;
-    }
-
-    private static string CreateMailTo(string value, NotificationType notificationType, string key)
-    {
-        try
-        {
-            return $"mailto:{new MailAddress(value).Address}";
-        }
-        catch (FormatException)
-        {
-            throw ConfigurationError(notificationType, "base template", $"contains invalid email key '{key}'");
-        }
-    }
-
-    private static string ConvertHtmlToText(string html)
-    {
-        var text = HeadPattern.Replace(html, string.Empty);
-        text = LinkPattern.Replace(text, match =>
-        {
-            var label = TagPattern.Replace(match.Groups["label"].Value, string.Empty).Trim();
-            var url = WebUtility.HtmlDecode(match.Groups["url"].Value);
-            return string.IsNullOrWhiteSpace(label) ? url : $"{label} ({url})";
-        });
-        text = LineBreakPattern.Replace(text, Environment.NewLine);
-        text = TagPattern.Replace(text, string.Empty);
-        text = WebUtility.HtmlDecode(text);
-        text = string.Join(
-            Environment.NewLine,
-            text.Split(["\r\n", "\n"], StringSplitOptions.None).Select(line => line.Trim()));
-        return ExcessBlankLinesPattern.Replace(text, $"{Environment.NewLine}{Environment.NewLine}").Trim();
-    }
-
-    private static string ComputeVersion(params string[] templates)
-    {
-        var bytes = Encoding.UTF8.GetBytes(string.Join("\n--template-boundary--\n", templates));
-        return Convert.ToHexStringLower(SHA256.HashData(bytes));
-    }
-
-    // Checks the template rather than the output so payload values containing token-like text cannot fail delivery.
-    private static void EnsureNoMalformedTokens(string template, NotificationType notificationType, string templatePart)
-    {
-        if (PlaceholderFragmentPattern.IsMatch(PlaceholderPattern.Replace(template, string.Empty)))
-        {
-            throw ConfigurationError(
-                notificationType,
-                templatePart,
-                "contains a malformed placeholder token; expected '{{:Key:}}' or '{{:url:Key:}}'");
-        }
-    }
-
-    private static bool ContainsHeaderBreak(string value) => value.Contains('\r') || value.Contains('\n');
+        string part) =>
+        HasValue(values, key)
+            ? values[key]
+            : throw ConfigurationError(notificationType, part, $"requires value '{key}'");
 
     private static NotificationConfigurationException ConfigurationError(
         NotificationType notificationType,
-        string templatePart,
+        string part,
         string detail) =>
-        new($"The email {templatePart} template for notification type '{notificationType}' {detail}.");
+        new($"The email {part} template for notification type '{notificationType}' {detail}.");
 
-    // {{?Key}}...{{/Key}} renders when Key has a value; {{^Key}}...{{/Key}} renders when it does not. Blocks do not nest.
-    [GeneratedRegex(@"\{\{(?<op>[?^])(?<key>[A-Za-z0-9_]+)\}\}(?<content>.*?)\{\{/(?<endKey>[A-Za-z0-9_]+)\}\}", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
-    private static partial Regex ConditionalRegex();
+    [GeneratedRegex(@"\{\{(?<op>[?^])(?<key>[A-Za-z0-9_]+)\}\}(?<content>.*?)\{\{/\k<key>\}\}", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex BlockRegex();
 
-    [GeneratedRegex(@"\{\{[?^]|\{\{/", RegexOptions.CultureInvariant)]
-    private static partial Regex ConditionalFragmentRegex();
-
-    [GeneratedRegex(@"\{\{:(?:(?<kind>[a-z]+):)?(?<key>[A-Za-z0-9_]+):\}\}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\{\{:(?:(?<url>url):)?(?<key>[A-Za-z0-9_]+):\}\}", RegexOptions.CultureInvariant)]
     private static partial Regex PlaceholderRegex();
 
-    [GeneratedRegex(@"\{\{:|:\}\}", RegexOptions.CultureInvariant)]
-    private static partial Regex PlaceholderFragmentRegex();
-
-    [GeneratedRegex(@"<head\b[^>]*>.*?</head>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
-    private static partial Regex HeadRegex();
-
-    [GeneratedRegex("<a\\b[^>]*href=[\\\"'](?<url>[^\\\"']+)[\\\"'][^>]*>(?<label>.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
-    private static partial Regex LinkRegex();
-
-    [GeneratedRegex(@"<(?:br\s*/?|/p|/div|/h[1-6]|/tr|/table|/li)>\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex LineBreakRegex();
-
-    [GeneratedRegex(@"<[^>]+>", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
-    private static partial Regex TagRegex();
-
-    [GeneratedRegex(@"(?:\r?\n\s*){3,}", RegexOptions.CultureInvariant)]
-    private static partial Regex ExcessBlankLinesRegex();
+    [GeneratedRegex(@"\{\{[:?^/]|:\}\}", RegexOptions.CultureInvariant)]
+    private static partial Regex TokenFragmentRegex();
 }

@@ -1340,10 +1340,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
-                    b.Property<string>("BrandKey")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
                     b.Property<string>("Cc")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
@@ -1421,10 +1417,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.Property<int?>("SuppressionReason")
                         .HasColumnType("integer");
-
-                    b.Property<string>("TemplateVersion")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");

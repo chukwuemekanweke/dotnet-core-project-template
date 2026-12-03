@@ -3,7 +3,6 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
 using BackendProjectTemplate.Domain.Providers.Entities;
-using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Infrastructure.Notifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -20,21 +19,18 @@ public sealed class WhenSendingEmailNotificationWithoutFrenchTemplate_Should
         var notificationDirectory = Path.Combine(
             templateRoot,
             "EmailTemplates",
-            "TemplateSets",
-            "default",
             "en",
             "NotificationTypes");
         Directory.CreateDirectory(notificationDirectory);
         await File.WriteAllTextAsync(
-            Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "default", "en", "BaseTemplate.html"),
-            "<html><body>{{:raw:BodyHtml:}}</body></html>");
+            Path.Combine(templateRoot, "EmailTemplates", "en", "BaseTemplate.html"),
+            "<html><body>{{:BodyHtml:}}</body></html>");
         await File.WriteAllTextAsync(
             Path.Combine(notificationDirectory, "AccountCreated.html"),
             "<p>Hello {{:FirstName:}}</p>");
 
         var providerRepository = Substitute.For<IReadRepository<Provider>>();
         var templateRepository = Substitute.For<IReadRepository<EmailNotificationTemplate>>();
-        var tenantRepository = Substitute.For<IReadRepository<Tenant>>();
         var logRepository = Substitute.For<IRepository<EmailNotificationLog>>();
         var transportProvider = Substitute.For<IEmailTransportProvider>();
         var hostEnvironment = Substitute.For<IHostEnvironment>();
@@ -67,15 +63,13 @@ public sealed class WhenSendingEmailNotificationWithoutFrenchTemplate_Should
         var sut = new EmailNotificationDispatcher(
             providerRepository,
             templateRepository,
-            tenantRepository,
             logRepository,
             [transportProvider],
             hostEnvironment,
             Options.Create(new EmailNotificationsOptions
             {
                 FromAddress = "no-reply@test.local",
-                FromName = "Backend Project Template",
-                TemplateSetsRootPath = "EmailTemplates/TemplateSets"
+                FromName = "Backend Project Template"
             }),
             unitOfWork,
             timeProvider);
@@ -102,6 +96,6 @@ public sealed class WhenSendingEmailNotificationWithoutFrenchTemplate_Should
                 message.HtmlBody.Contains("Hello Ada", StringComparison.Ordinal)),
             Arg.Any<CancellationToken>());
         logRepository.Received(1).Update(Arg.Is<EmailNotificationLog>(log =>
-            log.Language == "en" && log.TemplateVersion != null));
+            log.Language == "en"));
     }
 }
