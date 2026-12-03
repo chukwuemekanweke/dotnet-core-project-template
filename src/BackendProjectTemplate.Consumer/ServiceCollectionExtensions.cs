@@ -17,6 +17,8 @@ using ResetPassword = BackendProjectTemplate.Contracts.Commands.Authentication.R
 using SendEmailConfirmationOtp = BackendProjectTemplate.Contracts.Commands.Authentication.SendEmailConfirmationOtpCommand;
 using SendEmailConfirmationReminder = BackendProjectTemplate.Contracts.Commands.Authentication.SendEmailConfirmationReminderCommand;
 using SendNotification = BackendProjectTemplate.Contracts.Commands.Notifications.SendNotificationCommand;
+using StakeholderKycRejectedEvent = BackendProjectTemplate.Contracts.Events.StakeholderKycRejected;
+using StakeholderKycVerifiedEvent = BackendProjectTemplate.Contracts.Events.StakeholderKycVerified;
 using SuccessfulPaymentConfirmedEvent = BackendProjectTemplate.Contracts.Events.SuccessfulPaymentConfirmed;
 using UnsuccessfulPaymentConcludedEvent = BackendProjectTemplate.Contracts.Events.UnsuccessfulPaymentConcluded;
 using UserAccessTokenRefreshedEvent = BackendProjectTemplate.Contracts.Events.UserAccessTokenRefreshed;
@@ -97,6 +99,8 @@ public static class ServiceCollectionExtensions
                 .AddHandler<UserSecurityActivityOccurredEvent, UserSecurityActivityOccurredHandler>()
                 .AddHandler<EmailDeliveryWebhookReceivedEvent, EmailDeliveryWebhookReceivedHandler>()
                 .AddHandler<KycWebhookReceivedEvent, KycWebhookReceivedHandler>()
+                .AddHandler<StakeholderKycVerifiedEvent, StakeholderKycVerifiedHandler>()
+                .AddHandler<StakeholderKycRejectedEvent, StakeholderKycRejectedHandler>()
                 .AddHandler<SuccessfulPaymentConfirmedEvent, SuccessfulPaymentConfirmedHandler>()
                 .AddHandler<UnsuccessfulPaymentConcludedEvent, UnsuccessfulPaymentConcludedHandler>())
             .AddConsumer(consumerConfig, builder => builder

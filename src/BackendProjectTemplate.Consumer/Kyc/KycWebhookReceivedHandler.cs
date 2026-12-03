@@ -123,6 +123,20 @@ public sealed class KycWebhookReceivedHandler(
             }
         }
 
+        if (transitioned && verification.Status == KycVerificationStatus.Rejected)
+        {
+            // A rejected attempt is no longer active, so this transition (and the event) happens once per attempt.
+            await eventPublisher.PublishAsync(
+                new StakeholderKycRejected
+                {
+                    TenantId = verification.TenantId,
+                    StakeholderId = verification.StakeholderId,
+                    KycVerificationId = verification.Id,
+                    OccuredAt = now
+                },
+                cancellationToken);
+        }
+
         MarkProcessed(
             inbox,
             transitioned ? KycWebhookProcessingOutcome.StateTransitioned : KycWebhookProcessingOutcome.NoStateTransition,

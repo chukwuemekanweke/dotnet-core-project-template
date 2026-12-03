@@ -562,6 +562,8 @@ WITH template_values("NotificationType", "Language", "Description", "Subject", "
     (10, 'en', 'Subscription payment document notification', 'Payment document from {{:ProductName:}}', 'Your payment document is available.', 'Invoice.html'),
     (11, 'en', 'Subscription renewal reminder notification', 'Action needed: we could not renew your {{:ProductName:}} subscription', 'Update your payment arrangement to keep access.', 'SubscriptionRenewalReminder.html'),
     (12, 'en', 'Security setting changed notification', 'Security change on your {{:ProductName:}} account', 'A security setting on your account changed.', 'SecuritySettingChanged.html'),
+    (13, 'en', 'Identity verified notification', 'You’re verified on {{:ProductName:}}', 'Your identity verification was approved.', 'KycVerified.html'),
+    (14, 'en', 'Identity verification rejected notification', 'Your {{:ProductName:}} verification needs another try', 'We couldn’t approve your identity verification.', 'KycRejected.html'),
     (1, 'fr', 'Notification de création de compte', 'Bienvenue sur {{:ProductName:}}', 'Votre compte est prêt. Voici comment commencer.', 'AccountCreated.html'),
     (2, 'fr', 'Notification de confirmation de l’adresse e-mail', 'Votre code de confirmation {{:ProductName:}}', 'Saisissez ce code pour confirmer votre adresse e-mail.', 'ConfirmEmail.html'),
     (3, 'fr', 'Notification de réinitialisation du mot de passe', 'Votre code de réinitialisation {{:ProductName:}}', 'Utilisez ce code pour choisir un nouveau mot de passe.', 'ResetPassword.html'),
@@ -573,7 +575,9 @@ WITH template_values("NotificationType", "Language", "Description", "Subject", "
     (9, 'fr', 'Notification d’annulation d’abonnement', 'Votre abonnement {{:ProductName:}} a été annulé', 'L’annulation de votre abonnement a été enregistrée.', 'CancelledSubscription.html'),
     (10, 'fr', 'Notification de document de paiement', 'Document de paiement de {{:ProductName:}}', 'Votre document de paiement est disponible.', 'Invoice.html'),
     (11, 'fr', 'Rappel de renouvellement d’abonnement', 'Action requise : votre abonnement {{:ProductName:}} n’a pas été renouvelé', 'Mettez à jour votre mode de paiement pour conserver l’accès.', 'SubscriptionRenewalReminder.html'),
-    (12, 'fr', 'Notification de modification de la sécurité', 'Modification de sécurité sur votre compte {{:ProductName:}}', 'Un paramètre de sécurité de votre compte a été modifié.', 'SecuritySettingChanged.html')
+    (12, 'fr', 'Notification de modification de la sécurité', 'Modification de sécurité sur votre compte {{:ProductName:}}', 'Un paramètre de sécurité de votre compte a été modifié.', 'SecuritySettingChanged.html'),
+    (13, 'fr', 'Notification d’identité vérifiée', 'Votre identité est vérifiée sur {{:ProductName:}}', 'Votre vérification d’identité a été approuvée.', 'KycVerified.html'),
+    (14, 'fr', 'Notification de vérification d’identité refusée', 'Votre vérification {{:ProductName:}} doit être recommencée', 'Nous n’avons pas pu approuver votre vérification d’identité.', 'KycRejected.html')
 ),
 templates_existing AS (
     SELECT t."NotificationType", t."Language"
