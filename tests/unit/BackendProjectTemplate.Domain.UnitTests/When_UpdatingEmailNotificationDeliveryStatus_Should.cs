@@ -19,6 +19,34 @@ public sealed class When_UpdatingEmailNotificationDeliveryStatus_Should
     }
 
     [Fact]
+    public void RecordSuppressionAsTerminalOutcomeThatIgnoresLaterWebhooks()
+    {
+        var log = CreateLog();
+        var suppressedAtUtc = DateTimeOffset.Parse("2026-11-14T09:00:00+00:00");
+
+        log.MarkSuppressed(EmailNotificationSuppressionReason.Expired, suppressedAtUtc);
+        log.MarkDelivered(suppressedAtUtc.AddMinutes(1));
+
+        log.DeliveryStatus.ShouldBe(EmailDeliveryStatus.Suppressed);
+        log.SuppressionReason.ShouldBe(EmailNotificationSuppressionReason.Expired);
+        log.SuppressedAtUtc.ShouldBe(suppressedAtUtc);
+        log.DeliveredAtUtc.ShouldBeNull();
+        log.IsSuppressed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void NotSuppressAnAlreadySentMessage()
+    {
+        var log = CreateLog();
+        log.MarkSent("provider-message-id", DateTimeOffset.Parse("2026-11-14T09:00:00+00:00"));
+
+        log.MarkSuppressed(EmailNotificationSuppressionReason.Expired, DateTimeOffset.Parse("2026-11-14T09:01:00+00:00"));
+
+        log.DeliveryStatus.ShouldBe(EmailDeliveryStatus.Sent);
+        log.SuppressionReason.ShouldBeNull();
+    }
+
+    [Fact]
     public void RecordBounceAsTerminalOutcome()
     {
         var log = CreateLog();

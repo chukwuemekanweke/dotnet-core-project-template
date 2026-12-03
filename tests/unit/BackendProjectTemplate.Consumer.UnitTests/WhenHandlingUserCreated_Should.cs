@@ -117,6 +117,7 @@ public sealed class WhenHandlingUserCreated_Should
         return command.TenantId == tenantId &&
             command.CountryId == countryId &&
             command.NotificationType == NotificationType.EmailConfirmationOtp &&
+            command.DeliverBeforeUtc is not null &&
             command.NotificationMedium == NotificationMedium.Email &&
             command.StakeholderId == stakeholderId &&
             content.To == email &&

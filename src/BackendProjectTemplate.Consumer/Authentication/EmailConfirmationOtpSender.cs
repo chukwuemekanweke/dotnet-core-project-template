@@ -52,7 +52,8 @@ public sealed class EmailConfirmationOtpSender(
                         otp.ExpiresAtUtc).ToDictionary(stakeholder.Language)))
             {
                 StakeholderId = stakeholder.StakeholderId,
-                Language = stakeholder.Language
+                Language = stakeholder.Language,
+                DeliverBeforeUtc = otp.ExpiresAtUtc
             },
             cancellationToken);
 

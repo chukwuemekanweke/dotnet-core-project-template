@@ -1,63 +1,137 @@
-# BE-NOTIF audit and delivery plan
+# BE-NOTIF audit, dependency matrix and delivery plan
 
-This audit compares the eight Trello tickets with the backend source at `5fa57c2`, the pinned frontend handoff and 22-template catalog, and the live email templates in Project Template Design System. Source code, rather than the investigation commit notes, was treated as authoritative.
+Baseline: `main` at `5fa57c2`. Requirements come from the BE-NOTIF implementation brief, the frontend handoff/catalog pinned at `nextjs-project-template@0517fff` (the JSON catalog is authoritative for per-template content) and `Project-Template-Design-System` `email-pages/live/` (no relevant changes after `ad9386e`). Source code is authoritative for current runtime behaviour.
 
-## Dependency and gap matrix
+Baseline build/test before any BE-NOTIF change: format, build and all 12 test projects passed.
 
-| Ticket | Baseline before this work | Principal gap | Dependency / decision | Planned PR |
-| --- | --- | --- | --- | --- |
-| BE-NOTIF-01 | Partial: dispatcher, Mailtrap transport/webhook, outbox/inbox, logs, 11 enum values, en/fr files and five producers existed | Unsafe string substitution, no URL policy/plaintext/fallback/version/failure category, type 11 not seeded, incomplete privacy controls and old layout | No ticket dependency. OTP payload protection needs an approved shared-key and retention design | Foundation PR first |
-| BE-NOTIF-02 | Partial: confirmation/reset/sign-in/lock producers; registry types 1–7 | Missing committed account-created/reset-success/security-change events and guarded follow-up schedule; payloads need enrichment | Keep current two-minute OTP lifetime until the owner changes policy; BE-AUTH-01 remains deferred | Separate PR after foundation |
-| BE-NOTIF-03 | Partial: renewal reminder producer and subscription transition machinery | Missing lifecycle event mapping, stale-command guards and preference classification | Blocked on BE-NOTIF-08 semantics; renewal lead time and trial-retention copy require policy | After BE-NOTIF-08 decisions |
-| BE-NOTIF-04 | Partial: payment outcome and committed wallet-credit flows exist | No eligible payment-failure/wallet-success notification events or authoritative balance contract | BE-WALLET-01 is still TODO; receipt links also require BE-DOC-02/03 | Blocked/partial only after wallet dependency |
-| BE-NOTIF-05 | Partial: KYC verified event and callback idempotency exist | No rejected transition event/email or safe reason mapping | No dependency beyond foundation; reapply eligibility must follow existing KYC policy | Separate PR |
-| BE-NOTIF-06 | Partial: role mutation, audit and MFA exist | No committed role-change outbox event/email | No dependency beyond foundation | Separate PR |
-| BE-NOTIF-07 | Missing: no invoice/receipt domain or authoritative issued-document event | Cannot truthfully render invoice/receipt state or owner-scoped link | Blocked on BE-DOC-01/02/03; attachments additionally need BE-DOC-04 | Blocked; do not fabricate documents |
-| BE-NOTIF-08 | Partial: stakeholder language/theme preferences exist | Missing server-owned categories, suppression outcome, preference audit and safe unsubscribe contract | Product/legal decision required for optional billing categories and mandatory receipts/notices | Separate PR before BE-NOTIF-03 |
+## Existing notification architecture (reused, not replaced)
 
-## Existing infrastructure audit
+| Concern | Existing component |
+| --- | --- |
+| Command | `SendNotificationCommand` + `EmailNotificationContent` (dictionary wire format) |
+| Production | `ICommandSender.SendAsync` / `ScheduleSendAsync` → `OutboxWriter` (transactional outbox, `AvailableAtUtc` for delayed delivery) |
+| Transport to Consumer | Jobs `OutboxMessageProcessor` → `RabbitMqOutboxMessageDispatcher` |
+| Consumption | `BaseMessageHandler` (inbox dedup by message ID) → `SendNotificationHandler` → `EmailNotificationDispatcher` |
+| Registry | `notifications.EmailNotificationTemplates` seeded by `0001.template-seeder.postdeploy.sql` |
+| Templates | `Consumer/EmailTemplates/TemplateSets/{brand}/{language}` |
+| Provider | `IEmailTransportProvider` / `MailtrapEmailTransportProvider` |
+| Audit | `EmailNotificationLog`, Mailtrap delivery webhooks, Loki custom events, `email-delivery-overview` dashboard |
 
-- `NotificationType` values 1–11 are persisted and serialized; their numeric values must not change.
-- `SendNotificationCommand` is produced through the transactional outbox, consumed through the inbox, and deduplicated again by `EmailNotificationLog.MessageId`.
-- Mailtrap delivery webhooks update the existing delivery log. This remains the provider abstraction and the frontend remains transport-free.
-- Existing producers covered confirmation OTP, reset OTP, successful sign-in, account lock and subscription renewal reminder.
-- The pre-foundation renderer inserted dictionary values without contextual escaping and accepted raw HTML. The log stored recipient addresses and most payload values in plaintext.
-- The database seed had en/fr rows for types 1–10 but omitted type 11 even though its files and producer existed.
-- There is no financial-document aggregate. The existing `Invoice.html` file was only email copy and is not evidence that an invoice was issued or paid.
+Serialization: the outbox stores enum integers; RabbitMQ (`DefaultRabbitSerializer`) sends enum **names**. Renaming a `NotificationType` member breaks in-flight messages; adding one requires the Consumer to be deployed before any producer emits it.
 
-## BE-NOTIF-01 acceptance mapping
+## NotificationType allocation
 
-| Acceptance area | Implementation | Verification |
+Allocated in BE-NOTIF-01 so ticket branches do not collide. Values 21–23 are reserved (not yet in the enum) for BE-NOTIF-07.
+
+| Value | Name | Ticket | Template file |
+| --- | --- | --- | --- |
+| 1 | AccountCreated | 02 | AccountCreated.html |
+| 2 | EmailConfirmationOtp | 02 | ConfirmEmail.html |
+| 3 | ResetPasswordOtp | 02 | ResetPassword.html |
+| 4 | PasswordResetSuccessful | 02 | PasswordResetSuccessful.html |
+| 5 | EmailConfirmationFollowUp | 02 | EmailConfirmationFollowUp.html |
+| 6 | SignInSuccessful | 02 | SignInSuccessful.html |
+| 7 | AccountLocked | 02 | AccountLocked.html |
+| 8 | TrialExpired | 03 | TrialExpired.html |
+| 9 | SubscriptionCancelled | 03 | CancelledSubscription.html |
+| 10 | SubscriptionInvoice | 07 | Invoice.html (name kept; see 07) |
+| 11 | SubscriptionRenewalReminder | 01/03 | SubscriptionRenewalReminder.html |
+| 12 | SecuritySettingChanged | 02 | SecuritySettingChanged.html |
+| 13 | KycVerified | 05 | KycVerified.html |
+| 14 | KycRejected | 05 | KycRejected.html |
+| 15 | AdminRoleChanged | 06 | AdminRoleChanged.html |
+| 16 | SubscriptionActivated | 03 | SubscriptionActivated.html |
+| 17 | SubscriptionAllocated | 03 | SubscriptionAllocated.html |
+| 18 | UpcomingRenewal | 03 | UpcomingRenewal.html |
+| 19 | PaymentFailed | 04 | PaymentFailed.html |
+| 20 | WalletTopUpSucceeded | 04 | WalletTopUpSucceeded.html |
+| 21 (reserved) | InvoiceIssued | 07 | InvoiceIssued.html |
+| 22 (reserved) | InvoiceOverdue | 07 | InvoiceOverdue.html |
+| 23 (reserved) | SubscriptionReceipt | 07 | Invoice.html |
+
+## 22-design coverage matrix (baseline)
+
+| Design | Type | Producer at baseline | Gap |
+| --- | --- | --- | --- |
+| AccountCreated | 1 | none | trigger on `UserEmailConfirmed` (Consumer handler only logs today); Google sign-up confirms email without that event |
+| ConfirmEmail | 2 | `EmailConfirmationOtpSender` | design alignment only |
+| EmailConfirmationFollowUp | 5 | none | needs scheduled reminder + fresh OTP; schedule is a product decision |
+| ResetPassword | 3 | `ResetPasswordHandler` | design alignment; keep 2-minute lifetime |
+| PasswordResetSuccessful | 4 | none | `CompletePasswordResetHandler` publishes no event |
+| SignInSuccessful | 6 | `UserSignInSuccessfulHandler` | raw IP/UA only; no method or location in the event |
+| AccountLocked | 7 | `UserSignInFailedHandler` | `LockedUntilUtc` only; reset does not clear lockout |
+| SecuritySettingChanged | 12 | none | `UserSecurityActivityOccurred` exists with six activity types; consumer stores activity only |
+| KycVerified | 13 | none | `StakeholderKycVerified` outbox event exists with no consumer |
+| KycRejected | 14 | none | Rejected transition publishes nothing; provider gives no reason data |
+| AdminRoleChanged | 15 | none | role mutation commits audit but writes no outbox message |
+| SubscriptionActivated | 16 | none | `ActivateSubscriptionHandler` emits telemetry only |
+| SubscriptionAllocated | 17 | none | allocate / activate-allocated handlers emit telemetry only |
+| CancelledSubscription | 9 | none | three cancellation handlers, none notify |
+| TrialExpired | 8 | none | `ExpireSubscriptionHandler` knows allocation source |
+| SubscriptionRenewalReminder | 11 | `SendSubscriptionRenewalReminderHandler` | fires after a failed/unauthorised renewal; payload only `PeriodEnd` |
+| UpcomingRenewal | 18 | none | no pre-charge schedule or lead-time setting exists |
+| PaymentFailed | 19 | none | `UnsuccessfulPaymentConcluded` (subscription intent only, no amount/reason) |
+| WalletTopUpSucceeded | 20 | none | `CreditWalletHandler` is idempotent but publishes nothing; no balance snapshot |
+| Invoice / SubscriptionReceipt | 10/23 | none | no invoice/receipt domain (BE-DOC-01/02/03) |
+| InvoiceIssued | 21 | none | blocked on BE-DOC |
+| InvoiceOverdue | 22 | none | blocked on BE-DOC |
+
+## Ticket dependency and gap matrix
+
+| Ticket | Baseline | Dependency | Status target for this work |
+| --- | --- | --- | --- |
+| BE-NOTIF-01 | Partial | none | Implemented pending review (PR #97) |
+| BE-NOTIF-02 | Partial (4 of 8 producers) | 01 | Implement; follow-up reminder activation blocked on schedule decision |
+| BE-NOTIF-05 | Event exists for verified only | 01 | Implement; rejection reason omitted (no provider data) |
+| BE-NOTIF-06 | Missing | 01 | Implement |
+| BE-NOTIF-08 | Missing | 01, product/legal policy | Implement classification, preferences and dispatch-time enforcement; signed unsubscribe deferred (no shared key ring) |
+| BE-NOTIF-03 | Partial (renewal reminder only) | 01, 08 | Implement lifecycle triggers; UpcomingRenewal lead time configurable and inactive until approved |
+| BE-NOTIF-04 | Missing | 01, 08, BE-WALLET-01, BE-DOC-02/03 | Partial: failure and committed-credit notices; balance and receipt links omitted |
+| BE-NOTIF-07 | Missing | BE-DOC-01/02/03 (+04 for PDF) | Blocked by dependency; compatibility groundwork only |
+
+## External dependencies
+
+| Ticket | State in code | Effect |
 | --- | --- | --- |
-| Reuse backend delivery pipeline | Existing dispatcher, handler, transport, outbox/inbox, log and webhook retained | Existing idempotency/redelivery/webhook tests plus solution test suite |
-| Registry completeness | Idempotent post-deploy seed includes all 11 values in en/fr and preheaders | Fresh and repeated migrator integration assertions expect 22 rows and both type 11 rows |
-| Shared responsive layout | Table-based 600 px layout, inline styles, MSO wrapper, mobile and dark-mode rules; no remote logo, fake address, empty link or unsubscribe | en/fr renderer tests; manual test-inbox matrix remains below |
-| Tenant/default branding | Configured brand mark/name/support/legal fields with default fallback | Dispatcher tenant/default tests and option validation |
-| Safe portal links | HTTPS user/admin bases and fixed backend route map; payload values cannot override routes | URL injection, allowlist and override tests |
-| Context-aware rendering | Text is HTML encoded, URL/mailto/raw placeholders are explicit, raw HTML is limited to the already-rendered body | Name/HTML injection, unsafe URL, malformed/missing placeholder and optional-block tests |
-| Subject safety | Subject supports text only and rejects CR/LF before transport; OTP subjects contain no code | CRLF test and seeded-subject inspection |
-| Localized values | Typed payload records map existing commands to localized absolute date/money formatting | en/fr date and currency unit tests |
-| Plaintext alternative | Transport message and Mailtrap request include derived plain text | renderer and Mailtrap request tests |
-| Language fallback | `fr`/`fr-*` tries French then English; all other values use English | French render and missing-French fallback tests |
-| Diagnostics | SHA-256 template version and failure category persisted; configuration failures are critical logs | delivery-log and configuration-failure tests |
-| Privacy | Recipient addresses are hashed in the log and all payload values are default-deny masked | OTP/PII masking tests |
-| Retry classification | Mailtrap retries timeouts, connection failures, 408, 429 and 5xx; permanent 4xx/configuration failures are not retried | transient/nontransient classification tests |
-| Enum/message compatibility | Existing numeric enum values and command dictionary shape retained | numeric compatibility test and existing consumer tests |
+| BE-WALLET-01 | Wallet credit is idempotent per payment transaction; no top-up initiation idempotency, no tenant filter on wallet lookup, no balance-after snapshot | NOTIF-04 may notify on committed credit only; `NewBalance` omitted |
+| BE-DOC-01/02/03 | No invoice/receipt entities, numbering, issuance events or read routes | NOTIF-07 blocked; NOTIF-04 receipt links omitted |
+| BE-DOC-04 | No PDF generation | Attachments out of scope |
+| BE-AUTH-01 | Deferred | Not implemented |
 
-## Open verification and blockers
+## Security findings at baseline (addressed in BE-NOTIF-01)
 
-- Outlook desktop/web, Gmail and Apple Mail rendering must be exercised through non-production test inboxes. Automated source tests verify the structural responsive/dark-mode rules but cannot certify proprietary client rendering.
-- OTP values necessarily remain in plaintext in the transactional outbox message, RabbitMQ payload, dead-letter paths and backups until consumed/expired. Application logs and notification logs no longer retain them. Encrypting message fields requires a shared key-ring and rotation/recovery policy across the producing and consuming hosts; implementing local-only encryption would break delivery after restart or on another host.
-- No retention job currently distinguishes expired OTP notification messages from other outbox/inbox records. A retention period, DLQ ownership and backup policy must be approved before destructive cleanup is introduced.
-- OTP delivery may be retried after its validity window. The email renders the absolute expiry and existing authentication code rejects expired OTPs, but an expiry-aware broker discard contract is not present yet.
-- BE-NOTIF-04 must not claim an authoritative wallet balance before BE-WALLET-01 supplies it. BE-NOTIF-07 must not create document numbers, links, paid status or attachments before BE-DOC-01/02/03 establish those facts.
+- Payload values were inserted into HTML without contextual escaping; raw HTML was accepted.
+- Notification logs stored recipient addresses and payload values (including OTPs) in plaintext.
+- OTP commands could be delivered after the code expired (broker backlog/redelivery).
+- Processed outbox rows retained OTP plaintext indefinitely.
+- Type 11 had templates and a producer but no registry rows.
 
-## PR sequence
+Residual risk: OTPs remain in plaintext in the broker queue, any dead-letter queue and database backups taken before dispatch. Broker DLQ retention and backup policy are operational decisions outside this repository.
 
-1. BE-NOTIF-01 foundation.
-2. BE-NOTIF-02, BE-NOTIF-05, BE-NOTIF-06 and BE-NOTIF-08 as independent reviewable PRs.
-3. BE-NOTIF-03 after preference semantics and renewal/trial policy decisions.
-4. BE-NOTIF-04 after verifying the BE-WALLET-01 contract; document links remain omitted until BE-DOC-02/03.
-5. BE-NOTIF-07 only after BE-DOC-01/02/03 provide authoritative issued-document events and authorized routes.
+## Shared-file coordination
 
-Trello cards remain in DOING until their code is merged and the relevant tests are verified.
+Every ticket touches `NotificationType.cs` (allocation done in 01), the post-deploy seed, `EmailPortalLinkResolver`, the template catalog tests and the OKF notifications concept. PRs are therefore **stacked** and must merge in order:
+
+`01 → 02 → 05 → 06 → 08 → 03 → 04 → 07`
+
+Each PR targets the previous ticket's branch so its diff shows only that ticket; GitHub retargets it when the base merges. Migrations are generated on top of the previous branch, so there is one migration chain.
+
+## Policy decisions
+
+| Decision | Ticket | Current behaviour | Safe implementation | Blocks |
+| --- | --- | --- | --- | --- |
+| Password-reset OTP lifetime | 02 | 2 minutes | keep 2 minutes; render actual expiry | nothing |
+| Confirmation reminder schedule/count | 02 | none | configurable offsets, empty by default (no reminders sent) | activation |
+| Sign-in notice on every sign-in vs new device | 02 | every sign-in | keep every sign-in | nothing |
+| Upcoming renewal lead time | 03 | none | configurable, empty by default | activation |
+| Trial data retention | 03 | none in code | omit retention claims from copy | nothing |
+| Admin cancellation notice | 03 | n/a | notify on administrative cancellation too (customer-visible change) | nothing (reviewable) |
+| Which billing notices may be suppressed | 08 | none | only approved reminder categories optional; receipts/invoices/payment failures mandatory until legal approves | broader opt-out |
+| Signed unsubscribe link | 08 | none | omitted: Data Protection keys are not persisted/shared across hosts | unsubscribe link |
+| KYC rejection reason mapping | 05 | provider gives no reason | omit reason; generic copy | nothing |
+| Admin role change on removal | 06 | n/a | notify on assignment and removal | nothing |
+| Overdue invoice frequency | 07 | n/a | not implemented | 07 |
+| Wallet balance / receipt link | 04 | n/a | omitted | those fields |
+| PDF attachments | 07 | n/a | out of scope | attachments |
+
+Trello cards stay in DOING until their PRs are merged and tests verified.

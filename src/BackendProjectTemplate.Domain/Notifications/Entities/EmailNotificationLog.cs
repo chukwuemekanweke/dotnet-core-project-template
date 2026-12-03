@@ -53,6 +53,9 @@ public sealed class EmailNotificationLog : Entity, IAggregateRoot
     public string? FailureReason { get; private set; }
     public EmailNotificationFailureCategory? FailureCategory { get; private set; }
     public string? TemplateVersion { get; private set; }
+    public string? BrandKey { get; private set; }
+    public EmailNotificationSuppressionReason? SuppressionReason { get; private set; }
+    public DateTimeOffset? SuppressedAtUtc { get; private set; }
     public EmailDeliveryStatus DeliveryStatus { get; private set; }
     public DateTimeOffset? FailedAtUtc { get; private set; }
     public string? DeliveryFailureReason { get; private set; }
@@ -94,9 +97,11 @@ public sealed class EmailNotificationLog : Entity, IAggregateRoot
         DateTimeOffset enqueuedAtUtc) =>
         new(messageId, tenantId, countryId, notificationType, language, notificationContent, to, cc, bcc, enqueuedAtUtc);
 
-    public void MarkRendered(string language, string templateVersion)
+    public void MarkRendered(string language, string brandKey, string templateVersion)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(brandKey);
         Language = SupportedLanguages.Normalize(language);
+        BrandKey = brandKey.Trim();
         TemplateVersion = NormalizeTemplateVersion(templateVersion);
         FailureReason = null;
         FailureCategory = null;
@@ -114,6 +119,20 @@ public sealed class EmailNotificationLog : Entity, IAggregateRoot
         FailureReason = null;
         FailureCategory = null;
         DeliveryStatus = EmailDeliveryStatus.Sent;
+    }
+
+    public void MarkSuppressed(EmailNotificationSuppressionReason reason, DateTimeOffset utcNow)
+    {
+        if (IsTerminal || SentAtUtc is not null)
+        {
+            return;
+        }
+
+        DeliveryStatus = EmailDeliveryStatus.Suppressed;
+        SuppressionReason = reason;
+        SuppressedAtUtc = utcNow;
+        FailureReason = null;
+        FailureCategory = null;
     }
 
     public void MarkFailed(EmailNotificationFailureCategory category, string reason)
@@ -143,8 +162,10 @@ public sealed class EmailNotificationLog : Entity, IAggregateRoot
     public void MarkRejected(DateTimeOffset failedAtUtc, string? reason) =>
         MarkDeliveryFailed(EmailDeliveryStatus.Rejected, failedAtUtc, reason);
 
+    public bool IsSuppressed => DeliveryStatus == EmailDeliveryStatus.Suppressed;
+
     private bool IsTerminal => DeliveryStatus is
-        EmailDeliveryStatus.Delivered or EmailDeliveryStatus.Bounced or EmailDeliveryStatus.Rejected;
+        EmailDeliveryStatus.Delivered or EmailDeliveryStatus.Bounced or EmailDeliveryStatus.Rejected or EmailDeliveryStatus.Suppressed;
 
     private void MarkDeliveryFailed(EmailDeliveryStatus status, DateTimeOffset failedAtUtc, string? reason)
     {

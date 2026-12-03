@@ -76,6 +76,7 @@ public sealed class OutboxMessage : Entity, IAggregateRoot
 
     public void MarkSent(DateTimeOffset utcNow)
     {
+        Payload = OutboxPayloadRedactor.RedactAfterDispatch(Type, Payload);
         SentAtUtc = utcNow;
         LastAttemptAtUtc = utcNow;
         LastError = null;

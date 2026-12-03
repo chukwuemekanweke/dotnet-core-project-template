@@ -12,6 +12,12 @@ public sealed class EmailNotificationsOptions
     public string NotificationTemplatesFolder { get; init; } = "NotificationTypes";
     public string UserPortalBaseUrl { get; init; } = "https://localhost:9000";
     public string AdminPortalBaseUrl { get; init; } = "https://localhost:9001";
+
+    /// <summary>
+    /// Development-only escape hatch that permits http:// portal URLs on loopback hosts.
+    /// Rejected at startup outside the Development environment.
+    /// </summary>
+    public bool AllowLoopbackHttpPortalUrls { get; init; }
     public Dictionary<string, EmailBrandOptions> Brands { get; init; } = new(StringComparer.OrdinalIgnoreCase)
     {
         ["default"] = new()
@@ -22,8 +28,14 @@ public sealed class EmailNotificationsOptions
     };
     public MailtrapOptions Mailtrap { get; init; } = new();
 
-    public void Validate()
+    public void Validate(bool isDevelopment = false)
     {
+        if (AllowLoopbackHttpPortalUrls && !isDevelopment)
+        {
+            throw new InvalidOperationException(
+                $"{nameof(AllowLoopbackHttpPortalUrls)} may only be enabled in the Development environment.");
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(FromAddress);
         ArgumentException.ThrowIfNullOrWhiteSpace(FromName);
         ArgumentException.ThrowIfNullOrWhiteSpace(TemplateSetsRootPath);
@@ -61,16 +73,20 @@ public sealed class EmailNotificationsOptions
         }
     }
 
-    private static void ValidateHttpsBaseUrl(string value, string propertyName)
+    private void ValidateHttpsBaseUrl(string value, string propertyName)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps ||
+            !IsPermittedPortalScheme(uri) ||
             !string.IsNullOrEmpty(uri.Query) ||
             !string.IsNullOrEmpty(uri.Fragment))
         {
             throw new InvalidOperationException($"{propertyName} must be an absolute HTTPS URL without a query or fragment.");
         }
     }
+
+    private bool IsPermittedPortalScheme(Uri uri) =>
+        uri.Scheme == Uri.UriSchemeHttps ||
+        (AllowLoopbackHttpPortalUrls && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
 
     public sealed class MailtrapOptions
     {

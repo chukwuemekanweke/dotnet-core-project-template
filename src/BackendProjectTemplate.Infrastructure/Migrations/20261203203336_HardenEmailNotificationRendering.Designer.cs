@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BackendProjectTemplate.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261203193615_HardenEmailNotificationRendering")]
+    [Migration("20261203203336_HardenEmailNotificationRendering")]
     partial class HardenEmailNotificationRendering
     {
         /// <inheritdoc />
@@ -1343,6 +1343,10 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<string>("BrandKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("Cc")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
@@ -1414,6 +1418,12 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset?>("SentAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("SuppressedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("SuppressionReason")
+                        .HasColumnType("integer");
 
                     b.Property<string>("TemplateVersion")
                         .HasMaxLength(64)

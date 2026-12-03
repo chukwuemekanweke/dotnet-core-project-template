@@ -141,7 +141,9 @@ internal static partial class EmailTemplateRenderer
                     throw ConfigurationError(notificationType, templatePart, $"contains mismatched optional block '{startKey}'/'{endKey}'");
                 }
 
-                return replacements.TryGetValue(startKey, out var value) && !string.IsNullOrWhiteSpace(value)
+                var hasValue = replacements.TryGetValue(startKey, out var value) && !string.IsNullOrWhiteSpace(value);
+                var includeWhenPresent = match.Groups["op"].Value == "?";
+                return hasValue == includeWhenPresent
                     ? match.Groups["content"].Value
                     : string.Empty;
             });
@@ -170,8 +172,9 @@ internal static partial class EmailTemplateRenderer
         NotificationType notificationType,
         string key)
     {
+        // Loopback http is only reachable when configuration validation allowed it for Development.
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps ||
+            !(uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)) ||
             !string.IsNullOrEmpty(uri.UserInfo) ||
             !allowedUrls.Contains(uri.AbsoluteUri))
         {
@@ -237,10 +240,11 @@ internal static partial class EmailTemplateRenderer
         string detail) =>
         new($"The email {templatePart} template for notification type '{notificationType}' {detail}.");
 
-    [GeneratedRegex(@"\{\{\?(?<key>[A-Za-z0-9_]+)\}\}(?<content>.*?)\{\{/(?<endKey>[A-Za-z0-9_]+)\}\}", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    // {{?Key}}...{{/Key}} renders when Key has a value; {{^Key}}...{{/Key}} renders when it does not. Blocks do not nest.
+    [GeneratedRegex(@"\{\{(?<op>[?^])(?<key>[A-Za-z0-9_]+)\}\}(?<content>.*?)\{\{/(?<endKey>[A-Za-z0-9_]+)\}\}", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex ConditionalRegex();
 
-    [GeneratedRegex(@"\{\{\?|\{\{/", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\{\{[?^]|\{\{/", RegexOptions.CultureInvariant)]
     private static partial Regex ConditionalFragmentRegex();
 
     [GeneratedRegex(@"\{\{:(?:(?<kind>[a-z]+):)?(?<key>[A-Za-z0-9_]+):\}\}", RegexOptions.CultureInvariant)]

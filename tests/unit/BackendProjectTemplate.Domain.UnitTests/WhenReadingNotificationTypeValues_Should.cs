@@ -4,19 +4,37 @@ namespace BackendProjectTemplate.Domain.UnitTests;
 
 public sealed class WhenReadingNotificationTypeValues_Should
 {
-    [Fact]
-    public void PreservePersistedNumericCompatibility()
+    // Integers are persisted in the database and the outbox; names travel through RabbitMQ.
+    // Both must stay stable, so a rename or renumbering fails this test.
+    private static readonly IReadOnlyDictionary<string, int> ExpectedValues = new Dictionary<string, int>
     {
-        ((int)NotificationType.AccountCreated).ShouldBe(1);
-        ((int)NotificationType.EmailConfirmationOtp).ShouldBe(2);
-        ((int)NotificationType.ResetPasswordOtp).ShouldBe(3);
-        ((int)NotificationType.PasswordResetSuccessful).ShouldBe(4);
-        ((int)NotificationType.EmailConfirmationFollowUp).ShouldBe(5);
-        ((int)NotificationType.SignInSuccessful).ShouldBe(6);
-        ((int)NotificationType.AccountLocked).ShouldBe(7);
-        ((int)NotificationType.TrialExpired).ShouldBe(8);
-        ((int)NotificationType.SubscriptionCancelled).ShouldBe(9);
-        ((int)NotificationType.SubscriptionInvoice).ShouldBe(10);
-        ((int)NotificationType.SubscriptionRenewalReminder).ShouldBe(11);
+        ["AccountCreated"] = 1,
+        ["EmailConfirmationOtp"] = 2,
+        ["ResetPasswordOtp"] = 3,
+        ["PasswordResetSuccessful"] = 4,
+        ["EmailConfirmationFollowUp"] = 5,
+        ["SignInSuccessful"] = 6,
+        ["AccountLocked"] = 7,
+        ["TrialExpired"] = 8,
+        ["SubscriptionCancelled"] = 9,
+        ["SubscriptionInvoice"] = 10,
+        ["SubscriptionRenewalReminder"] = 11,
+        ["SecuritySettingChanged"] = 12,
+        ["KycVerified"] = 13,
+        ["KycRejected"] = 14,
+        ["AdminRoleChanged"] = 15,
+        ["SubscriptionActivated"] = 16,
+        ["SubscriptionAllocated"] = 17,
+        ["UpcomingRenewal"] = 18,
+        ["PaymentFailed"] = 19,
+        ["WalletTopUpSucceeded"] = 20
+    };
+
+    [Fact]
+    public void PreservePersistedNumericAndSerializedNameCompatibility()
+    {
+        var actual = Enum.GetValues<NotificationType>().ToDictionary(value => value.ToString(), value => (int)value);
+
+        actual.ShouldBe(ExpectedValues, ignoreOrder: true);
     }
 }

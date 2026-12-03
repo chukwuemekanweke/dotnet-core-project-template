@@ -1,6 +1,7 @@
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Domain.Common.Localization;
 using BackendProjectTemplate.Domain.Common.Notifications;
+using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
@@ -10,6 +11,7 @@ using BackendProjectTemplate.Domain.Stakeholders.Specifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using DomainObservability = BackendProjectTemplate.Domain.Common.Observability.Observability;
 
 namespace BackendProjectTemplate.Infrastructure.Notifications;
 
@@ -23,7 +25,8 @@ internal sealed class EmailNotificationDispatcher(
     IOptions<EmailNotificationsOptions> options,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
-    ILogger<EmailNotificationDispatcher>? logger = null) : IEmailNotificationService
+    ILogger<EmailNotificationDispatcher>? logger = null,
+    ICustomTelemetryContext? telemetry = null) : IEmailNotificationService
 {
     public async Task<EmailNotificationSendResult?> SendAsync(SendNotificationCommand command, CancellationToken cancellationToken)
     {
@@ -39,10 +42,10 @@ internal sealed class EmailNotificationDispatcher(
             new EmailNotificationLogByMessageIdSpecification(command.MessageId),
             cancellationToken);
 
-        if (emailNotificationLog?.SentAtUtc is not null)
+        if (emailNotificationLog?.SentAtUtc is not null || emailNotificationLog?.IsSuppressed == true)
         {
             logger?.LogWarning(
-                "Skipping email notification for message {MessageId} because it has already been sent.",
+                "Skipping email notification for message {MessageId} because it has already been sent or suppressed.",
                 command.MessageId);
 
             return null;
@@ -64,6 +67,27 @@ internal sealed class EmailNotificationDispatcher(
 
             await emailNotificationLogRepository.AddAsync(emailNotificationLog, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        var utcNow = timeProvider.GetUtcNow();
+        if (command.DeliverBeforeUtc is { } deliverBeforeUtc && utcNow >= deliverBeforeUtc)
+        {
+            emailNotificationLog.MarkSuppressed(EmailNotificationSuppressionReason.Expired, utcNow);
+            emailNotificationLogRepository.Update(emailNotificationLog);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            logger?.LogWarning(
+                "Suppressed email notification for message {MessageId} and type {NotificationType} because its delivery window has passed.",
+                command.MessageId,
+                command.NotificationType);
+            telemetry?.AddCustomEvent(
+                DomainObservability.EventNames.Notifications.EmailSuppressed,
+                new Dictionary<string, string>
+                {
+                    [DomainObservability.PropertyNames.Common.MessageId] = command.MessageId.ToString(),
+                    [DomainObservability.PropertyNames.Notifications.NotificationType] = command.NotificationType.ToString(),
+                    [DomainObservability.PropertyNames.Notifications.SuppressionReason] = EmailNotificationSuppressionReason.Expired.ToString()
+                });
+            return null;
         }
 
         var transportStarted = false;
@@ -90,6 +114,9 @@ internal sealed class EmailNotificationDispatcher(
             }
             var brandKey = tenant?.BrandKey ?? notificationsOptions.DefaultBrandKey;
             var brand = notificationsOptions.ResolveBrand(brandKey);
+            var resolvedBrandKey = notificationsOptions.Brands.ContainsKey(brandKey)
+                ? brandKey
+                : notificationsOptions.DefaultBrandKey;
 
             var resolvedTemplate = await ResolveTemplateAsync(
                 notificationsOptions,
@@ -118,7 +145,7 @@ internal sealed class EmailNotificationDispatcher(
                 portalLinks,
                 resolvedTemplate.Template.Language);
 
-            emailNotificationLog.MarkRendered(resolvedTemplate.Template.Language, rendered.TemplateVersion);
+            emailNotificationLog.MarkRendered(resolvedTemplate.Template.Language, resolvedBrandKey, rendered.TemplateVersion);
 
             var deliveryMessage = new EmailDeliveryMessage(
                 notificationsOptions.FromAddress,
@@ -145,6 +172,7 @@ internal sealed class EmailNotificationDispatcher(
                 command.MessageId,
                 command.NotificationType);
             emailNotificationLog.MarkFailed(EmailNotificationFailureCategory.Configuration, ex.Message);
+            TrackFailure(command, EmailNotificationFailureCategory.Configuration);
             emailNotificationLogRepository.Update(emailNotificationLog);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             throw;
@@ -164,11 +192,23 @@ internal sealed class EmailNotificationDispatcher(
                 command.NotificationType,
                 category);
             emailNotificationLog.MarkFailed(category, safeReason);
+            TrackFailure(command, category);
             emailNotificationLogRepository.Update(emailNotificationLog);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             throw;
         }
     }
+
+    // Labels are limited to bounded, non-personal values; recipients and payload values are never included.
+    private void TrackFailure(SendNotificationCommand command, EmailNotificationFailureCategory category) =>
+        telemetry?.AddCustomEvent(
+            DomainObservability.EventNames.Notifications.EmailFailed,
+            new Dictionary<string, string>
+            {
+                [DomainObservability.PropertyNames.Common.MessageId] = command.MessageId.ToString(),
+                [DomainObservability.PropertyNames.Notifications.NotificationType] = command.NotificationType.ToString(),
+                [DomainObservability.PropertyNames.Notifications.FailureCategory] = category.ToString()
+            });
 
     private async Task<ResolvedEmailTemplate> ResolveTemplateAsync(
         EmailNotificationsOptions notificationsOptions,

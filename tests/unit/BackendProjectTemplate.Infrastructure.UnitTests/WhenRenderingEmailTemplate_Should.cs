@@ -63,6 +63,41 @@ public sealed class WhenRenderingEmailTemplate_Should
         exception.Message.ShouldContain("unsafe or non-allowlisted URL key 'CallbackUrl'");
     }
 
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==")]
+    [InlineData("http://portal.test/dashboard")]
+    [InlineData("https://user:pass@portal.test/dashboard")]
+    public void RejectUnsafeUrlSchemesAndCredentials(string url)
+    {
+        var exception = Should.Throw<NotificationConfigurationException>(() => Render(
+            "Welcome",
+            "<a href=\"{{:url:ActionUrl:}}\">Open</a>",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["ActionUrl"] = url
+            }));
+
+        exception.Message.ShouldContain("ActionUrl");
+        exception.Message.ShouldNotContain(url);
+    }
+
+    [Fact]
+    public void EncodeAttributeBreakingQuotesAndScriptContent()
+    {
+        var result = Render(
+            "Welcome",
+            "<td title=\"{{:FirstName:}}\">{{:FirstName:}}</td>",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["FirstName"] = "\" onmouseover=\"alert(1)\" '<script>alert(2)</script>"
+            });
+
+        result.HtmlBody.ShouldNotContain("\" onmouseover");
+        result.HtmlBody.ShouldNotContain("<script>");
+        result.HtmlBody.ShouldContain("&quot; onmouseover=&quot;alert(1)&quot; &#39;&lt;script&gt;");
+    }
+
     [Fact]
     public void RejectHeaderInjectionFromSubjectValue()
     {
@@ -118,6 +153,22 @@ public sealed class WhenRenderingEmailTemplate_Should
             "en");
 
         result.HtmlBody.ShouldBe("<html><body><p>Hello</p></body></html>");
+    }
+
+    [Theory]
+    [InlineData("Ada", "<p>Hi Ada,</p>")]
+    [InlineData("", "<p>Hi,</p>")]
+    public void RenderInvertedBlockOnlyWhenValueIsAbsent(string firstName, string expected)
+    {
+        var result = Render(
+            "Welcome",
+            "<p>{{?FirstName}}Hi {{:FirstName:}},{{/FirstName}}{{^FirstName}}Hi,{{/FirstName}}</p>",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["FirstName"] = firstName
+            });
+
+        result.HtmlBody.ShouldContain(expected);
     }
 
     [Fact]

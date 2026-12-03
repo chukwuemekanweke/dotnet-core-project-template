@@ -66,7 +66,8 @@ public sealed class ResetPasswordHandler(
                         otp.ExpiresAtUtc).ToDictionary(stakeholder.Language)))
             {
                 StakeholderId = stakeholder.StakeholderId,
-                Language = stakeholder.Language
+                Language = stakeholder.Language,
+                DeliverBeforeUtc = otp.ExpiresAtUtc
             },
             cancellationToken);
         CustomTelemetryContext.SetProperty(Observability.PropertyNames.Common.StakeholderId, stakeholder.StakeholderId.ToString());

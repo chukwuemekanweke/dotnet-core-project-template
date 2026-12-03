@@ -69,6 +69,7 @@ public sealed class WhenHandlingResetPassword_Should
                 command.TenantId == tenantId &&
                 command.CountryId == countryId &&
                 command.NotificationType == NotificationType.ResetPasswordOtp &&
+                command.DeliverBeforeUtc == otp.ExpiresAtUtc &&
                 command.NotificationMedium == NotificationMedium.Email &&
                 command.StakeholderId == stakeholderId &&
                 command.NotificationContent is EmailNotificationContent &&

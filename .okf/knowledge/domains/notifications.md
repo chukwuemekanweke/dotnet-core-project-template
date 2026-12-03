@@ -44,10 +44,20 @@ status: stable
   unsafe URLs and subject CR/LF are configuration failures.
   Malformed-token checks run against the template, never the rendered output, so token-like text
   in a payload value is encoded rather than failing delivery. The preheader block is optional.
+  `{{?Key}}`/`{{^Key}}` blocks render when a value is present/absent; blocks do not nest.
 - Tenant brand keys select template sets and configured brand metadata with default-brand fallback.
   Templates must not introduce remote placeholder assets, fake legal addresses, empty links or an
   unsubscribe link before an optional-notification policy exists.
-- Every transport message contains HTML and plaintext. The send log records the rendered language,
+- `NotificationType` integers are persisted and its names travel through RabbitMQ (`JsonStringEnumConverter`):
+  never rename or renumber a value. New values are allocated up front in the enum and must be
+  deployed to the Consumer before any producer emits them.
+- `SendNotificationCommand.DeliverBeforeUtc` (optional) marks a delivery deadline such as an OTP
+  expiry; the dispatcher suppresses rather than sends late messages. Suppression is a terminal
+  `EmailDeliveryStatus.Suppressed` with an `EmailNotificationSuppressionReason`, is never retried and
+  emits `EmailNotificationSuppressed`. Failures emit `EmailNotificationFailed` with the failure category.
+- Portal bases must be HTTPS. `AllowLoopbackHttpPortalUrls` permits loopback http only when the
+  Consumer runs in Development.
+- Every transport message contains HTML and plaintext. The send log records the rendered language, resolved brand key,
   SHA-256 template version and failure category. Recipient addresses are hashed and all payload
   values are masked in this log; raw OTP/PII must not appear in subjects or application logs.
 - Producer-specific payload records map typed values to the existing command dictionary to preserve
