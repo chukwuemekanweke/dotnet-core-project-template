@@ -204,6 +204,9 @@ keeps the originally granted boundary, the entitlement window closes, open (non-
 cancelled, and periods and payments are retained. Activation, renewal, reminder and expiry consumers all
 re-check state, so stale commands cannot restore entitlement. Neither mode implies a refund.
 
+Lifecycle changes also write `SendSubscriptionNotificationCommand` in the same transaction (activation,
+allocation, cancellation, trial expiry); see the notifications concept for the email rules.
+
 ## Access
 
 Administrative subscription analytics is exposed as five independent read-only endpoints under

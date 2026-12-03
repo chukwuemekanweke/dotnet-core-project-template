@@ -216,6 +216,16 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
             ["AmountDue"] = language == "fr" ? "1 234,50" : "1,234.50",
             ["Currency"] = "EUR",
             ["PeriodEnd"] = language == "fr" ? "3 déc. 2026" : "3 Dec 2026",
+            ["PeriodStart"] = language == "fr" ? "3 nov. 2026" : "3 Nov 2026",
+            ["PlanName"] = "Premium",
+            ["PlanSummary"] = language == "fr" ? "Premium · mensuel" : "Premium · monthly",
+            ["AutoRenew"] = language == "fr" ? "Activé" : "On",
+            ["StartsAt"] = language == "fr" ? "3 nov. 2026" : "3 Nov 2026",
+            ["EndsAt"] = language == "fr" ? "3 déc. 2026" : "3 Dec 2026",
+            ["IsTrial"] = string.Empty,
+            ["AccessEndsAt"] = language == "fr" ? "3 déc. 2026" : "3 Dec 2026",
+            ["RenewsAt"] = language == "fr" ? "3 déc. 2026" : "3 Dec 2026",
+            ["RenewalAmount"] = language == "fr" ? "NGN 15 000,00" : "NGN 15,000.00",
             ["DashboardUrl"] = "https://attacker.test/dashboard",
             ["ProductName"] = "{{:OtpCode:}}"
         };

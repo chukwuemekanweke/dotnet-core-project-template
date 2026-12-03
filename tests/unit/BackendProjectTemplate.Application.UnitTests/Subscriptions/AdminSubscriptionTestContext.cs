@@ -85,6 +85,7 @@ internal sealed class AdminSubscriptionTestContext
             SubscriptionRepository,
             RenewalRepository,
             LifecyclePersistence,
+            CommandSender,
             AuditRecorder,
             Telemetry,
             UnitOfWork,

@@ -67,6 +67,12 @@ public sealed class CancelSubscriptionAtPeriodEndHandler(
                     subscription.CurrentPeriodEndUtc.Value,
                     cancellationToken);
             }
+            await commandSender.SendAsync(
+                new SendSubscriptionNotificationCommand(subscription.Id, SubscriptionNotificationKinds.CancellationScheduled)
+                {
+                    TenantId = subscription.TenantId
+                },
+                cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             customTelemetryContext.AddCustomEvent(
                 Observability.EventNames.Subscriptions.CancellationScheduled,

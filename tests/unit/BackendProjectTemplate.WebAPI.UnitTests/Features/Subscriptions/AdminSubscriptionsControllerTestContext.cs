@@ -74,6 +74,7 @@ internal sealed class AdminSubscriptionsControllerTestContext
                 SubscriptionRepository,
                 Substitute.For<IRepository<SubscriptionRenewal>>(),
                 lifecycle,
+                commandSender,
                 AuditRecorder,
                 telemetry,
                 UnitOfWork,

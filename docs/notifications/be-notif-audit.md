@@ -85,7 +85,7 @@ Allocated in BE-NOTIF-01 so ticket branches do not collide. Values 21–23 are r
 | BE-NOTIF-05 | Event exists for verified only | 01 | Implemented pending review; rejection reason omitted (no provider data) |
 | BE-NOTIF-06 | Missing | 01 | Implemented pending review; permission summary omitted |
 | BE-NOTIF-08 | Missing | 01, product/legal policy | Implemented pending review: classification, billing-reminder preference, dispatch-time enforcement; signed unsubscribe deferred (no shared key ring) |
-| BE-NOTIF-03 | Partial (renewal reminder only) | 01, 08 | Implement lifecycle triggers; UpcomingRenewal lead time configurable and inactive until approved |
+| BE-NOTIF-03 | Implemented pending review | 01, 08 | Lifecycle triggers for activated/allocated/cancelled/trial expired; UpcomingRenewal configurable (`Subscriptions:UpcomingRenewalNotice:LeadTime`), off until approved |
 | BE-NOTIF-04 | Missing | 01, 08, BE-WALLET-01, BE-DOC-02/03 | Partial: failure and committed-credit notices; balance and receipt links omitted |
 | BE-NOTIF-07 | Missing | BE-DOC-01/02/03 (+04 for PDF) | Blocked by dependency; compatibility groundwork only |
 
@@ -168,6 +168,9 @@ There is no setting for mandatory notices.
 | Sign-in notice on every sign-in vs new device | 02 | every sign-in | keep every sign-in | nothing |
 | Upcoming renewal lead time | 03 | none | configurable, empty by default | activation |
 | Trial data retention | 03 | none in code | omit retention claims from copy | nothing |
+| Activation email on renewal | 03 | n/a | first paid activation only; renewal confirmation belongs to receipts (07) | nothing (reviewable) |
+| Expiry of non-trial subscriptions | 03 | n/a | no email (no design); period-end cancellations were already notified when scheduled | nothing (reviewable) |
+| Feedback link on cancellation | 03 | no configured feedback URL | omitted | feedback action |
 | Admin cancellation notice | 03 | n/a | notify on administrative cancellation too (customer-visible change) | nothing (reviewable) |
 | Which billing notices may be suppressed | 08 | none | only approved reminder categories optional; receipts/invoices/payment failures mandatory until legal approves | broader opt-out |
 | Signed unsubscribe link | 08 | none | omitted: Data Protection keys are not persisted/shared across hosts | unsubscribe link |

@@ -170,6 +170,12 @@ public sealed class AllocateSubscriptionHandler(
                 },
                 allocation.EndAtUtc,
                 cancellationToken);
+            await commandSender.SendAsync(
+                new SendSubscriptionNotificationCommand(subscription.Id, SubscriptionNotificationKinds.Allocated)
+                {
+                    TenantId = subscription.TenantId
+                },
+                cancellationToken);
         }
 
         await auditRecorder.RecordAsync(

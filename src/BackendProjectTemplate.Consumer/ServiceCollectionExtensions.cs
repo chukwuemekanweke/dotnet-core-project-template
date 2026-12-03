@@ -48,6 +48,11 @@ public static class ServiceCollectionExtensions
         services.Configure<EmailConfirmationReminderOptions>(configuration.GetSection(EmailConfirmationReminderOptions.SectionName));
         services.Configure<SubscriptionRenewalOptions>(configuration.GetSection(SubscriptionRenewalOptions.SectionName));
         services.AddScoped<SubscriptionRenewalCharger>();
+        services.AddScoped<SubscriptionNotificationRecipients>();
+        var upcomingRenewalNoticeOptions = configuration.GetSection(UpcomingRenewalNoticeOptions.SectionName).Get<UpcomingRenewalNoticeOptions>()
+            ?? new UpcomingRenewalNoticeOptions();
+        upcomingRenewalNoticeOptions.Validate();
+        services.Configure<UpcomingRenewalNoticeOptions>(configuration.GetSection(UpcomingRenewalNoticeOptions.SectionName));
 
         var options = configuration
             .GetSection(RabbitMqMessagingOptions.SectionName)
@@ -118,6 +123,8 @@ public static class ServiceCollectionExtensions
                 .AddHandler<SendSubscriptionRenewalReminderCommand, SendSubscriptionRenewalReminderHandler>()
                 .AddHandler<ExpireSubscriptionCommand, ExpireSubscriptionHandler>()
                 .AddHandler<ActivateAllocatedSubscriptionCommand, ActivateAllocatedSubscriptionHandler>()
+                .AddHandler<SendSubscriptionNotificationCommand, SendSubscriptionNotificationHandler>()
+                .AddHandler<SendUpcomingRenewalNoticeCommand, SendUpcomingRenewalNoticeHandler>()
                 .AddHandler<DeleteQuarantinedObject, DeleteQuarantinedObjectHandler>())
             .AddHostedService(serviceProvider => new Worker(
                 serviceProvider.GetRequiredKeyedService<ISubscriber>(subscriberConfig.Key),
