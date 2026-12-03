@@ -4,6 +4,7 @@ using BackendProjectTemplate.Contracts.Commands.Payments;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Payments.Entities;
+using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using BackendProjectTemplate.Domain.Subscriptions;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
@@ -29,6 +30,7 @@ internal sealed class PaymentsConsumerTestContext
     public ISubscriptionLifecyclePersistence SubscriptionLifecyclePersistence { get; } = Substitute.For<ISubscriptionLifecyclePersistence>();
     public IRepository<MessageInbox> MessageInboxRepository { get; } = Substitute.For<IRepository<MessageInbox>>();
     public IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>();
+    public IStakeholderReadModelRepository StakeholderRepository { get; } = Substitute.For<IStakeholderReadModelRepository>();
     public UpcomingRenewalNoticeOptions UpcomingRenewalNoticeOptions { get; } = new();
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 4, 25, 14, 0, 0, TimeSpan.Zero));
     public ILogger<SuccessfulPaymentConfirmedHandler> SuccessfulPaymentConfirmedLogger { get; } = Substitute.For<ILogger<SuccessfulPaymentConfirmedHandler>>();
@@ -49,6 +51,8 @@ internal sealed class PaymentsConsumerTestContext
             CurrencyRepository,
             WalletRepository,
             WalletTransactionRepository,
+            StakeholderRepository,
+            CommandSender,
             UnitOfWork,
             Clock,
             MessageInboxRepository,

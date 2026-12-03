@@ -226,6 +226,11 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
             ["AccessEndsAt"] = language == "fr" ? "3 déc. 2026" : "3 Dec 2026",
             ["RenewsAt"] = language == "fr" ? "3 déc. 2026" : "3 Dec 2026",
             ["RenewalAmount"] = language == "fr" ? "NGN 15 000,00" : "NGN 15,000.00",
+            ["IsWalletTopUp"] = "true",
+            ["Amount"] = language == "fr" ? "NGN 10 000,00" : "NGN 10,000.00",
+            ["MerchantReference"] = "WTX-1C33",
+            ["AmountCredited"] = language == "fr" ? "NGN 20 000,00" : "NGN 20,000.00",
+            ["CreditedAt"] = language == "fr" ? "3 déc. 2026 · 19:45 UTC" : "3 Dec 2026 · 19:45 UTC",
             ["DashboardUrl"] = "https://attacker.test/dashboard",
             ["ProductName"] = "{{:OtpCode:}}"
         };

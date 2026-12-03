@@ -145,6 +145,20 @@ the renewal time. Stored prices are whole minor units: `CurrencyMinorUnits.TryFo
 unknown currency exponent means no email rather than a guessed amount. Copy omits claims with no backend
 source (trial data retention, the allocating administrator, a feedback link).
 
+## Payment and wallet notification producers
+
+`PaymentFailed` is sent by `UnsuccessfulPaymentConcludedHandler` only for `PaymentStatus.Failed` (subscription
+purchase or wallet top-up), where "you have not been charged" holds; expired checkouts, cancellations and
+uncredited underpayments send nothing. `UnsuccessfulPaymentNotification` therefore publishes for wallet
+top-ups only when they Failed (subscription payments still publish on any unsuccessful outcome to release the
+Pending subscription). Renewal charge failures use the renewal reminder instead. The provider's failure text
+is not customer-safe and is never shown.
+
+`WalletTopUpSucceeded` is written by `CreditWalletHandler` in the credit's transaction, keyed to the payment
+transaction. It omits the new balance and any receipt (no balance snapshot or receipt record exists). Both
+quote amounts through `CurrencyMinorUnits` (stored amounts are minor units) and go to the payer only if they
+belong to the payment's tenant. `WalletUrl` points at the dashboard, where the wallet lives.
+
 ## Delivery policy and preferences
 
 `Domain/Common/Notifications/NotificationPolicy` is the server-owned category and optional/mandatory map
