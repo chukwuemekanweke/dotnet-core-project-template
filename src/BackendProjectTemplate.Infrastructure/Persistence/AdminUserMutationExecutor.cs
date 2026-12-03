@@ -1,8 +1,10 @@
+using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Auditing;
 using BackendProjectTemplate.Domain.Authentication;
 using BackendProjectTemplate.Domain.Authentication.Administration;
 using BackendProjectTemplate.Domain.Authentication.Entities;
 using BackendProjectTemplate.Domain.Common.Auditing;
+using BackendProjectTemplate.Domain.Common.Messaging;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,12 +15,14 @@ internal sealed record AdminSecurityMutationContext(
     Guid TargetUserId,
     string Reason,
     ActorContext ActorContext,
-    Guid? SessionId = null);
+    Guid? SessionId = null,
+    string? RoleName = null);
 
 internal sealed class AdminUserMutationExecutor(
     AppDbContext dbContext,
     UserManager<AppUser> userManager,
     IAdministrativeAuditRecorder auditRecorder,
+    IEventPublisher eventPublisher,
     TimeProvider timeProvider)
 {
     private const long AdministratorMutationLockId = 1_014_036_517;
@@ -67,11 +71,56 @@ internal sealed class AdminUserMutationExecutor(
             await auditRecorder.RecordAsync(
                 await CreateAdministrativeAuditEntryAsync(context, action, previousRoles, resultingRoles, cancellationToken),
                 cancellationToken);
+            await PublishRoleChangedAsync(context, action, now, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
         return result;
+    }
+
+    /// <summary>
+    /// Writes the role-change event to the outbox in the mutation's transaction, so the affected user is told
+    /// only about committed changes. The event names the target's stakeholder explicitly; left unset, the
+    /// publisher would fill in the acting administrator. Users without a stakeholder have no mailbox to notify.
+    /// </summary>
+    private async Task PublishRoleChangedAsync(
+        AdminSecurityMutationContext context,
+        AdministrativeSecurityAction action,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (action is not (AdministrativeSecurityAction.AssignRole or AdministrativeSecurityAction.RemoveRole) ||
+            string.IsNullOrWhiteSpace(context.RoleName))
+        {
+            return;
+        }
+
+        var target = await dbContext.Stakeholders.AsNoTracking()
+            .Where(stakeholder => stakeholder.AppUserId == context.TargetUserId)
+            .OrderBy(stakeholder => stakeholder.CreatedAtUtc)
+            .ThenBy(stakeholder => stakeholder.Id)
+            .Select(stakeholder => new { stakeholder.Id, stakeholder.TenantId })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (target is null)
+        {
+            return;
+        }
+
+        await eventPublisher.PublishAsync(
+            new AdminRoleChanged
+            {
+                StakeholderId = target.Id,
+                TenantId = target.TenantId,
+                TargetUserId = context.TargetUserId,
+                ActorUserId = context.ActorUserId,
+                RoleName = context.RoleName,
+                ChangeKind = action == AdministrativeSecurityAction.AssignRole
+                    ? AdminRoleChangeKinds.Assigned
+                    : AdminRoleChangeKinds.Removed,
+                OccuredAt = now
+            },
+            cancellationToken);
     }
 
     /// <summary>

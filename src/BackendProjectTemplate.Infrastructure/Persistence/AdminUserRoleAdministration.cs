@@ -35,7 +35,7 @@ internal sealed class AdminUserRoleAdministration(
 
         var action = assign ? AdministrativeSecurityAction.AssignRole : AdministrativeSecurityAction.RemoveRole;
         var context = new AdminSecurityMutationContext(
-            request.ActorUserId, request.TargetUserId, request.Reason, request.ActorContext);
+            request.ActorUserId, request.TargetUserId, request.Reason, request.ActorContext, RoleName: request.RoleName);
         return executor.ExecuteAsync(context, action, async (user, previousRoles, _) =>
         {
             var isAssigned = previousRoles.Contains(request.RoleName, StringComparer.Ordinal);

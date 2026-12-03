@@ -1,5 +1,6 @@
 using BackendProjectTemplate.Application.Authentication.Features.GetAdminUserRoles;
 using BackendProjectTemplate.Application.Authentication.Features.SignIn;
+using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Auditing;
 using BackendProjectTemplate.Domain.Authentication;
 using BackendProjectTemplate.Domain.Authentication.Administration;
@@ -203,6 +204,17 @@ public sealed class When_ManagingAdministrativeUsers_Should(ContainersFixture fi
         unified[0].Changes.ShouldBe("{\"roles\": {\"current\": [\"SupportAgent\"], \"previous\": []}}");
         unified[2].Changes.ShouldBe("{\"isAdministrativelyLocked\": {\"current\": true, \"previous\": false}}");
         unified[1].Changes.ShouldBeNull();
+
+        // Only the committed assignment notifies the target; the rejected unknown-role request does not.
+        var roleEventType = typeof(AdminRoleChanged).FullName!;
+        var targetUserIdText = _targetUserId.ToString();
+        var roleEvents = await verificationDb.OutboxMessages
+            .Where(message => message.Type == roleEventType && message.Payload.Contains(targetUserIdText))
+            .ToListAsync();
+        roleEvents.Count.ShouldBe(1);
+        roleEvents[0].Payload.ShouldContain(TargetStakeholderId.ToString());
+        roleEvents[0].Payload.ShouldContain(ApplicationRoles.SupportAgent);
+        roleEvents[0].Payload.ShouldContain(AdminRoleChangeKinds.Assigned);
     }
 
     [Fact]
@@ -243,5 +255,16 @@ public sealed class When_ManagingAdministrativeUsers_Should(ContainersFixture fi
             if (await verifyUserManager.IsInRoleAsync(user!, ApplicationRoles.Administrator)) remaining++;
         }
         remaining.ShouldBe(1);
+
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var roleEventType = typeof(AdminRoleChanged).FullName!;
+        var adminUserIdText = AdminUserId.ToString();
+        var targetUserIdText = _targetUserId.ToString();
+        var removalEvents = await verifyDb.OutboxMessages
+            .Where(message => message.Type == roleEventType &&
+                (message.Payload.Contains(adminUserIdText) || message.Payload.Contains(targetUserIdText)))
+            .ToListAsync();
+        removalEvents.Count.ShouldBe(1);
+        removalEvents[0].Payload.ShouldContain(AdminRoleChangeKinds.Removed);
     }
 }
