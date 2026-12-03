@@ -27,6 +27,10 @@ public sealed class EmailNotificationTemplateConfiguration : IEntityTypeConfigur
             .HasMaxLength(200)
             .IsRequired();
 
+        builder.Property(template => template.Preheader)
+            .HasMaxLength(250)
+            .IsRequired();
+
         builder.Property(template => template.TemplateFileName)
             .HasMaxLength(260)
             .IsRequired();

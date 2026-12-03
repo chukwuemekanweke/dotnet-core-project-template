@@ -15,7 +15,7 @@ namespace BackendProjectTemplate.Infrastructure.UnitTests;
 public sealed class WhenSendingEmailNotificationWithHtmlBodyTemplate_Should
 {
     [Fact]
-    public async Task RenderHtmlWithoutEscaping()
+    public async Task EncodeUntrustedHtmlValues()
     {
         var tenantId = Guid.CreateVersion7();
         var templateRoot = Path.Combine(Path.GetTempPath(), $"email-templates-{Guid.CreateVersion7():N}");
@@ -54,7 +54,7 @@ public sealed class WhenSendingEmailNotificationWithHtmlBodyTemplate_Should
                 InfrastructureTestData.Email(),
                 new Dictionary<string, string>
                 {
-                    ["FirstName"] = "Ada"
+                    ["FirstName"] = "<img src=x onerror=alert(1)>"
                 }));
 
         providerRepository.FirstOrDefaultAsync(Arg.Any<ActiveProviderByTypeSpecification>(), Arg.Any<CancellationToken>())
@@ -88,7 +88,9 @@ public sealed class WhenSendingEmailNotificationWithHtmlBodyTemplate_Should
         await transportProvider.Received(1).SendAsync(
             Arg.Is<EmailDeliveryMessage>(message =>
                 message.Subject == "Welcome" &&
-                message.HtmlBody == "<html><body><div>Hello Ada</div><div>Line 2</div></body></html>"),
+                message.HtmlBody == "<html><body>&lt;div&gt;Hello &amp;lt;img src=x onerror=alert(1)&amp;gt;&lt;/div&gt;&lt;div&gt;Line 2&lt;/div&gt;</body></html>" &&
+                !message.HtmlBody.Contains("<img", StringComparison.Ordinal) &&
+                message.TextBody.Contains("&lt;img src=x onerror=alert(1)&gt;", StringComparison.Ordinal)),
             Arg.Any<CancellationToken>());
     }
 }

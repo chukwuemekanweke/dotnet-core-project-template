@@ -10,6 +10,16 @@ public sealed class EmailNotificationsOptions
     public string DefaultBrandKey { get; init; } = "default";
     public string BaseTemplateFileName { get; init; } = "BaseTemplate.html";
     public string NotificationTemplatesFolder { get; init; } = "NotificationTypes";
+    public string UserPortalBaseUrl { get; init; } = "https://localhost:9000";
+    public string AdminPortalBaseUrl { get; init; } = "https://localhost:9001";
+    public Dictionary<string, EmailBrandOptions> Brands { get; init; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["default"] = new()
+        {
+            ProductName = "Backend Project Template",
+            BrandMarkText = "B"
+        }
+    };
     public MailtrapOptions Mailtrap { get; init; } = new();
 
     public void Validate()
@@ -20,6 +30,46 @@ public sealed class EmailNotificationsOptions
         ArgumentException.ThrowIfNullOrWhiteSpace(DefaultBrandKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(BaseTemplateFileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(NotificationTemplatesFolder);
+
+        ValidateHttpsBaseUrl(UserPortalBaseUrl, nameof(UserPortalBaseUrl));
+        ValidateHttpsBaseUrl(AdminPortalBaseUrl, nameof(AdminPortalBaseUrl));
+
+        if (!Brands.TryGetValue(DefaultBrandKey, out _))
+        {
+            throw new InvalidOperationException($"Email brand configuration '{DefaultBrandKey}' is required.");
+        }
+
+        foreach (var (brandKey, brand) in Brands)
+        {
+            ValidateBrandKey(brandKey);
+            brand.Validate(brandKey);
+        }
+    }
+
+    public EmailBrandOptions ResolveBrand(string? brandKey) =>
+        !string.IsNullOrWhiteSpace(brandKey) && Brands.TryGetValue(brandKey, out var brand)
+            ? brand
+            : Brands[DefaultBrandKey];
+
+    internal static void ValidateBrandKey(string brandKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(brandKey);
+        if (brandKey.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('-' or '_')))
+        {
+            throw new InvalidOperationException(
+                "Email brand keys may contain only ASCII letters, digits, hyphens and underscores.");
+        }
+    }
+
+    private static void ValidateHttpsBaseUrl(string value, string propertyName)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps ||
+            !string.IsNullOrEmpty(uri.Query) ||
+            !string.IsNullOrEmpty(uri.Fragment))
+        {
+            throw new InvalidOperationException($"{propertyName} must be an absolute HTTPS URL without a query or fragment.");
+        }
     }
 
     public sealed class MailtrapOptions

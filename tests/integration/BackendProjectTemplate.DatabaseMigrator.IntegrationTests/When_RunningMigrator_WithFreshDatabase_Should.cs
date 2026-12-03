@@ -26,6 +26,14 @@ public sealed class When_RunningMigrator_WithFreshDatabase_Should(PostgresFixtur
         (await _database.CountAsync("""authentication."Roles" """)).ShouldBeGreaterThan(0);
         (await _database.CountAsync("""reference_data."Countries" """)).ShouldBeGreaterThan(0);
         (await _database.CountAsync("""payments."SubscriptionPlans" """)).ShouldBeGreaterThan(0);
+        (await _database.CountAsync("""notifications."EmailNotificationTemplates" """)).ShouldBe(22);
+        (await _database.ScalarAsync<long>("""
+            SELECT COUNT(*)
+            FROM notifications."EmailNotificationTemplates"
+            WHERE "NotificationType" = 11
+              AND "Language" IN ('en', 'fr')
+              AND "Preheader" <> ''
+            """)).ShouldBe(2);
     }
 
     [Fact]

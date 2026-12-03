@@ -15,7 +15,7 @@ namespace BackendProjectTemplate.Infrastructure.UnitTests;
 public sealed class WhenSendingEmailNotificationWithoutTenantBaseTemplate_Should
 {
     [Fact]
-    public async Task ThrowNotificationConfigurationException()
+    public async Task UseDefaultTemplateSet()
     {
         var tenantId = Guid.CreateVersion7();
         var templateRoot = Path.Combine(Path.GetTempPath(), $"email-templates-{Guid.CreateVersion7():N}");
@@ -89,7 +89,8 @@ public sealed class WhenSendingEmailNotificationWithoutTenantBaseTemplate_Should
         await transportProvider.Received(1).SendAsync(
             Arg.Is<EmailDeliveryMessage>(message =>
                 message.Subject == "Successful sign-in" &&
-                message.HtmlBody == "<html><body><p>A sign-in to your account was successful.</p></body></html>"),
+                message.HtmlBody == "<html><body>A sign-in to your account was successful.</body></html>" &&
+                message.TextBody == $"Successful sign-in{Environment.NewLine}{Environment.NewLine}A sign-in to your account was successful."),
             Arg.Any<CancellationToken>());
     }
 }

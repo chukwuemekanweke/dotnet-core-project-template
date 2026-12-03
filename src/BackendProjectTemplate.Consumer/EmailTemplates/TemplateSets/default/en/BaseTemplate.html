@@ -1,11 +1,42 @@
 <!doctype html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
-<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>{{:Subject:}}</title></head>
-<body style="margin:0;padding:0;background-color:#f9f9f9;">
-  <div style="margin:0 auto;max-width:600px;background-color:#ffffff;border:#dddddd solid 1px;">
-    <div style="padding:24px 25px 10px;text-align:center;"><img src="https://i.imgur.com/KO1vcE9.png" alt="Logo" width="64" /></div>
-    <div style="padding:0 25px 20px;font-family:Helvetica Neue,Arial,sans-serif;color:#525252;">{{:BodyHtml:}}</div>
-  </div>
-  <div style="margin:20px auto;max-width:600px;text-align:center;font-family:Helvetica Neue,Arial,sans-serif;font-size:12px;color:#575757;">Some Firm Ltd, 35 Avenue. City 10115, USA<br /><a href="" style="color:#575757;">Unsubscribe</a> from our emails</div>
+<html lang="{{:LanguageCode:}}" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
+  <title>{{:Subject:}}</title>
+  <style>
+    :root { color-scheme:light dark;supported-color-schemes:light dark; }
+    @media (prefers-color-scheme:dark) {
+      .email-bg { background:#0f0f11 !important; }.email-card { background:#18181b !important;border-color:#2a2a2f !important; }
+      .email-heading,.email-value { color:#f4f4f5 !important; }.email-copy { color:#b4b4bc !important; }
+      .email-muted,.email-footer { color:#9a9aa3 !important; }.email-link { color:#93c5fd !important; }.email-soft { background:#232327 !important;border-color:#2a2a2f !important; }
+    }
+    [data-ogsc] .email-bg { background:#0f0f11 !important; }[data-ogsc] .email-card { background:#18181b !important;border-color:#2a2a2f !important; }
+    [data-ogsc] .email-heading,[data-ogsc] .email-value { color:#f4f4f5 !important; }[data-ogsc] .email-copy { color:#b4b4bc !important; }
+    [data-ogsc] .email-muted,[data-ogsc] .email-footer { color:#9a9aa3 !important; }[data-ogsc] .email-link { color:#93c5fd !important; }[data-ogsc] .email-soft { background:#232327 !important;border-color:#2a2a2f !important; }
+    @media only screen and (max-width:480px) { .email-outer { padding:24px 12px !important; }.email-card { padding:28px 20px !important; }.email-heading { font-size:22px !important;line-height:30px !important; }.email-code { font-size:28px !important;letter-spacing:6px !important; } }
+  </style>
+</head>
+<body style="margin:0;padding:0;background:#f5f7fb;">
+  {{?Preheader}}<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f5f7fb;opacity:0;">{{:Preheader:}}</div>{{/Preheader}}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-bg" bgcolor="#f5f7fb" style="background:#f5f7fb;"><tr><td align="center" class="email-outer" style="padding:40px 16px;">
+    <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
+      <tr><td style="padding:0 4px 20px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td width="36" height="36" align="center" bgcolor="#2563eb" style="background:#2563eb;border-radius:10px;font:700 18px/36px Arial,sans-serif;color:#fff;">{{:BrandMarkText:}}</td>
+        <td class="email-heading" style="padding-left:10px;font:700 18px/24px Arial,sans-serif;color:#0f172a;">{{:ProductName:}}</td>
+      </tr></table></td></tr>
+      <tr><td class="email-card" bgcolor="#fff" style="background:#fff;border:1px solid #e4e7ec;border-radius:16px;padding:40px;font-family:Arial,sans-serif;overflow-wrap:anywhere;word-break:break-word;">{{:raw:BodyHtml:}}</td></tr>
+      <tr><td class="email-footer" align="center" style="padding:28px 16px 0;font:400 12px/19px Arial,sans-serif;color:#5d6b82;">
+        You're receiving this transactional email because you have a {{:ProductName:}} account.
+        {{?SupportEmail}}<br />Questions? Contact <a class="email-link" href="{{:mailto:SupportEmail:}}" style="color:#1d4ed8;text-decoration:underline;">{{:SupportEmail:}}</a>.{{/SupportEmail}}
+        {{?PrivacyUrl}}<br /><a class="email-link" href="{{:url:PrivacyUrl:}}" style="color:#1d4ed8;text-decoration:underline;">Privacy</a>{{/PrivacyUrl}}
+        {{?OrganizationName}}<br /><br />{{:OrganizationName:}}{{/OrganizationName}}{{?PostalAddress}}<br />{{:PostalAddress:}}{{/PostalAddress}}
+      </td></tr>
+    </table>
+    <!--[if mso]></td></tr></table><![endif]-->
+  </td></tr></table>
 </body>
 </html>

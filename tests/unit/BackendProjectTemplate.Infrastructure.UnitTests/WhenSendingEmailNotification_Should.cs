@@ -122,14 +122,16 @@ public sealed class WhenSendingEmailNotification_Should
         loggedTenantId.ShouldBe(command.TenantId);
         loggedCountryId.ShouldBe(command.CountryId);
         loggedNotificationType.ShouldBe(command.NotificationType);
-        loggedTo.ShouldBe(((EmailNotificationContent)command.NotificationContent).To);
-        loggedCc.ShouldBe("cc-one@test.local,cc-two@test.local");
-        loggedBcc.ShouldBe("bcc-one@test.local");
+        loggedTo.ShouldStartWith("recipient:");
+        loggedTo.Length.ShouldBe(26);
+        loggedCc.ShouldStartWith("recipient:");
+        loggedCc.ShouldContain(",recipient:");
+        loggedBcc.ShouldStartWith("recipient:");
         loggedEnqueuedAtUtc.ShouldBe(now);
         loggedSentAtUtc.ShouldBeNull();
         loggedProviderMessageId.ShouldBeNull();
         loggedFailureReason.ShouldBeNull();
-        loggedNotificationContent["IpAddress"].ShouldBe("127.0.0.1");
+        loggedNotificationContent["IpAddress"].ShouldBe("***");
         loggedNotificationContent["OtpCode"].ShouldBe("***");
         loggedNotificationContent["Password"].ShouldBe("***");
         loggedNotificationContent.Values.ShouldNotContain("123456");
@@ -137,6 +139,9 @@ public sealed class WhenSendingEmailNotification_Should
         logRepository.Received(1).Update(Arg.Is<EmailNotificationLog>(log =>
             log.SentAtUtc == now &&
             log.ProviderMessageId == "mailtrap-message-id" &&
+            log.TemplateVersion != null &&
+            log.TemplateVersion.Length == 64 &&
+            log.FailureCategory == null &&
             log.FailureReason == null));
         result.ShouldNotBeNull();
         result.ProviderKey.ShouldBe("mailtrap");

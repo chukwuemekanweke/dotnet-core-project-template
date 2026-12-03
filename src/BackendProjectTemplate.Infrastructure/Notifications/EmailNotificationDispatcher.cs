@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Contracts.Commands.Notifications;
+using BackendProjectTemplate.Domain.Common.Localization;
 using BackendProjectTemplate.Domain.Common.Notifications;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Notifications.Entities;
@@ -9,8 +10,6 @@ using BackendProjectTemplate.Domain.Stakeholders.Specifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using System.Net;
-using System.Text.RegularExpressions;
 
 namespace BackendProjectTemplate.Infrastructure.Notifications;
 
@@ -26,10 +25,7 @@ internal sealed class EmailNotificationDispatcher(
     TimeProvider timeProvider,
     ILogger<EmailNotificationDispatcher>? logger = null) : IEmailNotificationService
 {
-    private static readonly Regex PlaceholderPattern = new(@"\{\{:(?<key>[A-Za-z0-9_]+):\}\}", RegexOptions.CultureInvariant);
-    private static readonly Regex PlaceholderFragmentPattern = new(@"\{\{:|:\}\}", RegexOptions.CultureInvariant);
-
-    public async Task<EmailNotificationSendResult?> SendAsync(SendNotificationCommand command, CancellationToken cancellationToken = default)
+    public async Task<EmailNotificationSendResult?> SendAsync(SendNotificationCommand command, CancellationToken cancellationToken)
     {
         var notificationsOptions = options.Value;
 
@@ -59,17 +55,18 @@ internal sealed class EmailNotificationDispatcher(
                 command.TenantId,
                 command.CountryId,
                 command.NotificationType,
-                command.Language,
+                ResolveLanguageCandidates(command.Language)[0],
                 NotificationContentObfuscator.Obfuscate(content.Content),
-                content.To,
-                JoinRecipients(content.Cc),
-                JoinRecipients(content.Bcc),
+                EmailRecipientObfuscator.Obfuscate(content.To),
+                EmailRecipientObfuscator.Obfuscate(content.Cc),
+                EmailRecipientObfuscator.Obfuscate(content.Bcc),
                 timeProvider.GetUtcNow());
 
             await emailNotificationLogRepository.AddAsync(emailNotificationLog, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
+        var transportStarted = false;
         try
         {
             var provider = await providerRepository.FirstOrDefaultAsync(
@@ -79,16 +76,6 @@ internal sealed class EmailNotificationDispatcher(
             if (provider is null)
             {
                 throw new NotificationConfigurationException("No active email provider is configured.");
-            }
-
-            var template = await emailNotificationTemplateRepository.FirstOrDefaultAsync(
-                new EmailNotificationTemplateByNotificationTypeSpecification(command.NotificationType, command.Language),
-                cancellationToken);
-
-            if (template is null)
-            {
-                throw new NotificationConfigurationException(
-                    $"No '{command.Language}' email template is configured for notification type '{command.NotificationType}'.");
             }
 
             var tenant = await tenantRepository.FirstOrDefaultAsync(
@@ -102,6 +89,14 @@ internal sealed class EmailNotificationDispatcher(
                     cancellationToken);
             }
             var brandKey = tenant?.BrandKey ?? notificationsOptions.DefaultBrandKey;
+            var brand = notificationsOptions.ResolveBrand(brandKey);
+
+            var resolvedTemplate = await ResolveTemplateAsync(
+                notificationsOptions,
+                brandKey,
+                command.NotificationType,
+                command.Language,
+                cancellationToken);
 
             var transportProvider = transportProviders.SingleOrDefault(candidate =>
                 string.Equals(candidate.ProviderKey, provider.ProviderKey, StringComparison.OrdinalIgnoreCase));
@@ -112,31 +107,29 @@ internal sealed class EmailNotificationDispatcher(
                     $"No email transport implementation is registered for provider key '{provider.ProviderKey}'.");
             }
 
-            var renderedSubject = RenderTemplate(template.Subject, content.Content, "subject", command.NotificationType);
-            var renderedBody = RenderTemplate(
-                LoadNotificationTemplate(
-                    notificationsOptions,
-                    brandKey,
-                    template.Language,
-                    template.TemplateFileName,
-                    command.NotificationType),
+            var portalLinks = EmailPortalLinkResolver.Resolve(notificationsOptions, brand);
+            var rendered = EmailTemplateRenderer.Render(
+                command.NotificationType,
+                resolvedTemplate.Template.Subject,
+                resolvedTemplate.Template.Preheader,
+                resolvedTemplate.BodyTemplate,
+                resolvedTemplate.BaseTemplate,
                 content.Content,
-                "body",
-                command.NotificationType);
-            var renderedHtmlBody = RenderTenantHtmlBody(
-                LoadBaseTemplate(notificationsOptions, brandKey, template.Language, command.NotificationType),
-                renderedSubject,
-                renderedBody,
-                command.NotificationType);
+                portalLinks,
+                resolvedTemplate.Template.Language);
+
+            emailNotificationLog.MarkRendered(resolvedTemplate.Template.Language, rendered.TemplateVersion);
 
             var deliveryMessage = new EmailDeliveryMessage(
                 notificationsOptions.FromAddress,
                 notificationsOptions.FromName,
                 content.To,
-                renderedSubject,
-                renderedHtmlBody,
+                rendered.Subject,
+                rendered.HtmlBody,
+                rendered.TextBody,
                 content.Cc,
                 content.Bcc);
+            transportStarted = true;
             var sendResult = await transportProvider.SendAsync(deliveryMessage, cancellationToken);
 
             emailNotificationLog.MarkSent(sendResult.ProviderMessageId, timeProvider.GetUtcNow());
@@ -144,19 +137,90 @@ internal sealed class EmailNotificationDispatcher(
             await unitOfWork.SaveChangesAsync(cancellationToken);
             return new EmailNotificationSendResult(provider.ProviderKey, sendResult.ProviderMessageId);
         }
+        catch (NotificationConfigurationException ex)
+        {
+            logger?.LogCritical(
+                ex,
+                "Email notification configuration failure for message {MessageId} and type {NotificationType}.",
+                command.MessageId,
+                command.NotificationType);
+            emailNotificationLog.MarkFailed(EmailNotificationFailureCategory.Configuration, ex.Message);
+            emailNotificationLogRepository.Update(emailNotificationLog);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            throw;
+        }
         catch (Exception ex)
         {
-            emailNotificationLog.MarkFailed(ex.Message);
+            var category = transportStarted
+                ? EmailNotificationFailureCategory.Transport
+                : EmailNotificationFailureCategory.Unexpected;
+            var safeReason = transportStarted
+                ? "Email transport failed after retries."
+                : "Unexpected email notification failure.";
+            logger?.LogError(
+                ex,
+                "Email notification processing failed for message {MessageId}, type {NotificationType}, and category {FailureCategory}.",
+                command.MessageId,
+                command.NotificationType,
+                category);
+            emailNotificationLog.MarkFailed(category, safeReason);
             emailNotificationLogRepository.Update(emailNotificationLog);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             throw;
         }
     }
 
-    private static string? JoinRecipients(string[]? recipients) =>
-        recipients is null || recipients.Length == 0
-            ? null
-            : string.Join(",", recipients);
+    private async Task<ResolvedEmailTemplate> ResolveTemplateAsync(
+        EmailNotificationsOptions notificationsOptions,
+        string brandKey,
+        NotificationType notificationType,
+        string requestedLanguage,
+        CancellationToken cancellationToken)
+    {
+        NotificationConfigurationException? fileFailure = null;
+        foreach (var language in ResolveLanguageCandidates(requestedLanguage))
+        {
+            var template = await emailNotificationTemplateRepository.FirstOrDefaultAsync(
+                new EmailNotificationTemplateByNotificationTypeSpecification(notificationType, language),
+                cancellationToken);
+            if (template is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                return new ResolvedEmailTemplate(
+                    template,
+                    LoadNotificationTemplate(
+                        notificationsOptions,
+                        brandKey,
+                        template.Language,
+                        template.TemplateFileName,
+                        notificationType),
+                    LoadBaseTemplate(notificationsOptions, brandKey, template.Language, notificationType));
+            }
+            catch (NotificationConfigurationException exception)
+            {
+                fileFailure = exception;
+            }
+        }
+
+        throw fileFailure ?? new NotificationConfigurationException(
+            $"No supported email template is configured for notification type '{notificationType}' and requested language '{requestedLanguage}'.");
+    }
+
+    private static IReadOnlyList<string> ResolveLanguageCandidates(string? requestedLanguage)
+    {
+        var normalized = requestedLanguage?.Trim().ToLowerInvariant();
+        var preferred = normalized?.StartsWith(SupportedLanguages.French, StringComparison.Ordinal) == true
+            ? SupportedLanguages.French
+            : SupportedLanguages.English;
+
+        return preferred == SupportedLanguages.Default
+            ? [SupportedLanguages.Default]
+            : [preferred, SupportedLanguages.Default];
+    }
 
     private string LoadNotificationTemplate(
         EmailNotificationsOptions notificationsOptions,
@@ -196,6 +260,15 @@ internal sealed class EmailNotificationDispatcher(
         string templateKind,
         NotificationType notificationType)
     {
+        try
+        {
+            EmailNotificationsOptions.ValidateBrandKey(brandKey);
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            throw new NotificationConfigurationException($"Email brand key '{brandKey}' is invalid.");
+        }
+
         var templateSetsRootPath = ResolveTemplateSetsRootPath(notificationsOptions.TemplateSetsRootPath);
         var templatePath = Path.Combine(templateSetsRootPath, brandKey, language, relativePath);
 
@@ -223,64 +296,8 @@ internal sealed class EmailNotificationDispatcher(
             ? configuredRootPath
             : Path.GetFullPath(Path.Combine(hostEnvironment.ContentRootPath, configuredRootPath));
 
-    private static string RenderTenantHtmlBody(
-        string tenantHtmlTemplate,
-        string renderedSubject,
-        string renderedBody,
-        NotificationType notificationType)
-    {
-        var bodyHtml = RenderBodyHtml(renderedBody);
-
-        return RenderTemplate(
-            tenantHtmlTemplate,
-            new Dictionary<string, string>
-            {
-                ["Subject"] = WebUtility.HtmlEncode(renderedSubject),
-                ["BodyHtml"] = bodyHtml
-            },
-            "tenant base html",
-            notificationType);
-    }
-
-    private static string RenderBodyHtml(string renderedBody)
-    {
-        if (renderedBody.Contains('<') && renderedBody.Contains('>'))
-        {
-            return renderedBody;
-        }
-
-        var bodyLines = renderedBody.Split(["\r\n", "\n"], StringSplitOptions.None);
-        return string.Join(string.Empty, bodyLines.Select(line =>
-            string.IsNullOrWhiteSpace(line)
-                ? "<br />"
-                : $"<p>{WebUtility.HtmlEncode(line)}</p>"));
-    }
-
-    private static string RenderTemplate(
-        string template,
-        Dictionary<string, string> replacements,
-        string templatePart,
-        NotificationType? notificationType)
-    {
-        var renderedTemplate = PlaceholderPattern.Replace(template, match =>
-        {
-            var key = match.Groups["key"].Value;
-
-            if (replacements.TryGetValue(key, out var value))
-            {
-                return value;
-            }
-
-            throw new NotificationConfigurationException(
-                $"The email {templatePart} template for notification type '{notificationType}' requires replacement key '{key}'.");
-        });
-
-        if (PlaceholderFragmentPattern.IsMatch(renderedTemplate))
-        {
-            throw new NotificationConfigurationException(
-                $"The email {templatePart} template for notification type '{notificationType}' contains a malformed placeholder token. Expected format '{{{{:Key:}}}}'.");
-        }
-
-        return renderedTemplate;
-    }
+    private sealed record ResolvedEmailTemplate(
+        EmailNotificationTemplate Template,
+        string BodyTemplate,
+        string BaseTemplate);
 }

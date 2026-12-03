@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Polly;
 using Polly.Retry;
+using System.Net;
 
 namespace BackendProjectTemplate.Infrastructure.Notifications;
 
@@ -21,13 +22,13 @@ internal sealed class MailtrapEmailTransportProvider(
             Delay = TimeSpan.FromSeconds(2),
             BackoffType = DelayBackoffType.Exponential,
             UseJitter = true,
-            ShouldHandle = new PredicateBuilder().Handle<Exception>()
+            ShouldHandle = new PredicateBuilder().Handle<Exception>(IsTransient)
         })
         .Build();
 
     public string ProviderKey => EmailProviderKeys.Mailtrap;
 
-    public async Task<EmailTransportSendResult> SendAsync(EmailDeliveryMessage message, CancellationToken cancellationToken = default)
+    public async Task<EmailTransportSendResult> SendAsync(EmailDeliveryMessage message, CancellationToken cancellationToken)
     {
         var mailtrapOptions = options.Value.Mailtrap;
         mailtrapOptions.Validate();
@@ -48,7 +49,7 @@ internal sealed class MailtrapEmailTransportProvider(
 
         if (string.IsNullOrWhiteSpace(providerMessageId))
         {
-            logger.LogError("Mailtrap did not return a provider message ID for email sent to {Recipient}.", message.To);
+            logger.LogError("Mailtrap did not return a provider message ID for an accepted email request.");
             throw new InvalidOperationException("Mailtrap did not return a provider message ID.");
         }
 
@@ -62,7 +63,8 @@ internal sealed class MailtrapEmailTransportProvider(
             .From(message.FromAddress, message.FromName)
             .To(message.To)
             .Subject(message.Subject)
-            .Html(message.HtmlBody);
+            .Html(message.HtmlBody)
+            .Text(message.TextBody);
 
         if (message.Cc is not null)
         {
@@ -82,6 +84,15 @@ internal sealed class MailtrapEmailTransportProvider(
 
         return request;
     }
+
+    internal static bool IsTransient(Exception exception) => exception switch
+    {
+        TimeoutException => true,
+        HttpRequestException { StatusCode: null } => true,
+        HttpRequestException { StatusCode: HttpStatusCode.RequestTimeout or (HttpStatusCode)429 } => true,
+        HttpRequestException { StatusCode: >= HttpStatusCode.InternalServerError } => true,
+        _ => false
+    };
 
     private static ISendEmailClient ResolveEmailClient(
         IMailtrapClient client,

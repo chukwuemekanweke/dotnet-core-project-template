@@ -1,0 +1,17 @@
+using BackendProjectTemplate.Domain.Common.Formatting;
+
+namespace BackendProjectTemplate.Consumer.Notifications.Payloads;
+
+internal sealed record ResetPasswordOtpPayload(
+    string? FirstName,
+    string OtpCode,
+    DateTimeOffset ExpiresAtUtc) : IEmailNotificationPayload
+{
+    public Dictionary<string, string> ToDictionary(string language) =>
+        new(StringComparer.Ordinal)
+        {
+            ["FirstName"] = FirstName?.Trim() ?? string.Empty,
+            ["OtpCode"] = OtpCode,
+            ["OtpExpiresAtUtc"] = EmailValueFormatter.FormatDateTime(ExpiresAtUtc, language)
+        };
+}

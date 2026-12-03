@@ -94,7 +94,11 @@ public sealed class WhenSendingEmailNotificationWithConfiguredTemplate_Should
             Arg.Is<EmailDeliveryMessage>(message =>
                 message.Subject == "Connexion réussie depuis 127.0.0.1" &&
                 message.To == ((EmailNotificationContent)command.NotificationContent).To &&
-                message.HtmlBody == "<html><body><header>Connexion r&#233;ussie depuis 127.0.0.1</header><p>Une connexion &#224; votre compte a r&#233;ussi.</p><p>Adresse IP : 127.0.0.1</p><p>Agent utilisateur : Test Agent</p><footer>Tenant Footer</footer></body></html>"),
+                message.HtmlBody.Contains("<header>Connexion r&#233;ussie depuis 127.0.0.1</header>", StringComparison.Ordinal) &&
+                message.HtmlBody.Contains("Adresse IP : 127.0.0.1", StringComparison.Ordinal) &&
+                message.HtmlBody.Contains("Agent utilisateur : Test Agent", StringComparison.Ordinal) &&
+                message.HtmlBody.EndsWith("<footer>Tenant Footer</footer></body></html>", StringComparison.Ordinal) &&
+                message.TextBody.Contains("Adresse IP : 127.0.0.1", StringComparison.Ordinal)),
             Arg.Any<CancellationToken>());
 
         await emailNotificationLogRepository.Received(1).AddAsync(

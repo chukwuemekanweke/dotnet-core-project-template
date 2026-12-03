@@ -70,10 +70,13 @@ public sealed class WhenSendingEmailNotificationFails_Should
         var exception = await Should.ThrowAsync<NotificationConfigurationException>(() =>
             sut.SendAsync(command, CancellationToken.None));
 
-        exception.Message.ShouldBe("No 'en' email template is configured for notification type 'AccountLocked'.");
+        const string failureReason =
+            "No supported email template is configured for notification type 'AccountLocked' and requested language 'en'.";
+        exception.Message.ShouldBe(failureReason);
         logRepository.Received(1).Update(Arg.Is<EmailNotificationLog>(log =>
             log.SentAtUtc == null &&
-            log.FailureReason == "No 'en' email template is configured for notification type 'AccountLocked'."));
+            log.FailureCategory == EmailNotificationFailureCategory.Configuration &&
+            log.FailureReason == failureReason));
         await unitOfWork.Received(2).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 }

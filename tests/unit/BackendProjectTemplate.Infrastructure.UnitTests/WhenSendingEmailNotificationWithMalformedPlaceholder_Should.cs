@@ -87,7 +87,7 @@ public sealed class WhenSendingEmailNotificationWithMalformedPlaceholder_Should
             sut.SendAsync(command, CancellationToken.None));
 
         exception.Message.ShouldBe(
-            "The email body template for notification type 'SignInSuccessful' contains a malformed placeholder token. Expected format '{{:Key:}}'.");
+            "The email body template for notification type 'SignInSuccessful' contains a malformed placeholder token; expected '{{:Key:}}' or '{{:url:Key:}}'.");
         await transportProvider.DidNotReceive().SendAsync(Arg.Any<EmailDeliveryMessage>(), Arg.Any<CancellationToken>());
     }
 }

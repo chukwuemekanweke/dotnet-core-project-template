@@ -1377,6 +1377,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("FailedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("FailureCategory")
+                        .HasColumnType("integer");
+
                     b.Property<string>("FailureReason")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
@@ -1408,6 +1411,10 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset?>("SentAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TemplateVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
@@ -1472,6 +1479,11 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.Property<int>("NotificationType")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Preheader")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
 
                     b.Property<string>("Subject")
                         .IsRequired()

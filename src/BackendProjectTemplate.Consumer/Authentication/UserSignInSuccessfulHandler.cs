@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Consumer.Notifications.Payloads;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Analytics;
@@ -92,11 +93,9 @@ public sealed class UserSignInSuccessfulHandler(
                 NotificationMedium.Email,
                 new EmailNotificationContent(
                     stakeholder.EmailAddress,
-                    new Dictionary<string, string>
-                    {
-                        ["IpAddress"] = message.IpAddress,
-                        ["UserAgent"] = message.UserAgent
-                    }))
+                    new SignInSuccessfulPayload(
+                        message.IpAddress,
+                        message.UserAgent).ToDictionary(stakeholder.Language)))
             {
                 StakeholderId = stakeholder.StakeholderId,
                 Language = stakeholder.Language

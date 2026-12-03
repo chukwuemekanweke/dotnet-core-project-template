@@ -10,7 +10,7 @@ public sealed class When_UpdatingEmailNotificationDeliveryStatus_Should
     {
         var log = CreateLog();
 
-        log.MarkFailed("Mailtrap API unavailable");
+        log.MarkFailed(EmailNotificationFailureCategory.Transport, "Mailtrap API unavailable");
 
         log.DeliveryStatus.ShouldBe(EmailDeliveryStatus.Pending);
         log.FailureReason.ShouldBe("Mailtrap API unavailable");

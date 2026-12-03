@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Consumer.Notifications.Payloads;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Commands.Subscriptions;
 using BackendProjectTemplate.Domain.Authentication.Entities;
@@ -90,11 +91,8 @@ public sealed class SendSubscriptionRenewalReminderHandler(
                 NotificationMedium.Email,
                 new EmailNotificationContent(
                     user.Email,
-                    new Dictionary<string, string>
-                    {
-                        ["SubscriptionId"] = subscription.Id.ToString(),
-                        ["PeriodEnd"] = renewal.TargetPeriodStartUtc.ToString("O")
-                    }))
+                    new SubscriptionRenewalReminderPayload(
+                        renewal.TargetPeriodStartUtc).ToDictionary(stakeholder.Language)))
             {
                 StakeholderId = stakeholderId,
                 Language = stakeholder.Language

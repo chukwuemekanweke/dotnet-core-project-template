@@ -118,10 +118,10 @@ public sealed class WhenHandlingUserCreated_Should(ContainersFixture fixture)
             var content = (EmailNotificationContent)command.NotificationContent;
             content.To.ShouldBe(_email);
             content.Content["FirstName"].ShouldBe(_firstName);
-            content.Content["LastName"].ShouldBe(_lastName);
+            content.Content.ShouldNotContainKey("LastName");
             content.Content["OtpCode"].ShouldNotBeNullOrWhiteSpace();
             content.Content["OtpExpiresAtUtc"].ShouldNotBeNullOrWhiteSpace();
-            content.Content["Product"].ShouldBe("BackendProjectTemplate");
+            content.Content.ShouldNotContainKey("Product");
 
             using var scope = CreateScope();
             var repository = scope.ServiceProvider.GetRequiredService<IAppUserRepository>();

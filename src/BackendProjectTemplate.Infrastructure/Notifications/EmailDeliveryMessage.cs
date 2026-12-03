@@ -6,5 +6,6 @@ internal sealed record EmailDeliveryMessage(
     string To,
     string Subject,
     string HtmlBody,
+    string TextBody,
     string[]? Cc,
     string[]? Bcc);
