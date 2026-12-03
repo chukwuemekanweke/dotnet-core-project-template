@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Consumer.Notifications;
 using BackendProjectTemplate.Consumer.Notifications.Payloads;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Events;
@@ -6,6 +7,7 @@ using BackendProjectTemplate.Domain.Authentication.Entities;
 using BackendProjectTemplate.Domain.Authentication.Services;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
+using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
@@ -86,20 +88,16 @@ public sealed class UserSignInSuccessfulHandler(
         await securityActivityRepository.AddAsync(securityActivity, cancellationToken);
 
         await commandSender.SendAsync(
-            new SendNotificationCommand(
-                stakeholder.TenantId,
-                stakeholder.CountryId,
+            NotificationCommandFactory.CreateEmail(
+                stakeholder,
                 NotificationType.SignInSuccessful,
-                NotificationMedium.Email,
-                new EmailNotificationContent(
-                    stakeholder.EmailAddress,
-                    new SignInSuccessfulPayload(
-                        message.IpAddress,
-                        message.UserAgent).ToDictionary(stakeholder.Language)))
-            {
-                StakeholderId = stakeholder.StakeholderId,
-                Language = stakeholder.Language
-            },
+                new SignInSuccessfulPayload(
+                    stakeholder.FirstName,
+                    message.OccuredAt,
+                    message.SignInMethod,
+                    DeviceDescriptionFormatter.Describe(userAgentInfo, stakeholder.Language),
+                    IpAddressMasker.Mask(message.IpAddress)),
+                message.MessageId),
             cancellationToken);
         CustomTelemetryContext.SetProperty(Observability.PropertyNames.Common.StakeholderId, stakeholder.StakeholderId.ToString());
         CustomTelemetryContext.AddCustomEvent(

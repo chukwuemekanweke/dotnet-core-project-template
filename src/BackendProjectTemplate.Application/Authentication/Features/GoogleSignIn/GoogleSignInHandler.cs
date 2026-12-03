@@ -171,6 +171,7 @@ public sealed class GoogleSignInHandler(
 
         await eventPublisher.PublishAsync(new UserSignInSuccessful(ipAddress, userAgent)
         {
+            SignInMethod = UserSignInMethods.Google,
             StakeholderId = stakeholderId,
             FlowId = actorContext.FlowId,
             OccuredAt = now

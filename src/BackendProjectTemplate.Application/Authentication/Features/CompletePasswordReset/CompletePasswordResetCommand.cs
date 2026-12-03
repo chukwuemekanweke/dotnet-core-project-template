@@ -7,4 +7,6 @@ public sealed record CompletePasswordResetCommand(
     string Otp,
     string Password,
     string ConfirmPassword,
-    ActorContext ActorContext);
+    ActorContext ActorContext,
+    string IpAddress = "",
+    string UserAgent = "");

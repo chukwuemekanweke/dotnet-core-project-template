@@ -49,6 +49,8 @@ internal sealed class UserSecurityActivityOccurredTestContext
         return stakeholder;
     }
 
+    public ICommandSender CommandSender { get; } = Substitute.For<ICommandSender>();
+
     public UserSecurityActivityOccurredHandler CreateHandler() => new(
         Substitute.For<ICustomTelemetryContext>(),
         Substitute.For<ICurrentActorAccessor>(),
@@ -58,6 +60,7 @@ internal sealed class UserSecurityActivityOccurredTestContext
         SecurityActivityRepository,
         UnitOfWork,
         UserAgentParserService,
+        CommandSender,
         TimeProvider.System,
         Substitute.For<IRepository<MessageInbox>>(),
         Substitute.For<ILogger<UserSecurityActivityOccurredHandler>>());

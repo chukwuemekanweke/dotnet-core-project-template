@@ -145,6 +145,7 @@ public sealed class SignInHandler(
 
         await eventPublisher.PublishAsync(new UserSignInSuccessful(ipAddress, userAgent)
         {
+            SignInMethod = UserSignInMethods.Password,
             StakeholderId = stakeholderId,
             FlowId = actorContext.FlowId,
             OccuredAt = now

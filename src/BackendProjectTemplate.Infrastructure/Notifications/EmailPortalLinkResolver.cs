@@ -13,9 +13,10 @@ internal static class EmailPortalLinkResolver
             ["ChoosePlanUrl"] = "billing",
             ["ResubscribeUrl"] = "billing",
             ["PayNowUrl"] = "billing",
-            ["ActiveSessionsUrl"] = "security",
-            ["SecureAccountUrl"] = "security",
+            ["ActiveSessionsUrl"] = "security?tab=sessions",
             ["SecuritySettingsUrl"] = "security",
+            ["SecureAccountUrl"] = "forgot-password",
+            ["ResetPasswordUrl"] = "forgot-password",
             ["ContinueSetupUrl"] = "confirm-email"
         };
 

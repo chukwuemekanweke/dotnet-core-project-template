@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Consumer.Notifications;
 using BackendProjectTemplate.Consumer.Notifications.Payloads;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Domain.Common.Authentication;
@@ -14,8 +15,15 @@ public sealed class EmailConfirmationOtpSender(
     public async Task<EmailConfirmationOtpSendStatus> SendAsync(
         StakeholderReadModel stakeholder,
         DateTimeOffset expiresAtUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        NotificationType notificationType = NotificationType.EmailConfirmationOtp,
+        Guid? sourceId = null)
     {
+        if (notificationType is not (NotificationType.EmailConfirmationOtp or NotificationType.EmailConfirmationFollowUp))
+        {
+            throw new ArgumentOutOfRangeException(nameof(notificationType));
+        }
+
         if (await twoFactorOtpService.OtpExistsAsync(
                 stakeholder.AppUserId,
                 OtpIntent.EmailConfirmation,
@@ -39,22 +47,12 @@ public sealed class EmailConfirmationOtpSender(
             expiresAtUtc: expiresAtUtc);
 
         await commandSender.SendAsync(
-            new SendNotificationCommand(
-                stakeholder.TenantId,
-                stakeholder.CountryId,
-                NotificationType.EmailConfirmationOtp,
-                NotificationMedium.Email,
-                new EmailNotificationContent(
-                    stakeholder.EmailAddress,
-                    new EmailConfirmationOtpPayload(
-                        stakeholder.FirstName,
-                        otp.Code,
-                        otp.ExpiresAtUtc).ToDictionary(stakeholder.Language)))
-            {
-                StakeholderId = stakeholder.StakeholderId,
-                Language = stakeholder.Language,
-                DeliverBeforeUtc = otp.ExpiresAtUtc
-            },
+            NotificationCommandFactory.CreateEmail(
+                stakeholder,
+                notificationType,
+                new EmailConfirmationOtpPayload(stakeholder.FirstName, otp.Code, otp.ExpiresAtUtc),
+                sourceId,
+                deliverBeforeUtc: otp.ExpiresAtUtc),
             cancellationToken);
 
         return EmailConfirmationOtpSendStatus.Sent;

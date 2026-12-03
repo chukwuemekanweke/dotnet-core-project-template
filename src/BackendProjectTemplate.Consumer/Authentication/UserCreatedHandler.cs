@@ -1,3 +1,7 @@
+using BackendProjectTemplate.Consumer.Notifications;
+using BackendProjectTemplate.Consumer.Notifications.Payloads;
+using BackendProjectTemplate.Contracts.Commands.Authentication;
+using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
@@ -7,6 +11,7 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
 using Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions;
+using Microsoft.Extensions.Options;
 
 namespace BackendProjectTemplate.Consumer.Authentication;
 
@@ -17,6 +22,8 @@ public sealed class UserCreatedHandler(
     IAuthenticationIdentityService identityService,
     IStakeholderReadModelRepository stakeholderReadModelRepository,
     EmailConfirmationOtpSender emailConfirmationOtpSender,
+    ICommandSender commandSender,
+    IOptions<EmailConfirmationReminderOptions> reminderOptions,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
     ILogger<UserCreatedHandler> logger,
@@ -47,9 +54,19 @@ public sealed class UserCreatedHandler(
 
         if (user.EmailConfirmed)
         {
-            logger.LogWarning(
-                "Skipping sign-up OTP delivery for email {EmailAddress} because the email is already confirmed.",
-                stakeholder.EmailAddress);
+            // Sign-up paths that confirm the email up front (Google) never publish UserEmailConfirmed,
+            // so the welcome email is produced here for them.
+            await commandSender.SendAsync(
+                NotificationCommandFactory.CreateEmail(
+                    stakeholder,
+                    NotificationType.AccountCreated,
+                    new AccountCreatedPayload(stakeholder.FirstName),
+                    message.MessageId),
+                cancellationToken);
+
+            logger.LogInformation(
+                "Skipping sign-up OTP delivery for stakeholder {StakeholderId} because the email is already confirmed.",
+                stakeholder.StakeholderId);
 
             AddOtpSendSkippedEvent(
                 stakeholder.StakeholderId,
@@ -59,6 +76,8 @@ public sealed class UserCreatedHandler(
 
             return;
         }
+
+        await ScheduleConfirmationRemindersAsync(stakeholder, message.RequestedAtUtc, cancellationToken);
 
         var processedAtUtc = Clock.GetUtcNow();
         var sendStatus = await emailConfirmationOtpSender.SendAsync(
@@ -98,6 +117,25 @@ public sealed class UserCreatedHandler(
     protected override IEnumerable<(string Key, string Value)> GetTelemetryParameters(UserCreated message)
     {
         yield break;
+    }
+
+    private async Task ScheduleConfirmationRemindersAsync(
+        StakeholderReadModel stakeholder,
+        DateTimeOffset signedUpAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var schedule = reminderOptions.Value.Schedule;
+        for (var index = 0; index < schedule.Length; index++)
+        {
+            await commandSender.ScheduleSendAsync(
+                new SendEmailConfirmationReminderCommand(index + 1)
+                {
+                    StakeholderId = stakeholder.StakeholderId,
+                    TenantId = stakeholder.TenantId
+                },
+                signedUpAtUtc + schedule[index],
+                cancellationToken);
+        }
     }
 
     private void AddOtpSendSkippedEvent(

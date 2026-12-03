@@ -95,6 +95,7 @@ public sealed class CompleteTwoFactorChallengeHandler(
             cancellationToken);
         await eventPublisher.PublishAsync(new UserSignInSuccessful(challenge.IpAddress, challenge.UserAgent)
         {
+            SignInMethod = UserSignInMethods.TwoFactor,
             StakeholderId = stakeholder.Id,
             FlowId = challenge.ActorContext.FlowId,
             OccuredAt = timeProvider.GetUtcNow()

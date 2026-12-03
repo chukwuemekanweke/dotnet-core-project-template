@@ -71,6 +71,7 @@ public sealed class CompletePasskeySignInHandler(
             user, stakeholder, command.IpAddress, command.UserAgent, cancellationToken);
         await eventPublisher.PublishAsync(new UserSignInSuccessful(command.IpAddress, command.UserAgent)
         {
+            SignInMethod = UserSignInMethods.Passkey,
             StakeholderId = stakeholder.Id,
             FlowId = command.ActorContext.FlowId,
             OccuredAt = timeProvider.GetUtcNow()

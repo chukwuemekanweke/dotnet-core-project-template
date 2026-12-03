@@ -190,7 +190,9 @@ internal sealed class AuthenticationControllerTestContext
         StakeholderResolver,
         CustomTelemetryContext,
         UnitOfWork,
-        SessionService);
+        SessionService,
+        EventPublisher,
+        Clock);
 
     public ChangePasswordHandler CreateChangePasswordHandler() => new(
         IdentityService,

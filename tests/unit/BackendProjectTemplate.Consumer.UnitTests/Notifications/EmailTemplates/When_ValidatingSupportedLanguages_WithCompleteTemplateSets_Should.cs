@@ -15,6 +15,7 @@ public sealed class When_ValidatingSupportedLanguages_WithCompleteTemplateSets_S
         "Invoice.html",
         "PasswordResetSuccessful.html",
         "ResetPassword.html",
+        "SecuritySettingChanged.html",
         "SignInSuccessful.html",
         "SubscriptionRenewalReminder.html",
         "TrialExpired.html"

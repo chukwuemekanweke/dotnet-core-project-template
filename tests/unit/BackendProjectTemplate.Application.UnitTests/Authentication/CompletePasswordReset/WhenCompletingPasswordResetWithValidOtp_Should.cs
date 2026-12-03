@@ -1,5 +1,6 @@
 using BackendProjectTemplate.Application.Authentication.Features.CompletePasswordReset;
 using BackendProjectTemplate.Application.UnitTests.Authentication;
+using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -44,6 +45,13 @@ public sealed class WhenCompletingPasswordResetWithValidOtp_Should
         result.Status.ShouldBe(CompletePasswordResetStatus.Success);
         await context.UnitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
         await context.SessionService.Received(1).RevokeAllAsync(stakeholder.Id, Arg.Any<CancellationToken>());
+        Received.InOrder(() =>
+        {
+            context.EventPublisher.PublishAsync(
+                Arg.Is<UserPasswordResetCompleted>(message => message.StakeholderId == stakeholder.Id),
+                Arg.Any<CancellationToken>());
+            context.UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>());
+        });
     }
 }
 

@@ -1,6 +1,8 @@
 using BackendProjectTemplate.Application.Authentication.Stakeholders;
+using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Authentication.Services;
 using BackendProjectTemplate.Domain.Common.Authentication;
+using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
 
@@ -12,7 +14,9 @@ public sealed class CompletePasswordResetHandler(
     StakeholderResolver stakeholderResolver,
     ICustomTelemetryContext customTelemetryContext,
     IUnitOfWork unitOfWork,
-    IAuthenticationSessionService sessionService)
+    IAuthenticationSessionService sessionService,
+    IEventPublisher eventPublisher,
+    TimeProvider timeProvider)
 {
     public async Task<CompletePasswordResetResult> HandleAsync(
         CompletePasswordResetCommand request,
@@ -57,6 +61,14 @@ public sealed class CompletePasswordResetHandler(
 
         var stakeholderId = await stakeholderResolver.GetRequiredIdAsync(user.Id, cancellationToken);
         await sessionService.RevokeAllAsync(stakeholderId, cancellationToken);
+        await eventPublisher.PublishAsync(
+            new UserPasswordResetCompleted(request.IpAddress, request.UserAgent)
+            {
+                StakeholderId = stakeholderId,
+                FlowId = request.ActorContext.FlowId,
+                OccuredAt = timeProvider.GetUtcNow()
+            },
+            cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         customTelemetryContext.AddCustomEvent(

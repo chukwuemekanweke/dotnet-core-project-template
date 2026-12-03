@@ -8,6 +8,7 @@ using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
+using Microsoft.Extensions.Options;
 
 namespace BackendProjectTemplate.Consumer.UnitTests;
 
@@ -64,6 +65,8 @@ public sealed class WhenHandlingUserCreated_Should
             identityService,
             stakeholderReadModelRepository,
             otpSender,
+            commandSender,
+            Options.Create(new EmailConfirmationReminderOptions()),
             unitOfWork,
             timeProvider,
             logger,

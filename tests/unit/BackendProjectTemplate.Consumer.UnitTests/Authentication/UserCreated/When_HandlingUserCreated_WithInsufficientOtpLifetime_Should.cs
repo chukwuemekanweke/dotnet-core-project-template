@@ -6,6 +6,7 @@ using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
+using Microsoft.Extensions.Options;
 using UserCreatedEvent = BackendProjectTemplate.Contracts.Events.UserCreated;
 
 namespace BackendProjectTemplate.Consumer.UnitTests.Authentication.UserCreated;
@@ -50,6 +51,8 @@ public sealed class When_HandlingUserCreated_WithInsufficientOtpLifetime_Should
             identityService,
             stakeholderRepository,
             new EmailConfirmationOtpSender(twoFactorOtpService, commandSender, clock),
+            Substitute.For<ICommandSender>(),
+            Options.Create(new EmailConfirmationReminderOptions()),
             Substitute.For<IUnitOfWork>(),
             clock,
             Substitute.For<ILogger<UserCreatedHandler>>(),
