@@ -5,4 +5,5 @@ namespace BackendProjectTemplate.Application.Stakeholders.Features.UpdatePrefere
 public sealed record UpdatePreferencesCommand(
     string Theme,
     string Language,
-    ActorContext ActorContext);
+    ActorContext ActorContext,
+    bool? BillingReminderEmails = null);

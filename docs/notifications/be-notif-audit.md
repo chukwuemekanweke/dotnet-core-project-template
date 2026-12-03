@@ -84,7 +84,7 @@ Allocated in BE-NOTIF-01 so ticket branches do not collide. Values 21–23 are r
 | BE-NOTIF-02 | Partial (4 of 8 producers) | 01 | Implemented pending review; follow-up reminders inactive until a schedule is configured |
 | BE-NOTIF-05 | Event exists for verified only | 01 | Implemented pending review; rejection reason omitted (no provider data) |
 | BE-NOTIF-06 | Missing | 01 | Implemented pending review; permission summary omitted |
-| BE-NOTIF-08 | Missing | 01, product/legal policy | Implement classification, preferences and dispatch-time enforcement; signed unsubscribe deferred (no shared key ring) |
+| BE-NOTIF-08 | Missing | 01, product/legal policy | Implemented pending review: classification, billing-reminder preference, dispatch-time enforcement; signed unsubscribe deferred (no shared key ring) |
 | BE-NOTIF-03 | Partial (renewal reminder only) | 01, 08 | Implement lifecycle triggers; UpcomingRenewal lead time configurable and inactive until approved |
 | BE-NOTIF-04 | Missing | 01, 08, BE-WALLET-01, BE-DOC-02/03 | Partial: failure and committed-credit notices; balance and receipt links omitted |
 | BE-NOTIF-07 | Missing | BE-DOC-01/02/03 (+04 for PDF) | Blocked by dependency; compatibility groundwork only |
@@ -123,6 +123,41 @@ Every ticket touches `NotificationType.cs` (allocation done in 01), the post-dep
 `01 → 02 → 05 → 06 → 08 → 03 → 04 → 07`
 
 Each PR targets the previous ticket's branch so its diff shows only that ticket; GitHub retargets it when the base merges. Migrations are generated on top of the previous branch, so there is one migration chain.
+
+## Delivery policy matrix (BE-NOTIF-08)
+
+Server-owned in `NotificationPolicy`. "Optional" means the stakeholder's billing-reminder preference can suppress it.
+OD-20 (frontend handoff) allows opting out of all billing categories; the implementation brief limits that to
+approved reminders until product/legal confirm, so the other billing rows are mandatory for now.
+
+| Design | Type | Category | Delivery |
+| --- | --- | --- | --- |
+| AccountCreated | 1 | account | mandatory |
+| ConfirmEmail | 2 | authentication | mandatory |
+| ResetPassword | 3 | authentication | mandatory |
+| PasswordResetSuccessful | 4 | security | mandatory |
+| EmailConfirmationFollowUp | 5 | account | mandatory |
+| SignInSuccessful | 6 | security | mandatory |
+| AccountLocked | 7 | security | mandatory |
+| TrialExpired | 8 | subscriptions | mandatory (pending policy) |
+| CancelledSubscription | 9 | subscriptions | mandatory (pending policy) |
+| Invoice / SubscriptionReceipt | 10 | invoices | mandatory (pending legal) |
+| SubscriptionRenewalReminder | 11 | subscriptions | optional |
+| SecuritySettingChanged | 12 | security | mandatory |
+| KycVerified | 13 | kyc | mandatory |
+| KycRejected | 14 | kyc | mandatory |
+| AdminRoleChanged | 15 | security | mandatory |
+| SubscriptionActivated | 16 | subscriptions | mandatory (pending policy) |
+| SubscriptionAllocated | 17 | subscriptions | mandatory (pending policy) |
+| UpcomingRenewal | 18 | subscriptions | optional |
+| PaymentFailed | 19 | payments | mandatory (pending legal) |
+| WalletTopUpSucceeded | 20 | wallet | mandatory (pending policy) |
+| InvoiceIssued | 21 (reserved) | invoices | mandatory (pending legal) |
+| InvoiceOverdue | 22 (reserved) | invoices | mandatory (pending legal) |
+
+Frontend contract: `GET {stakeholders}/me/preferences` returns `{ theme, language, billingReminderEmails }`.
+`PUT` accepts `{ theme, language, billingReminderEmails? }`; omit `billingReminderEmails` to keep the stored value.
+There is no setting for mandatory notices.
 
 ## Policy decisions
 

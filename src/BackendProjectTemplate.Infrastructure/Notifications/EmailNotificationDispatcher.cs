@@ -19,6 +19,7 @@ internal sealed class EmailNotificationDispatcher(
     IReadRepository<Provider> providerRepository,
     IReadRepository<EmailNotificationTemplate> emailNotificationTemplateRepository,
     IReadRepository<Tenant> tenantRepository,
+    IReadRepository<Stakeholder> stakeholderRepository,
     IRepository<EmailNotificationLog> emailNotificationLogRepository,
     IEnumerable<IEmailTransportProvider> transportProviders,
     IHostEnvironment hostEnvironment,
@@ -75,6 +76,14 @@ internal sealed class EmailNotificationDispatcher(
             return null;
         }
 
+        // Preferences are read at delivery time, so an opt-out recorded after the message was queued still applies.
+        if (NotificationPolicy.IsOptional(command.NotificationType) &&
+            await IsOptedOutAsync(command, cancellationToken))
+        {
+            await SuppressAsync(emailNotificationLog, command, EmailNotificationSuppressionReason.OptedOut, cancellationToken);
+            return null;
+        }
+
         var transportStarted = false;
         try
         {
@@ -111,7 +120,9 @@ internal sealed class EmailNotificationDispatcher(
                 resolvedTemplate.BodyTemplate,
                 resolvedTemplate.BaseTemplate,
                 content.Content,
-                EmailPortalLinkResolver.Resolve(notificationsOptions),
+                EmailPortalLinkResolver.Resolve(
+                    notificationsOptions,
+                    includePreferencesLink: NotificationPolicy.IsOptional(command.NotificationType)),
                 resolvedTemplate.Template.Language);
 
             emailNotificationLog.SetRenderedLanguage(resolvedTemplate.Template.Language);
@@ -178,25 +189,46 @@ internal sealed class EmailNotificationDispatcher(
     private bool IsPastDeadline(SendNotificationCommand command) =>
         command.DeliverBeforeUtc is { } deliverBeforeUtc && timeProvider.GetUtcNow() >= deliverBeforeUtc;
 
-    private async Task SuppressExpiredAsync(
+    private Task SuppressExpiredAsync(
         EmailNotificationLog emailNotificationLog,
         SendNotificationCommand command,
+        CancellationToken cancellationToken) =>
+        SuppressAsync(emailNotificationLog, command, EmailNotificationSuppressionReason.Expired, cancellationToken);
+
+    private async Task<bool> IsOptedOutAsync(SendNotificationCommand command, CancellationToken cancellationToken)
+    {
+        if (command.StakeholderId is not { } stakeholderId)
+        {
+            return false;
+        }
+
+        var stakeholder = await stakeholderRepository.GetByIdAsync(stakeholderId, cancellationToken);
+        return stakeholder is not null &&
+               stakeholder.TenantId == command.TenantId &&
+               !stakeholder.BillingReminderEmailsEnabled;
+    }
+
+    private async Task SuppressAsync(
+        EmailNotificationLog emailNotificationLog,
+        SendNotificationCommand command,
+        EmailNotificationSuppressionReason reason,
         CancellationToken cancellationToken)
     {
-        emailNotificationLog.MarkSuppressed(EmailNotificationSuppressionReason.Expired, timeProvider.GetUtcNow());
+        emailNotificationLog.MarkSuppressed(reason, timeProvider.GetUtcNow());
         emailNotificationLogRepository.Update(emailNotificationLog);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        logger?.LogWarning(
-            "Suppressed email notification for message {MessageId} and type {NotificationType} because its delivery window has passed.",
+        logger?.LogInformation(
+            "Suppressed email notification for message {MessageId} and type {NotificationType}: {SuppressionReason}.",
             command.MessageId,
-            command.NotificationType);
+            command.NotificationType,
+            reason);
         telemetry?.AddCustomEvent(
             DomainObservability.EventNames.Notifications.EmailSuppressed,
             new Dictionary<string, string>
             {
                 [DomainObservability.PropertyNames.Common.MessageId] = command.MessageId.ToString(),
                 [DomainObservability.PropertyNames.Notifications.NotificationType] = command.NotificationType.ToString(),
-                [DomainObservability.PropertyNames.Notifications.SuppressionReason] = EmailNotificationSuppressionReason.Expired.ToString()
+                [DomainObservability.PropertyNames.Notifications.SuppressionReason] = reason.ToString()
             });
     }
 

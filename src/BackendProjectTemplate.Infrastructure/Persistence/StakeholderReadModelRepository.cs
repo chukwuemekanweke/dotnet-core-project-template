@@ -33,6 +33,7 @@ public sealed class StakeholderReadModelRepository(AppReadDbContext dbContext) :
             stakeholder.IsVerified)
         {
             Theme = stakeholder.Theme,
-            Language = stakeholder.Language
+            Language = stakeholder.Language,
+            BillingReminderEmailsEnabled = stakeholder.BillingReminderEmailsEnabled
         };
 }

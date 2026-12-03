@@ -2507,6 +2507,11 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
 
+                    b.Property<bool>("BillingReminderEmailsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<Guid>("CountryId")
                         .HasColumnType("uuid");
 

@@ -74,6 +74,7 @@ public sealed class WhenSendingEmailNotificationWithConfiguredTemplate_Should
             providerRepository,
             templateRepository,
             Substitute.For<IReadRepository<Tenant>>(),
+            Substitute.For<IReadRepository<Stakeholder>>(),
             emailNotificationLogRepository,
             [transportProvider],
             hostEnvironment,

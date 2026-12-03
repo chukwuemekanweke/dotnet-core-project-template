@@ -45,7 +45,11 @@ public sealed class PreferencesController(
         CancellationToken cancellationToken)
     {
         var result = await updatePreferencesHandler.HandleAsync(
-            new UpdatePreferencesCommand(request.Theme, request.Language, ActorContext.FromCurrentActor(currentActor)),
+            new UpdatePreferencesCommand(
+                request.Theme,
+                request.Language,
+                ActorContext.FromCurrentActor(currentActor),
+                request.BillingReminderEmails),
             cancellationToken);
 
         return result.Status switch

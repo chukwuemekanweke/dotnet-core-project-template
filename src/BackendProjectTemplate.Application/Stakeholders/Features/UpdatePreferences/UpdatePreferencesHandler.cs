@@ -2,12 +2,14 @@ using BackendProjectTemplate.Domain.Common.Localization;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Stakeholders;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace BackendProjectTemplate.Application.Stakeholders.Features.UpdatePreferences;
 
 public sealed class UpdatePreferencesHandler(
     IRepository<Stakeholder> stakeholderRepository,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    ILogger<UpdatePreferencesHandler> logger)
 {
     public async Task<UpdatePreferencesResult> HandleAsync(
         UpdatePreferencesCommand command,
@@ -33,6 +35,16 @@ public sealed class UpdatePreferencesHandler(
         }
 
         stakeholder.UpdatePreferences(command.Theme, command.Language);
+        // Omitted means unchanged, so a client that only knows theme/language cannot reset the email setting.
+        if (command.BillingReminderEmails is { } billingReminderEmails &&
+            stakeholder.SetBillingReminderEmails(billingReminderEmails))
+        {
+            logger.LogInformation(
+                "Stakeholder {StakeholderId} set billing reminder emails to {Enabled}.",
+                stakeholder.Id,
+                billingReminderEmails);
+        }
+
         stakeholderRepository.Update(stakeholder);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return new UpdatePreferencesResult(UpdatePreferencesStatus.Success);

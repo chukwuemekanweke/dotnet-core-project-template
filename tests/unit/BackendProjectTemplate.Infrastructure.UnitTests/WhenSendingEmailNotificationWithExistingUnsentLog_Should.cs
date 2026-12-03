@@ -76,6 +76,7 @@ public sealed class WhenSendingEmailNotificationWithExistingUnsentLog_Should
             providerRepository,
             templateRepository,
             Substitute.For<IReadRepository<Tenant>>(),
+            Substitute.For<IReadRepository<Stakeholder>>(),
             logRepository,
             [transportProvider],
             hostEnvironment,

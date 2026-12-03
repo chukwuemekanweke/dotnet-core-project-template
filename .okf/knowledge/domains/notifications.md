@@ -122,6 +122,23 @@ in the acting user. The Consumer checks the stakeholder belongs to `TargetUserId
 actor from their profile (fallback "An administrator") and omits the design's permission list (no
 customer-facing permission descriptions exist).
 
+## Delivery policy and preferences
+
+`Domain/Common/Notifications/NotificationPolicy` is the server-owned category and optional/mandatory map
+for every `NotificationType`; producers and API callers cannot override it, and unclassified values are
+mandatory. Only renewal reminders (`SubscriptionRenewalReminder`, `UpcomingRenewal`) are optional, governed
+by `Stakeholder.BillingReminderEmailsEnabled` (default true). Other billing notices stay mandatory until
+product/legal approve suppression; widen the map rather than adding producer-side checks.
+
+The dispatcher reads the preference at delivery time (after the expiry check, before rendering) and records
+an opt-out as terminal `Suppressed` with `EmailNotificationSuppressionReason.OptedOut`, never retried. A
+preference applies only when the stakeholder belongs to the command's tenant. Only optional notices get
+`EmailPreferencesUrl` (`/preferences`) in the footer. Signed unsubscribe links and `List-Unsubscribe`
+headers are deliberately absent: Data Protection keys are not persisted or shared across hosts.
+
+The preferences API (`GET/PUT .../me/preferences`) exposes `billingReminderEmails`; on PUT it is optional
+and omission leaves the stored value unchanged, so clients that only send theme/language cannot reset it.
+
 ## OTP payload boundary
 
 OTP values still cross the transactional outbox, broker, possible dead-letter path and inbox in the

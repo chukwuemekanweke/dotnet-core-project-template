@@ -207,6 +207,7 @@ public sealed class WhenSendingExpiredEmailNotification_Should
                 providerRepository,
                 templateRepository,
                 Substitute.For<IReadRepository<Tenant>>(),
+                Substitute.For<IReadRepository<Stakeholder>>(),
                 LogRepository,
                 [Transport],
                 hostEnvironment,

@@ -23,6 +23,6 @@ public sealed class GetPreferencesHandler(IStakeholderReadModelRepository stakeh
 
         return new GetPreferencesResult(
             GetPreferencesStatus.Success,
-            new GetPreferencesResponse(stakeholder.Theme, stakeholder.Language));
+            new GetPreferencesResponse(stakeholder.Theme, stakeholder.Language, stakeholder.BillingReminderEmailsEnabled));
     }
 }
