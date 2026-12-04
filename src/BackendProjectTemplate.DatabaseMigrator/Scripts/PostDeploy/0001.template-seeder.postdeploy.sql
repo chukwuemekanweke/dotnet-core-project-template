@@ -568,6 +568,8 @@ WITH template_values("NotificationType", "Language", "Description", "Subject", "
     (16, 'en', 'Subscription activated notification', 'Your {{:ProductName:}} {{:PlanName:}} plan is active', 'Your subscription is now active.', 'SubscriptionActivated.html'),
     (17, 'en', 'Subscription allocated notification', 'You’ve been given {{:ProductName:}} {{:PlanName:}}', 'A plan was added to your account.', 'SubscriptionAllocated.html'),
     (18, 'en', 'Upcoming renewal notification', 'Your {{:ProductName:}} subscription renews on {{:RenewsAt:}}', 'A heads-up before we charge your saved payment method.', 'UpcomingRenewal.html'),
+    (19, 'en', 'Payment failed notification', 'Your {{:ProductName:}} payment didn’t go through', 'Your payment failed. You have not been charged.', 'PaymentFailed.html'),
+    (20, 'en', 'Wallet top-up notification', 'Your {{:ProductName:}} wallet was topped up', 'Funds were added to your wallet.', 'WalletTopUpSucceeded.html'),
     (1, 'fr', 'Notification de création de compte', 'Bienvenue sur {{:ProductName:}}', 'Votre compte est prêt. Voici comment commencer.', 'AccountCreated.html'),
     (2, 'fr', 'Notification de confirmation de l’adresse e-mail', 'Votre code de confirmation {{:ProductName:}}', 'Saisissez ce code pour confirmer votre adresse e-mail.', 'ConfirmEmail.html'),
     (3, 'fr', 'Notification de réinitialisation du mot de passe', 'Votre code de réinitialisation {{:ProductName:}}', 'Utilisez ce code pour choisir un nouveau mot de passe.', 'ResetPassword.html'),
@@ -585,7 +587,9 @@ WITH template_values("NotificationType", "Language", "Description", "Subject", "
     (15, 'fr', 'Notification de modification du rôle administrateur', 'Votre accès administrateur {{:ProductName:}} a changé', 'Votre rôle administrateur a été mis à jour.', 'AdminRoleChanged.html'),
     (16, 'fr', 'Notification d’activation d’abonnement', 'Votre offre {{:ProductName:}} {{:PlanName:}} est active', 'Votre abonnement est maintenant actif.', 'SubscriptionActivated.html'),
     (17, 'fr', 'Notification d’attribution d’abonnement', 'Vous avez reçu {{:ProductName:}} {{:PlanName:}}', 'Une offre a été ajoutée à votre compte.', 'SubscriptionAllocated.html'),
-    (18, 'fr', 'Notification de renouvellement à venir', 'Votre abonnement {{:ProductName:}} sera renouvelé le {{:RenewsAt:}}', 'Un rappel avant le débit de votre moyen de paiement enregistré.', 'UpcomingRenewal.html')
+    (18, 'fr', 'Notification de renouvellement à venir', 'Votre abonnement {{:ProductName:}} sera renouvelé le {{:RenewsAt:}}', 'Un rappel avant le débit de votre moyen de paiement enregistré.', 'UpcomingRenewal.html'),
+    (19, 'fr', 'Notification d’échec de paiement', 'Votre paiement {{:ProductName:}} n’a pas abouti', 'Votre paiement a échoué. Vous n’avez pas été débité.', 'PaymentFailed.html'),
+    (20, 'fr', 'Notification de recharge du portefeuille', 'Votre portefeuille {{:ProductName:}} a été rechargé', 'Des fonds ont été ajoutés à votre portefeuille.', 'WalletTopUpSucceeded.html')
 ),
 templates_existing AS (
     SELECT t."NotificationType", t."Language"

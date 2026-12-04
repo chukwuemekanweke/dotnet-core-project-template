@@ -95,6 +95,8 @@ re-reads the payment and moves the still-Pending subscription straight to `Expir
 (`initial_payment_unsuccessful` history, no period, never entitled). Without this the abandoned Pending row stays
 the BillingAccount's current subscription and blocks a new purchase. The idempotent
 `0003.expire-unpaid-subscription-purchases` post-deploy script backfills rows that predate or missed the event.
+The event is also published for wallet top-ups that Failed, solely to email the payer; the handler ignores
+them for subscription release.
 `0004.fail-uninitiated-subscription-purchase-payments` fails purchase payments that are still `PendingInitiation` with
 no provider reference an hour after creation (the request died before it could record the provider failure). It also
 expires their subscriptions itself, because 0003 has already run in that deploy. Renewal payments have no purchase row

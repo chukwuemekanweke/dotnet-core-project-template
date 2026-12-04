@@ -17,6 +17,7 @@ public sealed class When_ValidatingSupportedLanguages_WithCompleteTemplateSets_S
         "KycRejected.html",
         "KycVerified.html",
         "PasswordResetSuccessful.html",
+        "PaymentFailed.html",
         "ResetPassword.html",
         "SecuritySettingChanged.html",
         "SignInSuccessful.html",
@@ -24,7 +25,8 @@ public sealed class When_ValidatingSupportedLanguages_WithCompleteTemplateSets_S
         "SubscriptionAllocated.html",
         "SubscriptionRenewalReminder.html",
         "TrialExpired.html",
-        "UpcomingRenewal.html"
+        "UpcomingRenewal.html",
+        "WalletTopUpSucceeded.html"
     ];
 
     [Fact]

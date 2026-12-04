@@ -1,11 +1,16 @@
+using BackendProjectTemplate.Consumer.Notifications;
+using BackendProjectTemplate.Consumer.Notifications.Payloads;
+using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Commands.Payments;
 using BackendProjectTemplate.Domain.Common.Auditing;
+using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Specifications;
+using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
 using Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions;
 
@@ -18,6 +23,8 @@ public sealed class CreditWalletHandler(
     IRepository<Currency> currencyRepository,
     IRepository<Wallet> walletRepository,
     IRepository<WalletTransaction> walletTransactionRepository,
+    IStakeholderReadModelRepository stakeholderReadModelRepository,
+    ICommandSender commandSender,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
     IRepository<MessageInbox> messageInboxRepository,
@@ -74,6 +81,20 @@ public sealed class CreditWalletHandler(
         await walletTransactionRepository.AddAsync(
             WalletTransaction.CreateCredit(wallet.Id, message.PaymentTransactionId, message.MerchantReference, message.Amount, message.CurrencyId, WalletTransactionCategory.WalletFunding, walletFundingNarrative.Title, walletFundingNarrative.CreateDescription()),
             cancellationToken);
+
+        // Written in the credit's transaction and keyed to the payment, so a top-up is announced once.
+        var owner = await stakeholderReadModelRepository.GetByStakeholderIdAsync(message.StakeholderId.Value, cancellationToken);
+        if (owner?.TenantId == message.TenantId &&
+            CurrencyMinorUnits.TryFormat(message.Amount, currency.CurrencyCode, owner.Language, out var amountCredited))
+        {
+            await commandSender.SendAsync(
+                NotificationCommandFactory.CreateEmail(
+                    owner,
+                    NotificationType.WalletTopUpSucceeded,
+                    new WalletTopUpSucceededPayload(owner.FirstName, amountCredited, message.MerchantReference, Clock.GetUtcNow()),
+                    message.PaymentTransactionId),
+                cancellationToken);
+        }
 
         CustomTelemetryContext.AddCustomEvent(
             Observability.EventNames.Payments.WalletCredited,

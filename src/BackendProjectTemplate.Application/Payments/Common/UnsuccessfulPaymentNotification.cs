@@ -7,17 +7,17 @@ namespace BackendProjectTemplate.Application.Payments.Common;
 
 public static class UnsuccessfulPaymentNotification
 {
-    // Only subscription payments have a downstream state (the Pending subscription) that must react to an
-    // unsuccessful outcome; wallet top-ups need nothing.
+    // Subscription payments release their Pending subscription on any unsuccessful outcome; any payment that
+    // explicitly Failed also emails the payer. Renewal charges never reach here (they use the renewal reminder).
     public static Task PublishAsync(
         PaymentTransaction transaction,
         IEventPublisher eventPublisher,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        if (transaction.PaymentIntent != PaymentIntent.Subscription ||
-            !transaction.HasReachedTerminalState() ||
-            transaction.PaymentStatus == PaymentStatus.Succeeded)
+        if (!transaction.HasReachedTerminalState() ||
+            transaction.PaymentStatus == PaymentStatus.Succeeded ||
+            (transaction.PaymentIntent != PaymentIntent.Subscription && transaction.PaymentStatus != PaymentStatus.Failed))
         {
             return Task.CompletedTask;
         }

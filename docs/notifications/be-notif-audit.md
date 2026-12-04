@@ -86,7 +86,7 @@ Allocated in BE-NOTIF-01 so ticket branches do not collide. Values 21–23 are r
 | BE-NOTIF-06 | Missing | 01 | Implemented pending review; permission summary omitted |
 | BE-NOTIF-08 | Missing | 01, product/legal policy | Implemented pending review: classification, billing-reminder preference, dispatch-time enforcement; signed unsubscribe deferred (no shared key ring) |
 | BE-NOTIF-03 | Implemented pending review | 01, 08 | Lifecycle triggers for activated/allocated/cancelled/trial expired; UpcomingRenewal configurable (`Subscriptions:UpcomingRenewalNotice:LeadTime`), off until approved |
-| BE-NOTIF-04 | Missing | 01, 08, BE-WALLET-01, BE-DOC-02/03 | Partial: failure and committed-credit notices; balance and receipt links omitted |
+| BE-NOTIF-04 | Partial, pending review | 01, 08, BE-WALLET-01, BE-DOC-02/03 | Partial: failure and committed-credit notices; balance and receipt links omitted |
 | BE-NOTIF-07 | Missing | BE-DOC-01/02/03 (+04 for PDF) | Blocked by dependency; compatibility groundwork only |
 
 ## External dependencies
@@ -178,6 +178,8 @@ There is no setting for mandatory notices.
 | Admin role change on removal | 06 | n/a | notify on assignment and removal | nothing |
 | Overdue invoice frequency | 07 | n/a | not implemented | 07 |
 | Wallet balance / receipt link | 04 | n/a | omitted | those fields |
+| Which payment outcomes email | 04 | n/a | only `Failed`; expired/cancelled/underpaid send nothing | nothing (reviewable) |
+| Failure reason / provider name | 04 | raw provider text | omitted (not customer-safe; provider not resolved) | those rows |
 | PDF attachments | 07 | n/a | out of scope | attachments |
 
 Trello cards stay in DOING until their PRs are merged and tests verified.

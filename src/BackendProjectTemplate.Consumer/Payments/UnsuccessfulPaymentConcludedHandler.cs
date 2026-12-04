@@ -1,10 +1,15 @@
+using BackendProjectTemplate.Consumer.Notifications;
+using BackendProjectTemplate.Consumer.Notifications.Payloads;
+using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Contracts.Payments;
 using BackendProjectTemplate.Domain.Common.Auditing;
+using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Payments.Entities;
+using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using BackendProjectTemplate.Domain.Subscriptions;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using BackendProjectTemplate.Domain.Subscriptions.Specifications;
@@ -16,7 +21,9 @@ namespace BackendProjectTemplate.Consumer.Payments;
 /// <summary>
 /// Releases a Pending subscription whose initial payment can never succeed, so the BillingAccount no longer
 /// reports it as current and the customer can start a new purchase. Renewal payments have no purchase and are
-/// handled by the renewal flow, so they are ignored here.
+/// handled by the renewal flow, so they are ignored here. A <c>Failed</c> purchase or wallet top-up also emails
+/// the payer; expired (abandoned), cancelled and underpaid payments do not, because "you have not been
+/// charged" is not reliably true for an underpayment and the others were not a failure the user saw.
 /// </summary>
 public sealed class UnsuccessfulPaymentConcludedHandler(
     ICustomTelemetryContext customTelemetryContext,
@@ -26,6 +33,9 @@ public sealed class UnsuccessfulPaymentConcludedHandler(
     IRepository<SubscriptionPurchase> purchaseRepository,
     IRepository<SubscriptionAggregate> subscriptionRepository,
     ISubscriptionLifecyclePersistence lifecyclePersistence,
+    IRepository<Currency> currencyRepository,
+    IStakeholderReadModelRepository stakeholderReadModelRepository,
+    ICommandSender commandSender,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
     IRepository<MessageInbox> messageInboxRepository,
@@ -40,11 +50,6 @@ public sealed class UnsuccessfulPaymentConcludedHandler(
 {
     protected override async Task HandleAsyncInternal(UnsuccessfulPaymentConcluded message, CancellationToken cancellationToken)
     {
-        if (message.PaymentIntent != PaymentIntent.Subscription)
-        {
-            return;
-        }
-
         // Re-read the payment: only a terminal, non-successful payment may release the subscription.
         var payment = await paymentTransactionRepository.GetByIdAsync(message.PaymentTransactionId, cancellationToken);
         if (payment is null ||
@@ -55,6 +60,47 @@ public sealed class UnsuccessfulPaymentConcludedHandler(
             return;
         }
 
+        if (payment.PaymentIntent == PaymentIntent.Subscription)
+        {
+            await ReleasePendingSubscriptionAsync(payment, message, cancellationToken);
+        }
+
+        if (payment.PaymentStatus == PaymentStatus.Failed)
+        {
+            await NotifyPayerAsync(payment, cancellationToken);
+        }
+    }
+
+    private async Task NotifyPayerAsync(PaymentTransaction payment, CancellationToken cancellationToken)
+    {
+        var payer = await stakeholderReadModelRepository.GetByStakeholderIdAsync(payment.StakeholderId, cancellationToken);
+        var currency = await currencyRepository.GetByIdAsync(payment.CurrencyId, cancellationToken);
+        if (payer is null || payer.TenantId != payment.TenantId)
+        {
+            logger.LogWarning("Skipped payment failed email for {PaymentTransactionId}: payer not found in the payment tenant.", payment.Id);
+            return;
+        }
+
+        if (!CurrencyMinorUnits.TryFormat(payment.Amount, currency?.CurrencyCode, payer.Language, out var amount))
+        {
+            logger.LogWarning("Skipped payment failed email for {PaymentTransactionId}: the amount cannot be displayed for its currency.", payment.Id);
+            return;
+        }
+
+        await commandSender.SendAsync(
+            NotificationCommandFactory.CreateEmail(
+                payer,
+                NotificationType.PaymentFailed,
+                new PaymentFailedPayload(payer.FirstName, payment.PaymentIntent == PaymentIntent.WalletTopUp, amount, payment.MerchantReference),
+                payment.Id),
+            cancellationToken);
+    }
+
+    private async Task ReleasePendingSubscriptionAsync(
+        PaymentTransaction payment,
+        UnsuccessfulPaymentConcluded message,
+        CancellationToken cancellationToken)
+    {
         var purchase = await purchaseRepository.FirstOrDefaultAsync(
             new SubscriptionPurchaseByPaymentTransactionSpecification(payment.Id),
             cancellationToken);
