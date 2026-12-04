@@ -30,12 +30,24 @@ public sealed class When_DerivingNotificationMessageId_Should
         ids.ShouldNotContain(sourceId);
     }
 
-    [Fact]
-    public void ProduceAnRfc4122Identifier()
+    [Theory]
+    [InlineData("0193a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b")]
+    [InlineData("3f2504e0-4f89-41d3-9a0c-0305e82c3301")]
+    public void ProduceAUuidV7AcceptedByTheMessageTransport(string sourceValue)
     {
-        var id = NotificationMessageId.Derive(Guid.CreateVersion7(), NotificationType.AccountCreated).ToString();
+        var id = NotificationMessageId.Derive(Guid.Parse(sourceValue), NotificationType.AccountCreated);
 
-        id[14].ShouldBe('8');
-        "89ab".ShouldContain(id[19]);
+        id.Version.ShouldBe(7);
+        "89ab".ShouldContain(id.ToString()[19]);
+    }
+
+    [Fact]
+    public void KeepTheTimestampOfAVersion7Source()
+    {
+        var sourceId = Guid.CreateVersion7();
+
+        var id = NotificationMessageId.Derive(sourceId, NotificationType.AccountCreated);
+
+        id.ToString()[..13].ShouldBe(sourceId.ToString()[..13]);
     }
 }

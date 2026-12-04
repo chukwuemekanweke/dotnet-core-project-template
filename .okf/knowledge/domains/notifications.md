@@ -101,7 +101,8 @@ All producers build commands through `Consumer/Notifications/NotificationCommand
 recipient, tenant and language from the stakeholder read model. When a source message is given, the
 notification `MessageId` is `NotificationMessageId.Derive(sourceMessageId, type, discriminator)`, so
 reprocessing the same source yields the same notification ID (business-level idempotency on top of
-the inbox).
+the inbox). The derived ID must be a UUIDv7 — the RabbitMQ `Sender` rejects any other version — so
+`Derive` keeps the source's v7 timestamp prefix and fills the rest from a SHA-256 hash.
 
 - AccountCreated: on `UserEmailConfirmed`; for sign-ups that confirm the email up front (Google),
   from `UserCreatedHandler` instead, because those never publish `UserEmailConfirmed`.
