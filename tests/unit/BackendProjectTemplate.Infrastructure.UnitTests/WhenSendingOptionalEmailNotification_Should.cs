@@ -18,14 +18,16 @@ public sealed class WhenSendingOptionalEmailNotification_Should
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 3, 19, 0, 0, TimeSpan.Zero);
 
-    [Fact]
-    public async Task SuppressOptionalReminderForOptedOutStakeholder()
+    [Theory]
+    [InlineData(NotificationType.SubscriptionRenewalReminder)]
+    [InlineData(NotificationType.UpcomingRenewal)]
+    public async Task SuppressOptionalReminderForOptedOutStakeholder(NotificationType notificationType)
     {
         var context = new DispatcherContext();
         var stakeholder = context.ArrangeStakeholder(billingReminders: false);
 
         var result = await context.Sut.SendAsync(
-            CreateCommand(NotificationType.SubscriptionRenewalReminder, stakeholder), CancellationToken.None);
+            CreateCommand(notificationType, stakeholder), CancellationToken.None);
 
         result.ShouldBeNull();
         await context.Transport.DidNotReceive().SendAsync(Arg.Any<EmailDeliveryMessage>(), Arg.Any<CancellationToken>());

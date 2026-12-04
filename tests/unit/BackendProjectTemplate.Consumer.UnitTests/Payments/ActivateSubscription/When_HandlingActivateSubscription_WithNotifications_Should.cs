@@ -24,7 +24,7 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
     public When_HandlingActivateSubscription_WithNotifications_Should() => _context.SetCorrelationId();
 
     [Fact]
-    public async Task RequestTheActivationEmailButNoRenewalNoticeByDefault()
+    public async Task RequestTheActivationEmailAndScheduleTheRenewalNoticeThreeDaysAheadByDefault()
     {
         var command = _context.CreateActivateSubscriptionCommand(PriceInMinorUnits, _currencyId);
 
@@ -36,14 +36,17 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
                 sent.SubscriptionId == _context.SeededSubscription!.Id &&
                 sent.TenantId == command.TenantId),
             Arg.Any<CancellationToken>());
-        await _context.CommandSender.DidNotReceiveWithAnyArgs()
-            .ScheduleSendAsync<SendUpcomingRenewalNoticeCommand>(default!, default, default);
+        var periodEnd = _context.SeededSubscription!.CurrentPeriodEndUtc!.Value;
+        await _context.CommandSender.Received(1).ScheduleSendAsync(
+            Arg.Is<SendUpcomingRenewalNoticeCommand>(sent => sent.RenewsAtUtc == periodEnd && sent.TenantId == command.TenantId),
+            periodEnd.AddDays(-3),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task ScheduleTheRenewalNoticeAtTheConfiguredLeadTime()
+    public async Task ScheduleTheRenewalNoticeAtAnOverriddenLeadTime()
     {
-        _context.UpcomingRenewalNoticeOptions.LeadTime = TimeSpan.FromDays(3);
+        _context.UpcomingRenewalNoticeOptions.LeadTime = TimeSpan.FromDays(7);
         var command = _context.CreateActivateSubscriptionCommand(PriceInMinorUnits, _currencyId);
 
         await _context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
@@ -51,8 +54,55 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
         var periodEnd = _context.SeededSubscription!.CurrentPeriodEndUtc!.Value;
         await _context.CommandSender.Received(1).ScheduleSendAsync(
             Arg.Is<SendUpcomingRenewalNoticeCommand>(sent => sent.RenewsAtUtc == periodEnd && sent.TenantId == command.TenantId),
-            periodEnd.AddDays(-3),
+            periodEnd.AddDays(-7),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ScheduleNoRenewalNoticeWhenDisabled()
+    {
+        _context.UpcomingRenewalNoticeOptions.LeadTime = null;
+        var command = _context.CreateActivateSubscriptionCommand(PriceInMinorUnits, _currencyId);
+
+        await _context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
+
+        await _context.CommandSender.DidNotReceiveWithAnyArgs()
+            .ScheduleSendAsync<SendUpcomingRenewalNoticeCommand>(default!, default, default);
+    }
+
+    [Fact]
+    public async Task ScheduleTheNextRenewalNoticeWhenARenewalIsFulfilled()
+    {
+        var command = _context.CreateActivateSubscriptionCommand(PriceInMinorUnits, _currencyId);
+        var purchase = _context.SeededPurchase!;
+        var subscription = _context.SeededSubscription!;
+        subscription.ActivateFromPayment(purchase, Guid.CreateVersion7(), _context.Clock.GetUtcNow().AddMonths(-1), purchase.Id);
+        var renewal = SubscriptionRenewal.Create(subscription, subscription.Periods.Single(), _context.Clock.GetUtcNow());
+        renewal.StartAttempt(Guid.CreateVersion7(), command.PaymentTransactionId, "renewal-key", _context.Clock.GetUtcNow());
+        _context.SubscriptionPurchaseRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<SubscriptionPurchase>>(), Arg.Any<CancellationToken>())
+            .Returns((SubscriptionPurchase?)null);
+        _context.SubscriptionRenewalRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<SubscriptionRenewal>>(), Arg.Any<CancellationToken>())
+            .Returns(renewal);
+
+        await _context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
+
+        var renewedPeriodEnd = subscription.CurrentPeriodEndUtc!.Value;
+        renewedPeriodEnd.ShouldBeGreaterThan(renewal.TargetPeriodStartUtc);
+        await _context.CommandSender.Received(1).ScheduleSendAsync(
+            Arg.Is<SendUpcomingRenewalNoticeCommand>(sent => sent.RenewsAtUtc == renewedPeriodEnd && sent.TenantId == command.TenantId),
+            renewedPeriodEnd.AddDays(-3),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ScheduleNoRenewalNoticeForASubscriptionThatDoesNotAutoRenew()
+    {
+        var command = _context.CreateActivateSubscriptionCommand(PriceInMinorUnits, _currencyId, autoRenew: false);
+
+        await _context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
+
+        await _context.CommandSender.DidNotReceiveWithAnyArgs()
+            .ScheduleSendAsync<SendUpcomingRenewalNoticeCommand>(default!, default, default);
     }
 
     [Fact]
@@ -107,6 +157,39 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
         await _context.CommandSender.DidNotReceiveWithAnyArgs().SendAsync<SendNotificationCommand>(default!, default);
     }
 
+    [Fact]
+    public async Task StaySilentOnceTheRenewalTimeHasPassed()
+    {
+        var (subscription, _) = await ActivateAsync();
+        var renewsAt = subscription.CurrentPeriodEndUtc!.Value;
+
+        await HandleNoticeAsync(subscription.Id, renewsAt, subscription.TenantId, new PaymentsConsumerTestContext.FakeTimeProvider(renewsAt));
+
+        await _context.CommandSender.DidNotReceiveWithAnyArgs().SendAsync<SendNotificationCommand>(default!, default);
+    }
+
+    [Fact]
+    public async Task StaySilentAfterTheSubscriptionWasCancelledImmediately()
+    {
+        var (subscription, _) = await ActivateAsync();
+        var renewsAt = subscription.CurrentPeriodEndUtc!.Value;
+        subscription.CancelImmediately(_context.Clock.GetUtcNow(), Guid.CreateVersion7(), "actor", "requested");
+
+        await HandleNoticeAsync(subscription.Id, renewsAt, subscription.TenantId);
+
+        await _context.CommandSender.DidNotReceiveWithAnyArgs().SendAsync<SendNotificationCommand>(default!, default);
+    }
+
+    [Fact]
+    public async Task StaySilentForACommandFromAnotherTenant()
+    {
+        var (subscription, _) = await ActivateAsync();
+
+        await HandleNoticeAsync(subscription.Id, subscription.CurrentPeriodEndUtc!.Value, Guid.CreateVersion7());
+
+        await _context.CommandSender.DidNotReceiveWithAnyArgs().SendAsync<SendNotificationCommand>(default!, default);
+    }
+
     private async Task<(Domain.Subscriptions.Entities.Subscription Subscription, StakeholderReadModel Owner)> ActivateAsync(
         bool withAuthorization = true,
         string currencyCode = "NGN")
@@ -137,7 +220,7 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
         return (subscription, owner);
     }
 
-    private Task HandleNoticeAsync(Guid subscriptionId, DateTimeOffset renewsAtUtc, Guid tenantId) =>
+    private Task HandleNoticeAsync(Guid subscriptionId, DateTimeOffset renewsAtUtc, Guid tenantId, TimeProvider? clock = null) =>
         new SendUpcomingRenewalNoticeHandler(
             _context.CustomTelemetryContext,
             _context.CurrentActorAccessor,
@@ -148,7 +231,7 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
             new SubscriptionNotificationRecipients(_billingAccountRepository, _planRepository, _stakeholderRepository),
             _context.CommandSender,
             _context.UnitOfWork,
-            _context.Clock,
+            clock ?? _context.Clock,
             _context.MessageInboxRepository,
             Substitute.For<ILogger<SendUpcomingRenewalNoticeHandler>>())
             .HandleAsync(new SendUpcomingRenewalNoticeCommand(subscriptionId, renewsAtUtc) { TenantId = tenantId }, CancellationToken.None);

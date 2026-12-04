@@ -80,21 +80,21 @@ Allocated in BE-NOTIF-01 so ticket branches do not collide. Values 21–23 are r
 
 | Ticket | Baseline | Dependency | Status target for this work |
 | --- | --- | --- | --- |
-| BE-NOTIF-01 | Partial | none | Implemented pending review (PR #97) |
+| BE-NOTIF-01 | Partial | none | Complete under the revised scope (PR #97) |
 | BE-NOTIF-02 | Partial (4 of 8 producers) | 01 | Implemented pending review; follow-up reminders inactive until a schedule is configured |
 | BE-NOTIF-05 | Event exists for verified only | 01 | Implemented pending review; rejection reason omitted (no provider data) |
 | BE-NOTIF-06 | Missing | 01 | Implemented pending review; permission summary omitted |
-| BE-NOTIF-08 | Missing | 01, product/legal policy | Implemented pending review: classification, billing-reminder preference, dispatch-time enforcement; signed unsubscribe deferred (no shared key ring) |
-| BE-NOTIF-03 | Implemented pending review | 01, 08 | Lifecycle triggers for activated/allocated/cancelled/trial expired; UpcomingRenewal configurable (`Subscriptions:UpcomingRenewalNotice:LeadTime`), off until approved |
-| BE-NOTIF-04 | Partial, pending review | 01, 08, BE-WALLET-01, BE-DOC-02/03 | Partial: failure and committed-credit notices; balance and receipt links omitted |
+| BE-NOTIF-08 | Missing | 01, product/legal policy | Complete under the revised scope (PR #101): classification, billing-reminder preference, dispatch-time enforcement |
+| BE-NOTIF-03 | Missing | 01, 08 | Complete under the revised scope (PR #102 + completion): lifecycle triggers; UpcomingRenewal on by default, 3 days before renewal (`Subscriptions:UpcomingRenewalNotice:LeadTime`) |
+| BE-NOTIF-04 | Missing | 01, 08 | Complete under the revised scope (PR #103 + completion): failure and committed-credit notices with provider name and generic failure copy; balance and receipt links excluded by scope |
 | BE-NOTIF-07 | Missing | BE-DOC-01/02/03 (+04 for PDF) | Blocked by dependency; compatibility groundwork only |
 
 ## External dependencies
 
 | Ticket | State in code | Effect |
 | --- | --- | --- |
-| BE-WALLET-01 | Wallet credit is idempotent per payment transaction; no top-up initiation idempotency, no tenant filter on wallet lookup, no balance-after snapshot | NOTIF-04 may notify on committed credit only; `NewBalance` omitted |
-| BE-DOC-01/02/03 | No invoice/receipt entities, numbering, issuance events or read routes | NOTIF-07 blocked; NOTIF-04 receipt links omitted |
+| BE-WALLET-01 | Wallet credit is idempotent per payment transaction; no top-up initiation idempotency, no tenant filter on wallet lookup, no balance-after snapshot | Not a blocker for NOTIF-04: the top-up email confirms the funded amount and links to the wallet instead of quoting a balance |
+| BE-DOC-01/02/03 | No invoice/receipt entities, numbering, issuance events or read routes | NOTIF-07 blocked; not a blocker for NOTIF-04 (receipts belong to `ReceiptIssued`) |
 | BE-DOC-04 | No PDF generation | Attachments out of scope |
 | BE-AUTH-01 | Deferred | Not implemented |
 
@@ -166,7 +166,9 @@ There is no setting for mandatory notices.
 | Password-reset OTP lifetime | 02 | 2 minutes | keep 2 minutes; render actual expiry | nothing |
 | Confirmation reminder schedule/count | 02 | none | configurable offsets, empty by default (no reminders sent) | activation |
 | Sign-in notice on every sign-in vs new device | 02 | every sign-in | keep every sign-in | nothing |
-| Upcoming renewal lead time | 03 | none | configurable, empty by default | activation |
+| Upcoming renewal lead time | 03 | none | 3 days by default; per-deployment override; empty/null disables | nothing |
+| Upcoming renewal for short periods | 03 | n/a | sent only when the whole lead time lies ahead of the renewal; otherwise skipped for that renewal (never late or backdated) | nothing |
+| Backfill for existing subscriptions | 03 | n/a | none: notices are scheduled when a period is activated or renewed after deployment | nothing |
 | Trial data retention | 03 | none in code | omit retention claims from copy | nothing |
 | Activation email on renewal | 03 | n/a | first paid activation only; renewal confirmation belongs to receipts (07) | nothing (reviewable) |
 | Expiry of non-trial subscriptions | 03 | n/a | no email (no design); period-end cancellations were already notified when scheduled | nothing (reviewable) |
@@ -177,9 +179,37 @@ There is no setting for mandatory notices.
 | KYC rejection reason mapping | 05 | provider gives no reason | omit reason; generic copy | nothing |
 | Admin role change on removal | 06 | n/a | notify on assignment and removal | nothing |
 | Overdue invoice frequency | 07 | n/a | not implemented | 07 |
-| Wallet balance / receipt link | 04 | n/a | omitted | those fields |
-| Which payment outcomes email | 04 | n/a | only `Failed`; expired/cancelled/underpaid send nothing | nothing (reviewable) |
-| Failure reason / provider name | 04 | raw provider text | omitted (not customer-safe; provider not resolved) | those rows |
+| Wallet balance / receipt link | 04 | n/a | excluded by scope; the email links to the wallet for the balance, receipts are `ReceiptIssued` (07) | nothing |
+| Which payment outcomes email | 04 | n/a | only `Failed`; expired/cancelled/underpaid send nothing | nothing |
+| Provider name | 04 | n/a | `PaymentProvider.ProviderName` of the payment's provider; row omitted when unresolved | nothing |
+| Failure reason | 04 | raw provider text | never shown; generic localized copy ("We could not complete your … Please try again."), no claim about charges | nothing |
 | PDF attachments | 07 | n/a | out of scope | attachments |
+
+## Approved scope revisions
+
+These decisions are settled; do not reopen them in ticket work.
+
+- BE-NOTIF-01: no plaintext bodies, template version/hash logging, extra OTP-at-rest encryption, per-tenant
+  brand configuration (tenant template sets stay) or manual cross-client checks.
+- BE-NOTIF-08: one billing-reminder preference; only `SubscriptionRenewalReminder` and `UpcomingRenewal` are
+  optional. No signed unsubscribe tokens, unauthenticated unsubscribe endpoint, `List-Unsubscribe` header, shared
+  signing keys, per-notification preferences or wider billing opt-outs.
+- BE-NOTIF-03: no backfill of upcoming-renewal notices for subscriptions active before the change.
+- BE-NOTIF-04: no wallet balance or receipt link in `WalletTopUpSucceeded`; no new payment-outcome triggers.
+
+## Renewal notices: two types, two purposes
+
+| | `UpcomingRenewal` (18) | `SubscriptionRenewalReminder` (11) |
+| --- | --- | --- |
+| Purpose | Heads-up before an automatic charge | Payment needs attention after automatic renewal could not complete |
+| Scheduled by | `ActivateSubscriptionHandler` on paid activation and on each fulfilled renewal | `RenewSubscriptionHandler` at the renewal time |
+| Sent at | `renewal time − LeadTime` (3 days) | `renewal time + ReminderSchedule` offsets (2 and 6 days) |
+| Requires | Active, auto-renewing, not cancelling, same period end, usable recurring authorization | Renewal not fulfilled/cancelled, subscription still on the same period |
+| Deadline | `DeliverBeforeUtc` = renewal time | none (grace period) |
+| Deduplication | Notification ID from (subscription, renewal time) | Reminder sequence recorded on the renewal |
+
+Their windows do not overlap (one strictly before the renewal time, the other after it at positive offsets), and a fulfilled
+renewal suppresses outstanding reminders, so a customer gets at most one heads-up and, only when the charge could
+not complete, the follow-up reminders.
 
 Trello cards stay in DOING until their PRs are merged and tests verified.

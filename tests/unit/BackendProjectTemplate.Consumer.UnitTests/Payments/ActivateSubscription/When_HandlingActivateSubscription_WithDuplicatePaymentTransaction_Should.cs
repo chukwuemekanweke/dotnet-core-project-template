@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Contracts.Commands.Subscriptions;
 using BackendProjectTemplate.Domain.Payments.Entities;
 
 namespace BackendProjectTemplate.Consumer.UnitTests.Payments.ActivateSubscription;
@@ -27,5 +28,10 @@ public sealed class When_HandlingActivateSubscription_WithDuplicatePaymentTransa
         await context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
 
         await context.UnitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        // A redelivered activation schedules no second renewal or upcoming-renewal notice.
+        await context.CommandSender.DidNotReceiveWithAnyArgs()
+            .ScheduleSendAsync<SendUpcomingRenewalNoticeCommand>(default!, default, default);
+        await context.CommandSender.DidNotReceiveWithAnyArgs()
+            .ScheduleSendAsync<RenewSubscriptionCommand>(default!, default, default);
     }
 }

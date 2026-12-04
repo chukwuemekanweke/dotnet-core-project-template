@@ -195,6 +195,66 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
         result.HtmlBody.ShouldContain("https://portal.test/security?tab=sessions");
     }
 
+    [Theory]
+    [InlineData("en", NotificationType.WalletTopUpSucceeded, "Payment provider")]
+    [InlineData("fr", NotificationType.WalletTopUpSucceeded, "Prestataire de paiement")]
+    [InlineData("en", NotificationType.PaymentFailed, "Payment provider")]
+    [InlineData("fr", NotificationType.PaymentFailed, "Prestataire de paiement")]
+    public void ShowThePaymentProviderOnlyWhenItIsKnown(string language, NotificationType type, string providerLabel)
+    {
+        var row = SeededTemplates().Single(row => row.Language == language && row.Type == type);
+        var trustedValues = EmailPortalLinkResolver.Resolve(CreateOptions(withOptionalBrandValues: false));
+        var values = SyntheticValues(language);
+
+        var withProvider = Render(row, trustedValues, values);
+        values["PaymentProvider"] = string.Empty;
+        var withoutProvider = Render(row, trustedValues, values);
+
+        withProvider.HtmlBody.ShouldContain($">{providerLabel}<");
+        withProvider.HtmlBody.ShouldContain(">Paystack<");
+        withProvider.HtmlBody.ShouldContain(">WTX-1C33<");
+        withoutProvider.HtmlBody.ShouldNotContain(providerLabel);
+        withoutProvider.HtmlBody.ShouldNotContain("Paystack");
+        withoutProvider.HtmlBody.ShouldContain(">WTX-1C33<");
+    }
+
+    [Theory]
+    [InlineData("en", "Please try again.")]
+    [InlineData("fr", "Veuillez réessayer.")]
+    public void DescribeAFailedPaymentGenericallyWithoutChargeClaims(string language, string safeWording)
+    {
+        var row = SeededTemplates().Single(row => row.Language == language && row.Type == NotificationType.PaymentFailed);
+        var values = SyntheticValues(language);
+        values["FailureReason"] = "Do not honour (05)";
+
+        var result = Render(row, EmailPortalLinkResolver.Resolve(CreateOptions(withOptionalBrandValues: false)), values);
+
+        result.HtmlBody.ShouldContain(safeWording);
+        result.HtmlBody.ShouldNotContain("honour", Case.Insensitive);
+        foreach (var text in new[] { result.HtmlBody, row.Preheader })
+        {
+            text.ShouldNotContain("charged", Case.Insensitive);
+            text.ShouldNotContain("débité", Case.Insensitive);
+            text.ShouldNotContain("refund", Case.Insensitive);
+            text.ShouldNotContain("rembours", Case.Insensitive);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void LeaveBalanceAndReceiptsOutOfTheTopUpEmail(string language)
+    {
+        var row = SeededTemplates().Single(row => row.Language == language && row.Type == NotificationType.WalletTopUpSucceeded);
+
+        var result = Render(row, EmailPortalLinkResolver.Resolve(CreateOptions(withOptionalBrandValues: false)), SyntheticValues(language));
+
+        result.HtmlBody.ShouldNotContain("balance", Case.Insensitive);
+        result.HtmlBody.ShouldNotContain("solde", Case.Insensitive);
+        result.HtmlBody.ShouldNotContain("receipt", Case.Insensitive);
+        result.HtmlBody.ShouldNotContain("reçu", Case.Insensitive);
+        result.HtmlBody.ShouldContain("https://portal.test/dashboard");
+    }
+
     private static Dictionary<string, string> SyntheticValues(string language) =>
         new(StringComparer.Ordinal)
         {
@@ -229,6 +289,7 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
             ["IsWalletTopUp"] = "true",
             ["Amount"] = language == "fr" ? "NGN 10 000,00" : "NGN 10,000.00",
             ["MerchantReference"] = "WTX-1C33",
+            ["PaymentProvider"] = "Paystack",
             ["AmountCredited"] = language == "fr" ? "NGN 20 000,00" : "NGN 20,000.00",
             ["CreditedAt"] = language == "fr" ? "3 déc. 2026 · 19:45 UTC" : "3 Dec 2026 · 19:45 UTC",
             ["DashboardUrl"] = "https://attacker.test/dashboard",
