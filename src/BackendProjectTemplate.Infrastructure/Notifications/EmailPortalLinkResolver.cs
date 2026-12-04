@@ -22,7 +22,10 @@ internal static class EmailPortalLinkResolver
         };
 
     /// <remarks>Options are validated at startup; this only builds URLs from those validated values.</remarks>
-    public static EmailTrustedValues Resolve(EmailNotificationsOptions options)
+    /// <param name="includePreferencesLink">Only optional notices carry the email-preferences link; mandatory
+    /// notices must not suggest they can be turned off. The key is always present (empty when excluded) so a
+    /// payload can never supply it.</param>
+    public static EmailTrustedValues Resolve(EmailNotificationsOptions options, bool includePreferencesLink = false)
     {
         var brand = options.Brand;
         var supportEmail = brand.SupportEmail?.Trim() ?? string.Empty;
@@ -49,6 +52,10 @@ internal static class EmailPortalLinkResolver
         {
             urls[key] = Combine(options.UserPortalBaseUrl, route);
         }
+
+        urls["EmailPreferencesUrl"] = includePreferencesLink
+            ? Combine(options.UserPortalBaseUrl, "preferences")
+            : string.Empty;
 
         return new EmailTrustedValues(text, urls);
     }

@@ -93,6 +93,7 @@ public sealed class WhenSendingEmailNotificationWithTenantTemplateSet_Should
                 providerRepository,
                 templateRepository,
                 _tenantRepository,
+                Substitute.For<IReadRepository<Stakeholder>>(),
                 Substitute.For<IRepository<EmailNotificationLog>>(),
                 [_transport],
                 hostEnvironment,

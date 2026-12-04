@@ -14,4 +14,5 @@ public sealed record StakeholderReadModel(
 {
     public string Theme { get; init; } = StakeholderThemes.Default;
     public string Language { get; init; } = Common.Localization.SupportedLanguages.Default;
+    public bool BillingReminderEmailsEnabled { get; init; } = true;
 }

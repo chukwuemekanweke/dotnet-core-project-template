@@ -103,6 +103,7 @@ public sealed class WhenSendingEmailNotification_Should
             providerRepository,
             templateRepository,
             Substitute.For<IReadRepository<Tenant>>(),
+            Substitute.For<IReadRepository<Stakeholder>>(),
             logRepository,
             [transportProvider],
             hostEnvironment,

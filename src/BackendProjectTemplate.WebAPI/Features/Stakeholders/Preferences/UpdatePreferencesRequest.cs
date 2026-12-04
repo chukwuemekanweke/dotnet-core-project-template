@@ -1,3 +1,4 @@
 namespace BackendProjectTemplate.WebAPI.Features.Stakeholders.Preferences;
 
-public sealed record UpdatePreferencesRequest(string Theme, string Language);
+/// <param name="BillingReminderEmails">Optional. Omit to leave the setting unchanged.</param>
+public sealed record UpdatePreferencesRequest(string Theme, string Language, bool? BillingReminderEmails = null);

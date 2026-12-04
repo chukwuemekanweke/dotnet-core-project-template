@@ -44,6 +44,8 @@ public sealed class Stakeholder : Entity, IAggregateRoot
     public string Theme { get; private set; } = StakeholderThemes.Default;
     public string Language { get; private set; } = SupportedLanguages.Default;
     public bool IsVerified { get; private set; }
+    /// <summary>Opt-in for optional billing reminders (see NotificationPolicy). Mandatory notices ignore it.</summary>
+    public bool BillingReminderEmailsEnabled { get; private set; } = true;
     public AppUser AppUser { get; private set; } = null!;
     public StakeholderType StakeholderType { get; private set; } = null!;
 
@@ -61,6 +63,18 @@ public sealed class Stakeholder : Entity, IAggregateRoot
     {
         Theme = StakeholderThemes.Normalize(theme);
         Language = SupportedLanguages.Normalize(language);
+    }
+
+    /// <returns>True when the setting changed.</returns>
+    public bool SetBillingReminderEmails(bool enabled)
+    {
+        if (BillingReminderEmailsEnabled == enabled)
+        {
+            return false;
+        }
+
+        BillingReminderEmailsEnabled = enabled;
+        return true;
     }
 
     public void UpdateProfile(string firstName, string lastName)
