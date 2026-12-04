@@ -1,6 +1,8 @@
 using BackendProjectTemplate.Application.Subscriptions.Administration;
+using BackendProjectTemplate.Contracts.Commands.Subscriptions;
 using BackendProjectTemplate.Domain.Auditing;
 using BackendProjectTemplate.Domain.Common.Exceptions;
+using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Subscriptions;
@@ -22,6 +24,7 @@ public sealed class CancelSubscriptionImmediatelyHandler(
     IRepository<SubscriptionAggregate> subscriptionRepository,
     IRepository<SubscriptionRenewal> renewalRepository,
     ISubscriptionLifecyclePersistence lifecyclePersistence,
+    ICommandSender commandSender,
     IAdministrativeAuditRecorder auditRecorder,
     ICustomTelemetryContext customTelemetryContext,
     IUnitOfWork unitOfWork,
@@ -75,6 +78,17 @@ public sealed class CancelSubscriptionImmediatelyHandler(
         foreach (var renewal in openRenewals)
         {
             renewal.MarkCancelled(now);
+        }
+
+        // Only a subscription the customer was actually using gets a cancellation email.
+        if (previousStatus == SubscriptionStatus.Active)
+        {
+            await commandSender.SendAsync(
+                new SendSubscriptionNotificationCommand(subscription.Id, SubscriptionNotificationKinds.Cancelled)
+                {
+                    TenantId = subscription.TenantId
+                },
+                cancellationToken);
         }
 
         await auditRecorder.RecordAsync(

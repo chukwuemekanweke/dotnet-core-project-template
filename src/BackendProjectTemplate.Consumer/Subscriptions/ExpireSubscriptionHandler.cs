@@ -4,6 +4,7 @@ using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Subscriptions;
+using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using BackendProjectTemplate.Domain.Subscriptions.Specifications;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
 using SubscriptionAggregate = BackendProjectTemplate.Domain.Subscriptions.Entities.Subscription;
@@ -16,6 +17,8 @@ public sealed class ExpireSubscriptionHandler(
     IMessageContext messageContext,
     IRepository<SubscriptionAggregate> subscriptionRepository,
     ISubscriptionLifecyclePersistence lifecyclePersistence,
+    IRepository<SubscriptionAllocation> allocationRepository,
+    ICommandSender commandSender,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
     IRepository<MessageInbox> messageInboxRepository,
@@ -46,6 +49,22 @@ public sealed class ExpireSubscriptionHandler(
         subscription.End(now, message.MessageId);
         var history = subscription.StatusHistory.Single(item => item.OperationId == message.MessageId);
         await lifecyclePersistence.AddStatusHistoryAsync(history, cancellationToken);
+        if (subscription.Periods.Any(period => period.ActivationSource == SubscriptionActivationSource.AdministrativeAllocation))
+        {
+            var allocation = await allocationRepository.FirstOrDefaultAsync(
+                new SubscriptionAllocationBySubscriptionIdSpecification(subscription.Id),
+                cancellationToken);
+            if (allocation?.AllocationSource == SubscriptionAllocationSource.Trial)
+            {
+                await commandSender.SendAsync(
+                    new SendSubscriptionNotificationCommand(subscription.Id, SubscriptionNotificationKinds.TrialExpired)
+                    {
+                        TenantId = subscription.TenantId
+                    },
+                    cancellationToken);
+            }
+        }
+
         CustomTelemetryContext.AddCustomEvent(
             Observability.EventNames.Subscriptions.Expired,
             ObservabilityEventProperties.Create(

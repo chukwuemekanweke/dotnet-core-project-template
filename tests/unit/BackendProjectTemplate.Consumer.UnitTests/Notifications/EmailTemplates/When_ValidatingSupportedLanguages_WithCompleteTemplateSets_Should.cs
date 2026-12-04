@@ -20,8 +20,11 @@ public sealed class When_ValidatingSupportedLanguages_WithCompleteTemplateSets_S
         "ResetPassword.html",
         "SecuritySettingChanged.html",
         "SignInSuccessful.html",
+        "SubscriptionActivated.html",
+        "SubscriptionAllocated.html",
         "SubscriptionRenewalReminder.html",
-        "TrialExpired.html"
+        "TrialExpired.html",
+        "UpcomingRenewal.html"
     ];
 
     [Fact]

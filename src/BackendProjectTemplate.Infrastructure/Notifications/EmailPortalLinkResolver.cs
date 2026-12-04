@@ -12,6 +12,8 @@ internal static class EmailPortalLinkResolver
             ["BillingUrl"] = "billing",
             ["ChoosePlanUrl"] = "billing",
             ["ResubscribeUrl"] = "billing",
+            ["ManageSubscriptionUrl"] = "billing",
+            ["PlanDetailsUrl"] = "billing",
             ["PayNowUrl"] = "billing",
             ["ActiveSessionsUrl"] = "security?tab=sessions",
             ["SecuritySettingsUrl"] = "security",

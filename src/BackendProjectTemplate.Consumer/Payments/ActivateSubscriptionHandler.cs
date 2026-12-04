@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Consumer.Subscriptions;
 using BackendProjectTemplate.Contracts.Commands.Payments;
 using BackendProjectTemplate.Contracts.Commands.Subscriptions;
 using BackendProjectTemplate.Contracts.Payments;
@@ -13,6 +14,7 @@ using BackendProjectTemplate.Domain.Subscriptions.Exceptions;
 using BackendProjectTemplate.Domain.Subscriptions.Specifications;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
 using Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions;
+using Microsoft.Extensions.Options;
 using SubscriptionAggregate = BackendProjectTemplate.Domain.Subscriptions.Entities.Subscription;
 
 namespace BackendProjectTemplate.Consumer.Payments;
@@ -28,6 +30,7 @@ public sealed class ActivateSubscriptionHandler(
     IRepository<SubscriptionActivation> subscriptionActivationRepository,
     ISubscriptionLifecyclePersistence lifecyclePersistence,
     ICommandSender commandSender,
+    IOptions<UpcomingRenewalNoticeOptions> upcomingRenewalNoticeOptions,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
     IRepository<MessageInbox> messageInboxRepository,
@@ -153,6 +156,7 @@ public sealed class ActivateSubscriptionHandler(
                 new RenewSubscriptionCommand(subscription.Id, period.PeriodEndUtc),
                 subscription.NextBillingAtUtc.Value,
                 cancellationToken);
+            await ScheduleUpcomingRenewalNoticeAsync(subscription, period.PeriodEndUtc, occurredAtUtc, cancellationToken);
         }
         else if (!subscription.AutoRenew && subscription.CurrentPeriodEndUtc.HasValue)
         {
@@ -164,6 +168,14 @@ public sealed class ActivateSubscriptionHandler(
                 subscription.CurrentPeriodEndUtc.Value,
                 cancellationToken);
         }
+
+        // Written in this transaction, so it is discarded with the activation if the save below conflicts.
+        await commandSender.SendAsync(
+            new SendSubscriptionNotificationCommand(subscription.Id, SubscriptionNotificationKinds.Activated)
+            {
+                TenantId = subscription.TenantId
+            },
+            cancellationToken);
 
         // The application check above cannot see a concurrent, uncommitted grant. PostgreSQL's exclusion
         // constraint is authoritative: if a competing entitlement wins, discard the activation and persist the
@@ -199,6 +211,26 @@ public sealed class ActivateSubscriptionHandler(
                     [Observability.PropertyNames.Payments.PaymentReference] = message.MerchantReference,
                     [Observability.PropertyNames.Payments.CurrencyId] = message.CurrencyId.ToString()
                 }));
+    }
+
+    private async Task ScheduleUpcomingRenewalNoticeAsync(
+        SubscriptionAggregate subscription,
+        DateTimeOffset renewsAtUtc,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken)
+    {
+        if (upcomingRenewalNoticeOptions.Value.GetNoticeTime(renewsAtUtc, nowUtc) is not { } noticeAtUtc)
+        {
+            return;
+        }
+
+        await commandSender.ScheduleSendAsync(
+            new SendUpcomingRenewalNoticeCommand(subscription.Id, renewsAtUtc)
+            {
+                TenantId = subscription.TenantId
+            },
+            noticeAtUtc,
+            cancellationToken);
     }
 
     private void BlockPurchase(
@@ -311,6 +343,7 @@ public sealed class ActivateSubscriptionHandler(
                 },
                 subscription.NextBillingAtUtc.Value,
                 cancellationToken);
+            await ScheduleUpcomingRenewalNoticeAsync(subscription, period.PeriodEndUtc, occurredAtUtc, cancellationToken);
         }
 
         CustomTelemetryContext.AddCustomEvent(

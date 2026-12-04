@@ -19,6 +19,8 @@ code_refs:
     - src/BackendProjectTemplate.Consumer/EmailTemplates/**
     - src/BackendProjectTemplate.Consumer/Authentication/**
     - src/BackendProjectTemplate.Consumer/Subscriptions/SendSubscriptionRenewalReminderHandler.cs
+    - src/BackendProjectTemplate.Consumer/Subscriptions/SendSubscriptionNotificationHandler.cs
+    - src/BackendProjectTemplate.Consumer/Subscriptions/SendUpcomingRenewalNoticeHandler.cs
     - src/BackendProjectTemplate.Contracts/Commands/Notifications/**
     - src/BackendProjectTemplate.Domain/Common/Notifications/**
     - src/BackendProjectTemplate.Domain/Common/Formatting/**
@@ -121,6 +123,27 @@ The event sets `StakeholderId` to the target's stakeholder explicitly, because `
 in the acting user. The Consumer checks the stakeholder belongs to `TargetUserId` before emailing, names the
 actor from their profile (fallback "An administrator") and omits the design's permission list (no
 customer-facing permission descriptions exist).
+
+## Subscription notification producers
+
+Subscription producers never build emails themselves. Inside the same transaction as the state change they
+write `SendSubscriptionNotificationCommand(SubscriptionId, Kind)` (`SubscriptionNotificationKinds`):
+`activated` (first paid activation only; renewals are receipts, BE-NOTIF-07), `allocated` (immediate
+allocation or scheduled activation, never at scheduling time), `cancellation_scheduled` (customer or admin),
+`cancelled` (immediate, only if the subscription had been Active) and `trial_expired` (expiry of a `Trial`
+allocation). `SendSubscriptionNotificationHandler` re-reads the subscription and stays silent if the state no
+longer matches the kind. The recipient is the stakeholder owning the billing account in the subscription's
+tenant; tenant-owned billing accounts get no email. The notification ID is derived from (subscription, type,
+kind), so each kind is sent once per subscription. These handlers read through the write-side `IRepository`
+because the read connection may lag the commit that produced the command.
+
+`UpcomingRenewal` is scheduled by `ActivateSubscriptionHandler` at `periodEnd - Subscriptions:UpcomingRenewalNotice:LeadTime`
+only when that lead time is configured (unset by default: a product decision). On delivery it requires an
+Active, auto-renewing, non-cancelling subscription with the same period end and a usable recurring
+authorization, quotes the ending period's price (what the renewal charges) and sets `DeliverBeforeUtc` to
+the renewal time. Stored prices are whole minor units: `CurrencyMinorUnits.TryFormat` converts them and an
+unknown currency exponent means no email rather than a guessed amount. Copy omits claims with no backend
+source (trial data retention, the allocating administrator, a feedback link).
 
 ## Delivery policy and preferences
 

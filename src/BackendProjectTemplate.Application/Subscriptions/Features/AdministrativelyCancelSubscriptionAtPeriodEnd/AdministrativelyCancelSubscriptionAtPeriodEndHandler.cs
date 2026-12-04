@@ -81,6 +81,13 @@ public sealed class AdministrativelyCancelSubscriptionAtPeriodEndHandler(
                 cancellationToken);
         }
 
+        await commandSender.SendAsync(
+            new SendSubscriptionNotificationCommand(subscription.Id, SubscriptionNotificationKinds.CancellationScheduled)
+            {
+                TenantId = subscription.TenantId
+            },
+            cancellationToken);
+
         await auditRecorder.RecordAsync(
             new AdministrativeAuditEntry(
                 command.ActorContext,

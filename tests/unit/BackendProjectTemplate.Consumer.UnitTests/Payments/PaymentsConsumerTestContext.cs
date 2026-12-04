@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Consumer.Payments;
+using BackendProjectTemplate.Consumer.Subscriptions;
 using BackendProjectTemplate.Contracts.Commands.Payments;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Observability;
@@ -6,6 +7,7 @@ using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Subscriptions;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
+using Microsoft.Extensions.Options;
 using SubscriptionAggregate = BackendProjectTemplate.Domain.Subscriptions.Entities.Subscription;
 
 namespace BackendProjectTemplate.Consumer.UnitTests.Payments;
@@ -27,6 +29,7 @@ internal sealed class PaymentsConsumerTestContext
     public ISubscriptionLifecyclePersistence SubscriptionLifecyclePersistence { get; } = Substitute.For<ISubscriptionLifecyclePersistence>();
     public IRepository<MessageInbox> MessageInboxRepository { get; } = Substitute.For<IRepository<MessageInbox>>();
     public IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>();
+    public UpcomingRenewalNoticeOptions UpcomingRenewalNoticeOptions { get; } = new();
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 4, 25, 14, 0, 0, TimeSpan.Zero));
     public ILogger<SuccessfulPaymentConfirmedHandler> SuccessfulPaymentConfirmedLogger { get; } = Substitute.For<ILogger<SuccessfulPaymentConfirmedHandler>>();
     public ILogger<CreditWalletHandler> CreditWalletLogger { get; } = Substitute.For<ILogger<CreditWalletHandler>>();
@@ -63,6 +66,7 @@ internal sealed class PaymentsConsumerTestContext
             SubscriptionActivationRepository,
             SubscriptionLifecyclePersistence,
             CommandSender,
+            Options.Create(UpcomingRenewalNoticeOptions),
             UnitOfWork,
             Clock,
             MessageInboxRepository,

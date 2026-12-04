@@ -150,6 +150,12 @@ public sealed class ActivateAllocatedSubscriptionHandler(
             },
             period.PeriodEndUtc,
             cancellationToken);
+        await commandSender.SendAsync(
+            new SendSubscriptionNotificationCommand(subscription.Id, SubscriptionNotificationKinds.Allocated)
+            {
+                TenantId = subscription.TenantId
+            },
+            cancellationToken);
 
         try
         {
