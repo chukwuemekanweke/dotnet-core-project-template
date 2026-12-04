@@ -23,7 +23,7 @@ public sealed class When_ValidatingSupportedLanguages_WithCompleteTemplateSets_S
     [Fact]
     public void ContainEveryRequiredEmailTemplate()
     {
-        var templatesRoot = Path.Combine(AppContext.BaseDirectory, "EmailTemplates");
+        var templatesRoot = Path.Combine(AppContext.BaseDirectory, "EmailTemplates", "TemplateSets", "default");
 
         foreach (var language in SupportedLanguages.All)
         {

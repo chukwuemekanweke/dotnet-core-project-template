@@ -6,6 +6,8 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
 using BackendProjectTemplate.Domain.Providers.Entities;
+using BackendProjectTemplate.Domain.Stakeholders.Entities;
+using BackendProjectTemplate.Domain.Stakeholders.Specifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -16,6 +18,7 @@ namespace BackendProjectTemplate.Infrastructure.Notifications;
 internal sealed class EmailNotificationDispatcher(
     IReadRepository<Provider> providerRepository,
     IReadRepository<EmailNotificationTemplate> emailNotificationTemplateRepository,
+    IReadRepository<Tenant> tenantRepository,
     IRepository<EmailNotificationLog> emailNotificationLogRepository,
     IEnumerable<IEmailTransportProvider> transportProviders,
     IHostEnvironment hostEnvironment,
@@ -84,8 +87,10 @@ internal sealed class EmailNotificationDispatcher(
                 throw new NotificationConfigurationException("No active email provider is configured.");
             }
 
+            var templateSet = await ResolveTemplateSetAsync(command.TenantId, cancellationToken);
             var resolvedTemplate = await ResolveTemplateAsync(
                 notificationsOptions,
+                templateSet,
                 command.NotificationType,
                 command.Language,
                 cancellationToken);
@@ -206,8 +211,33 @@ internal sealed class EmailNotificationDispatcher(
                 [DomainObservability.PropertyNames.Notifications.FailureCategory] = category.ToString()
             });
 
+    /// <summary>
+    /// Picks the tenant's template set (its brand key). Files missing from that set fall back to the
+    /// <see cref="EmailNotificationsOptions.DefaultTemplateSet"/> set, file by file.
+    /// </summary>
+    private async Task<string> ResolveTemplateSetAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var tenant = await tenantRepository.FirstOrDefaultAsync(new TenantByIdSpecification(tenantId), cancellationToken);
+        if (tenant is null && tenantId != Guid.Empty)
+        {
+            tenant = await tenantRepository.FirstOrDefaultAsync(new TenantByIdSpecification(Guid.Empty), cancellationToken);
+        }
+
+        return tenant is not null && IsSafeTemplateSetName(tenant.BrandKey)
+            ? tenant.BrandKey
+            : EmailNotificationsOptions.DefaultTemplateSet;
+    }
+
+    // The brand key becomes a directory name, so it must be a single plain path segment.
+    private static bool IsSafeTemplateSetName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) &&
+        name is not "." and not ".." &&
+        name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
+        name.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]) < 0;
+
     private async Task<ResolvedEmailTemplate> ResolveTemplateAsync(
         EmailNotificationsOptions notificationsOptions,
+        string templateSet,
         NotificationType notificationType,
         string requestedLanguage,
         CancellationToken cancellationToken)
@@ -227,9 +257,15 @@ internal sealed class EmailNotificationDispatcher(
             {
                 return new ResolvedEmailTemplate(
                     template,
-                    LoadNotificationTemplate(notificationsOptions, template.Language, template.TemplateFileName, notificationType),
+                    LoadNotificationTemplate(
+                        notificationsOptions,
+                        templateSet,
+                        template.Language,
+                        template.TemplateFileName,
+                        notificationType),
                     ReadTemplateFile(
                         notificationsOptions,
+                        templateSet,
                         template.Language,
                         notificationsOptions.BaseTemplateFileName,
                         "base template",
@@ -259,6 +295,7 @@ internal sealed class EmailNotificationDispatcher(
 
     private string LoadNotificationTemplate(
         EmailNotificationsOptions notificationsOptions,
+        string templateSet,
         string language,
         string templateFileName,
         NotificationType notificationType)
@@ -270,25 +307,38 @@ internal sealed class EmailNotificationDispatcher(
         }
 
         var relativePath = Path.Combine(notificationsOptions.NotificationTemplatesFolder, templateFileName);
-        return ReadTemplateFile(notificationsOptions, language, relativePath, "notification body", notificationType);
+        return ReadTemplateFile(notificationsOptions, templateSet, language, relativePath, "notification body", notificationType);
     }
 
     private string ReadTemplateFile(
         EmailNotificationsOptions notificationsOptions,
+        string templateSet,
         string language,
         string relativePath,
         string templateKind,
         NotificationType notificationType)
     {
-        var templatesRootPath = Path.IsPathRooted(notificationsOptions.TemplatesRootPath)
-            ? notificationsOptions.TemplatesRootPath
-            : Path.GetFullPath(Path.Combine(hostEnvironment.ContentRootPath, notificationsOptions.TemplatesRootPath));
-        var templatePath = Path.Combine(templatesRootPath, language, relativePath);
+        var templateSetsRootPath = Path.IsPathRooted(notificationsOptions.TemplateSetsRootPath)
+            ? notificationsOptions.TemplateSetsRootPath
+            : Path.GetFullPath(Path.Combine(hostEnvironment.ContentRootPath, notificationsOptions.TemplateSetsRootPath));
 
-        return File.Exists(templatePath)
-            ? File.ReadAllText(templatePath)
+        var templatePath = Path.Combine(templateSetsRootPath, templateSet, language, relativePath);
+        if (File.Exists(templatePath))
+        {
+            return File.ReadAllText(templatePath);
+        }
+
+        var defaultTemplatePath = Path.Combine(
+            templateSetsRootPath,
+            EmailNotificationsOptions.DefaultTemplateSet,
+            language,
+            relativePath);
+
+        return File.Exists(defaultTemplatePath)
+            ? File.ReadAllText(defaultTemplatePath)
             : throw new NotificationConfigurationException(
-                $"No {templateKind} file was found for language '{language}' and notification type '{notificationType}'.");
+                $"No {templateKind} file was found for template set '{templateSet}' or '{EmailNotificationsOptions.DefaultTemplateSet}', " +
+                $"language '{language}' and notification type '{notificationType}'.");
     }
 
     private sealed record ResolvedEmailTemplate(

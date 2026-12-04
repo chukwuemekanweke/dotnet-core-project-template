@@ -8,7 +8,7 @@ namespace BackendProjectTemplate.Infrastructure.UnitTests;
 public sealed partial class WhenRenderingDefaultEmailCatalog_Should
 {
     private const string Otp = "482916";
-    private static readonly string TemplatesRoot = Path.Combine(AppContext.BaseDirectory, "EmailTemplates");
+    private static readonly string TemplatesRoot = Path.Combine(AppContext.BaseDirectory, "EmailTemplates", "TemplateSets", "default");
 
     private static readonly NotificationType[] OtpTypes =
     [

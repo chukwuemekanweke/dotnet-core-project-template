@@ -35,9 +35,12 @@ status: stable
 
 - `SendNotificationCommand` (`Contracts`) carries `NotificationContent` for a given `NotificationMedium`/`NotificationType` (email, SMS, app push, web push are modeled as content types even where only
   email is currently wired up end to end).
-- The actual send happens in `Consumer` using one shared template set, `EmailTemplates/{en|fr}/BaseTemplate.html`
-  and `EmailTemplates/{en|fr}/NotificationTypes/*.html` (copied to build/publish output), driven by an
-  `EmailNotificationTemplate`/`EmailNotificationLog` record for tracking.
+- The actual send happens in `Consumer` using tenant template sets under `EmailTemplates/TemplateSets/{set}/{en|fr}/`
+  (`BaseTemplate.html`, `NotificationTypes/*.html`; copied to build/publish output), driven by an
+  `EmailNotificationTemplate`/`EmailNotificationLog` record for tracking. The set is the tenant's `BrandKey`
+  (platform tenant `Guid.Empty` as fallback); each file falls back individually to the fixed `default` set
+  (`EmailNotificationsOptions.DefaultTemplateSet` — a constant, never configuration). Only `TemplateSetsRootPath`
+  is configurable. Brand text stays app-level (`Notifications:Email:Brand`).
 - Templates are registry-backed in English and French. French requests fall back to English; other
   languages normalize to English. The seed must remain idempotent and contain one row per persisted
   `NotificationType`/language pair without renumbering the enum.

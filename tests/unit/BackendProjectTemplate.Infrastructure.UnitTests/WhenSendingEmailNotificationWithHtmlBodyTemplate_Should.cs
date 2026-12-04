@@ -3,6 +3,7 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
 using BackendProjectTemplate.Domain.Providers.Entities;
+using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Infrastructure.Notifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -17,10 +18,10 @@ public sealed class WhenSendingEmailNotificationWithHtmlBodyTemplate_Should
     {
         var tenantId = Guid.CreateVersion7();
         var templateRoot = Path.Combine(Path.GetTempPath(), $"email-templates-{Guid.CreateVersion7():N}");
-        var templateDirectory = Path.Combine(templateRoot, "EmailTemplates", "en", "NotificationTypes");
+        var templateDirectory = Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "default", "en", "NotificationTypes");
         Directory.CreateDirectory(templateDirectory);
         await File.WriteAllTextAsync(
-            Path.Combine(templateRoot, "EmailTemplates", "en", "BaseTemplate.html"),
+            Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "default", "en", "BaseTemplate.html"),
             "<html><body>{{:BodyHtml:}}</body></html>");
         await File.WriteAllTextAsync(
             Path.Combine(templateDirectory, "AccountCreated.html"),
@@ -67,6 +68,7 @@ public sealed class WhenSendingEmailNotificationWithHtmlBodyTemplate_Should
         var sut = new EmailNotificationDispatcher(
             providerRepository,
             templateRepository,
+            Substitute.For<IReadRepository<Tenant>>(),
             emailNotificationLogRepository,
             [transportProvider],
             hostEnvironment,

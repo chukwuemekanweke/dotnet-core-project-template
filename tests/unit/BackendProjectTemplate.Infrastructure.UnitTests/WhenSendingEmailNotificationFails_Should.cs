@@ -4,6 +4,7 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
 using BackendProjectTemplate.Domain.Providers.Entities;
+using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Infrastructure.Notifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -56,6 +57,7 @@ public sealed class WhenSendingEmailNotificationFails_Should
         var sut = new EmailNotificationDispatcher(
             providerRepository,
             templateRepository,
+            Substitute.For<IReadRepository<Tenant>>(),
             logRepository,
             [transportProvider],
             hostEnvironment,

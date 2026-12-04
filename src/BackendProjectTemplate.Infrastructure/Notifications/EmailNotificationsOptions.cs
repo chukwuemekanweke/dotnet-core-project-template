@@ -4,9 +4,16 @@ public sealed class EmailNotificationsOptions
 {
     public const string SectionName = "Notifications:Email";
 
+    /// <summary>
+    /// The template set every tenant falls back to. A fixed convention, not configuration: a tenant's set is
+    /// the directory named after its brand key, and any file it lacks is read from this set instead.
+    /// </summary>
+    public const string DefaultTemplateSet = "default";
+
     public string FromAddress { get; init; } = string.Empty;
     public string FromName { get; init; } = string.Empty;
-    public string TemplatesRootPath { get; init; } = "EmailTemplates";
+    /// <summary>Directory holding one sub-directory per template set (<c>{set}/{language}/...</c>).</summary>
+    public string TemplateSetsRootPath { get; init; } = "EmailTemplates/TemplateSets";
     public string BaseTemplateFileName { get; init; } = "BaseTemplate.html";
     public string NotificationTemplatesFolder { get; init; } = "NotificationTypes";
     public string UserPortalBaseUrl { get; init; } = "https://localhost:9000";
@@ -37,7 +44,7 @@ public sealed class EmailNotificationsOptions
 
         ArgumentException.ThrowIfNullOrWhiteSpace(FromAddress);
         ArgumentException.ThrowIfNullOrWhiteSpace(FromName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(TemplatesRootPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(TemplateSetsRootPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(BaseTemplateFileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(NotificationTemplatesFolder);
 

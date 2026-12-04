@@ -13,7 +13,7 @@ Baseline build/test before any BE-NOTIF change: format, build and all 12 test pr
 | Transport to Consumer | Jobs `OutboxMessageProcessor` → `RabbitMqOutboxMessageDispatcher` |
 | Consumption | `BaseMessageHandler` (inbox dedup by message ID) → `SendNotificationHandler` → `EmailNotificationDispatcher` |
 | Registry | `notifications.EmailNotificationTemplates` seeded by `0001.template-seeder.postdeploy.sql` |
-| Templates | `Consumer/EmailTemplates/TemplateSets/{brand}/{language}` at baseline; BE-NOTIF-01 replaced this with one shared set, `Consumer/EmailTemplates/{language}`, and a single app-level `Brand` config |
+| Templates | `Consumer/EmailTemplates/TemplateSets/{brand}/{language}` with per-file fallback to `default`; BE-NOTIF-01 keeps this layout, makes `default` a fixed constant (no `DefaultBrandKey` option) and adds a single app-level `Brand` config |
 | Provider | `IEmailTransportProvider` / `MailtrapEmailTransportProvider` |
 | Audit | `EmailNotificationLog`, Mailtrap delivery webhooks, Loki custom events, `email-delivery-overview` dashboard |
 

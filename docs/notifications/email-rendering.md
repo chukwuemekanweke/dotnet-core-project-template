@@ -1,14 +1,17 @@
 # Transactional email rendering
 
-Production email is rendered and delivered only by the backend consumer. Every tenant shares one set of templates and one application-level brand.
+Production email is rendered and delivered only by the backend consumer. Templates are organised in template sets, one per tenant brand, with a fixed `default` set that every tenant falls back to. Brand text (product name, support address and so on) comes from one application-level `Brand` configuration.
 
 ```
-Consumer/EmailTemplates/
-  en/BaseTemplate.html
-  en/NotificationTypes/*.html
-  fr/BaseTemplate.html
-  fr/NotificationTypes/*.html
+Consumer/EmailTemplates/TemplateSets/
+  default/en/BaseTemplate.html
+  default/en/NotificationTypes/*.html
+  default/fr/BaseTemplate.html
+  default/fr/NotificationTypes/*.html
+  {brandKey}/{language}/...   (optional, per tenant)
 ```
+
+The dispatcher looks up the tenant (falling back to the platform tenant, `Guid.Empty`) and uses its `BrandKey` as the set name. Each file is read from the tenant's set when present and otherwise from `default`, so a tenant set only needs the files it overrides; adding a tenant-specific look means adding a `TemplateSets/{brandKey}` directory. `default` is a code constant (`EmailNotificationsOptions.DefaultTemplateSet`), not configuration. A brand key that is not a plain directory name is ignored in favour of `default`.
 
 The templates are copied to the build and publish output (`EmailTemplates/**`), and so into the Consumer container image.
 
@@ -19,7 +22,7 @@ The templates are copied to the build and publish output (`EmailTemplates/**`), 
 - `UserPortalBaseUrl` and `AdminPortalBaseUrl`: absolute HTTPS origins/base paths without credentials, query or fragment.
 - `AllowLoopbackHttpPortalUrls`: Development only. Permits `http://localhost`-style portal bases for local frontends; startup fails if it is enabled in any other environment.
 - `Brand`: `ProductName`, a one-to-three-character `BrandMarkText`, and optional `SupportEmail` (a plain address), `OrganizationName`, `PostalAddress` and `PrivacyUrl` (HTTPS, no credentials).
-- `TemplatesRootPath` (default `EmailTemplates`), `BaseTemplateFileName` and `NotificationTemplatesFolder`.
+- `TemplateSetsRootPath` (default `EmailTemplates/TemplateSets`), `BaseTemplateFileName` and `NotificationTemplatesFolder`.
 - Mailtrap credentials supplied through the established runtime secret mechanism.
 
 All URLs are validated once, at startup. `EmailPortalLinkResolver` builds the backend-owned values from that validated configuration: the brand text, the support `mailto:` link (`SupportEmailUrl`) and the portal action URLs. Every backend key is always present, with an empty value when an optional setting is not configured, so a notification payload can never supply or override one (for example, a payload cannot introduce `PrivacyUrl` or `SupportEmail`).

@@ -5,6 +5,7 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
 using BackendProjectTemplate.Domain.Providers.Entities;
+using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Infrastructure.Notifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -172,7 +173,7 @@ public sealed class WhenSendingExpiredEmailNotification_Should
         public DispatcherContext()
         {
             var templateRoot = Path.Combine(Path.GetTempPath(), $"email-templates-{Guid.CreateVersion7():N}");
-            var languageRoot = Path.Combine(templateRoot, "EmailTemplates", "en");
+            var languageRoot = Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "default", "en");
             Directory.CreateDirectory(Path.Combine(languageRoot, "NotificationTypes"));
             File.WriteAllText(Path.Combine(languageRoot, "BaseTemplate.html"), "<html><body>{{:BodyHtml:}}</body></html>");
             File.WriteAllText(Path.Combine(languageRoot, "NotificationTypes", "ConfirmEmail.html"), "<p>{{:OtpCode:}}</p>");
@@ -205,6 +206,7 @@ public sealed class WhenSendingExpiredEmailNotification_Should
             Sut = new EmailNotificationDispatcher(
                 providerRepository,
                 templateRepository,
+                Substitute.For<IReadRepository<Tenant>>(),
                 LogRepository,
                 [Transport],
                 hostEnvironment,

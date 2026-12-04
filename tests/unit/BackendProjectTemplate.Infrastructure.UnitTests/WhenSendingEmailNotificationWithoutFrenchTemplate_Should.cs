@@ -3,6 +3,7 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
 using BackendProjectTemplate.Domain.Providers.Entities;
+using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Infrastructure.Notifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -19,11 +20,13 @@ public sealed class WhenSendingEmailNotificationWithoutFrenchTemplate_Should
         var notificationDirectory = Path.Combine(
             templateRoot,
             "EmailTemplates",
+            "TemplateSets",
+            "default",
             "en",
             "NotificationTypes");
         Directory.CreateDirectory(notificationDirectory);
         await File.WriteAllTextAsync(
-            Path.Combine(templateRoot, "EmailTemplates", "en", "BaseTemplate.html"),
+            Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "default", "en", "BaseTemplate.html"),
             "<html><body>{{:BodyHtml:}}</body></html>");
         await File.WriteAllTextAsync(
             Path.Combine(notificationDirectory, "AccountCreated.html"),
@@ -63,6 +66,7 @@ public sealed class WhenSendingEmailNotificationWithoutFrenchTemplate_Should
         var sut = new EmailNotificationDispatcher(
             providerRepository,
             templateRepository,
+            Substitute.For<IReadRepository<Tenant>>(),
             logRepository,
             [transportProvider],
             hostEnvironment,
