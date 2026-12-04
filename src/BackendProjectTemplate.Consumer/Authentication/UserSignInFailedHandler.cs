@@ -1,10 +1,10 @@
+using BackendProjectTemplate.Consumer.Notifications.Payloads;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Authentication.Entities;
 using BackendProjectTemplate.Domain.Authentication.Services;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
-using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
@@ -86,10 +86,7 @@ public sealed class UserSignInFailedHandler(
                     NotificationMedium.Email,
                     new EmailNotificationContent(
                         user.Email ?? message.EmailAddress,
-                        new Dictionary<string, string>
-                        {
-                            ["LockedUntilUtc"] = DateTimeFormatter.FormatHumanReadableUtc(lockedUntilUtc, Clock.GetUtcNow())
-                        }))
+                        new AccountLockedPayload(lockedUntilUtc).ToDictionary(stakeholder.Language)))
                 {
                     StakeholderId = stakeholder.StakeholderId,
                     Language = stakeholder.Language

@@ -5,7 +5,6 @@ using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
 using BackendProjectTemplate.Domain.Providers.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
-using BackendProjectTemplate.Domain.Stakeholders.Specifications;
 using BackendProjectTemplate.Infrastructure.Notifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -21,18 +20,17 @@ public sealed class WhenSendingEmailNotificationWithMissingReplacementKey_Should
     {
         var tenantId = Guid.CreateVersion7();
         var templateRoot = Path.Combine(Path.GetTempPath(), $"email-templates-{Guid.CreateVersion7():N}");
-        var tenantTemplateDirectory = Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "moveaex", "en", "NotificationTypes");
-        Directory.CreateDirectory(tenantTemplateDirectory);
+        var templateDirectory = Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "default", "en", "NotificationTypes");
+        Directory.CreateDirectory(templateDirectory);
         await File.WriteAllTextAsync(
-            Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "moveaex", "en", "BaseTemplate.html"),
+            Path.Combine(templateRoot, "EmailTemplates", "TemplateSets", "default", "en", "BaseTemplate.html"),
             "<html><body>{{:BodyHtml:}}</body></html>");
         await File.WriteAllTextAsync(
-            Path.Combine(tenantTemplateDirectory, "AccountLocked.html"),
+            Path.Combine(templateDirectory, "AccountLocked.html"),
             "Locked Until: {{:LockoutEndUtc:}}");
 
         var providerRepository = Substitute.For<IReadRepository<Provider>>();
         var templateRepository = Substitute.For<IReadRepository<EmailNotificationTemplate>>();
-        var tenantRepository = Substitute.For<IReadRepository<Tenant>>();
         var emailNotificationLogRepository = Substitute.For<IRepository<EmailNotificationLog>>();
         var transportProvider = Substitute.For<IEmailTransportProvider>();
         var hostEnvironment = Substitute.For<IHostEnvironment>();
@@ -40,8 +38,7 @@ public sealed class WhenSendingEmailNotificationWithMissingReplacementKey_Should
         var options = Options.Create(new EmailNotificationsOptions
         {
             FromAddress = "no-reply@test.local",
-            FromName = "Backend Project Template",
-            TemplateSetsRootPath = "EmailTemplates/TemplateSets"
+            FromName = "Backend Project Template"
         });
         var now = DateTimeOffset.UtcNow;
         var timeProvider = Substitute.For<TimeProvider>();
@@ -65,17 +62,13 @@ public sealed class WhenSendingEmailNotificationWithMissingReplacementKey_Should
                 Arg.Any<EmailNotificationTemplateByNotificationTypeSpecification>(),
                 Arg.Any<CancellationToken>())
             .Returns(EmailNotificationTemplate.Create(NotificationType.AccountLocked, "Account locked notification", "Account locked", "AccountLocked.html"));
-        tenantRepository.FirstOrDefaultAsync(
-                Arg.Any<TenantByIdSpecification>(),
-                Arg.Any<CancellationToken>())
-            .Returns(Tenant.Create(tenantId, "Moveaex", "moveaex"));
         transportProvider.ProviderKey.Returns("mailtrap");
         hostEnvironment.ContentRootPath.Returns(templateRoot);
 
         var sut = new EmailNotificationDispatcher(
             providerRepository,
             templateRepository,
-            tenantRepository,
+            Substitute.For<IReadRepository<Tenant>>(),
             emailNotificationLogRepository,
             [transportProvider],
             hostEnvironment,
@@ -87,7 +80,7 @@ public sealed class WhenSendingEmailNotificationWithMissingReplacementKey_Should
             sut.SendAsync(command, CancellationToken.None));
 
         exception.Message.ShouldBe(
-            "The email body template for notification type 'AccountLocked' requires replacement key 'LockoutEndUtc'.");
+            "The email body template for notification type 'AccountLocked' requires value 'LockoutEndUtc'.");
         await transportProvider.DidNotReceive().SendAsync(Arg.Any<EmailDeliveryMessage>(), Arg.Any<CancellationToken>());
     }
 }

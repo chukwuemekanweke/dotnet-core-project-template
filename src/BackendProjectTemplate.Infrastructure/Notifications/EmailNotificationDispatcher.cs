@@ -1,5 +1,7 @@
 using BackendProjectTemplate.Contracts.Commands.Notifications;
+using BackendProjectTemplate.Domain.Common.Localization;
 using BackendProjectTemplate.Domain.Common.Notifications;
+using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
@@ -9,8 +11,7 @@ using BackendProjectTemplate.Domain.Stakeholders.Specifications;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using System.Net;
-using System.Text.RegularExpressions;
+using DomainObservability = BackendProjectTemplate.Domain.Common.Observability.Observability;
 
 namespace BackendProjectTemplate.Infrastructure.Notifications;
 
@@ -24,12 +25,10 @@ internal sealed class EmailNotificationDispatcher(
     IOptions<EmailNotificationsOptions> options,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
-    ILogger<EmailNotificationDispatcher>? logger = null) : IEmailNotificationService
+    ILogger<EmailNotificationDispatcher>? logger = null,
+    ICustomTelemetryContext? telemetry = null) : IEmailNotificationService
 {
-    private static readonly Regex PlaceholderPattern = new(@"\{\{:(?<key>[A-Za-z0-9_]+):\}\}", RegexOptions.CultureInvariant);
-    private static readonly Regex PlaceholderFragmentPattern = new(@"\{\{:|:\}\}", RegexOptions.CultureInvariant);
-
-    public async Task<EmailNotificationSendResult?> SendAsync(SendNotificationCommand command, CancellationToken cancellationToken = default)
+    public async Task<EmailNotificationSendResult?> SendAsync(SendNotificationCommand command, CancellationToken cancellationToken)
     {
         var notificationsOptions = options.Value;
 
@@ -43,10 +42,10 @@ internal sealed class EmailNotificationDispatcher(
             new EmailNotificationLogByMessageIdSpecification(command.MessageId),
             cancellationToken);
 
-        if (emailNotificationLog?.SentAtUtc is not null)
+        if (emailNotificationLog?.SentAtUtc is not null || emailNotificationLog?.IsSuppressed == true)
         {
             logger?.LogWarning(
-                "Skipping email notification for message {MessageId} because it has already been sent.",
+                "Skipping email notification for message {MessageId} because it has already been sent or suppressed.",
                 command.MessageId);
 
             return null;
@@ -59,17 +58,24 @@ internal sealed class EmailNotificationDispatcher(
                 command.TenantId,
                 command.CountryId,
                 command.NotificationType,
-                command.Language,
+                ResolveLanguageCandidates(command.Language)[0],
                 NotificationContentObfuscator.Obfuscate(content.Content),
-                content.To,
-                JoinRecipients(content.Cc),
-                JoinRecipients(content.Bcc),
+                EmailRecipientObfuscator.Obfuscate(content.To),
+                EmailRecipientObfuscator.Obfuscate(content.Cc),
+                EmailRecipientObfuscator.Obfuscate(content.Bcc),
                 timeProvider.GetUtcNow());
 
             await emailNotificationLogRepository.AddAsync(emailNotificationLog, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
+        if (IsPastDeadline(command))
+        {
+            await SuppressExpiredAsync(emailNotificationLog, command, cancellationToken);
+            return null;
+        }
+
+        var transportStarted = false;
         try
         {
             var provider = await providerRepository.FirstOrDefaultAsync(
@@ -81,27 +87,13 @@ internal sealed class EmailNotificationDispatcher(
                 throw new NotificationConfigurationException("No active email provider is configured.");
             }
 
-            var template = await emailNotificationTemplateRepository.FirstOrDefaultAsync(
-                new EmailNotificationTemplateByNotificationTypeSpecification(command.NotificationType, command.Language),
+            var templateSet = await ResolveTemplateSetAsync(command.TenantId, cancellationToken);
+            var resolvedTemplate = await ResolveTemplateAsync(
+                notificationsOptions,
+                templateSet,
+                command.NotificationType,
+                command.Language,
                 cancellationToken);
-
-            if (template is null)
-            {
-                throw new NotificationConfigurationException(
-                    $"No '{command.Language}' email template is configured for notification type '{command.NotificationType}'.");
-            }
-
-            var tenant = await tenantRepository.FirstOrDefaultAsync(
-                new TenantByIdSpecification(command.TenantId),
-                cancellationToken);
-
-            if (tenant is null && command.TenantId != Guid.Empty)
-            {
-                tenant = await tenantRepository.FirstOrDefaultAsync(
-                    new TenantByIdSpecification(Guid.Empty),
-                    cancellationToken);
-            }
-            var brandKey = tenant?.BrandKey ?? notificationsOptions.DefaultBrandKey;
 
             var transportProvider = transportProviders.SingleOrDefault(candidate =>
                 string.Equals(candidate.ProviderKey, provider.ProviderKey, StringComparison.OrdinalIgnoreCase));
@@ -112,55 +104,198 @@ internal sealed class EmailNotificationDispatcher(
                     $"No email transport implementation is registered for provider key '{provider.ProviderKey}'.");
             }
 
-            var renderedSubject = RenderTemplate(template.Subject, content.Content, "subject", command.NotificationType);
-            var renderedBody = RenderTemplate(
-                LoadNotificationTemplate(
-                    notificationsOptions,
-                    brandKey,
-                    template.Language,
-                    template.TemplateFileName,
-                    command.NotificationType),
+            var rendered = EmailTemplateRenderer.Render(
+                command.NotificationType,
+                resolvedTemplate.Template.Subject,
+                resolvedTemplate.Template.Preheader,
+                resolvedTemplate.BodyTemplate,
+                resolvedTemplate.BaseTemplate,
                 content.Content,
-                "body",
-                command.NotificationType);
-            var renderedHtmlBody = RenderTenantHtmlBody(
-                LoadBaseTemplate(notificationsOptions, brandKey, template.Language, command.NotificationType),
-                renderedSubject,
-                renderedBody,
-                command.NotificationType);
+                EmailPortalLinkResolver.Resolve(notificationsOptions),
+                resolvedTemplate.Template.Language);
+
+            emailNotificationLog.SetRenderedLanguage(resolvedTemplate.Template.Language);
+
+            // Final check before the first transport attempt; the transport repeats it before every retry.
+            if (IsPastDeadline(command))
+            {
+                await SuppressExpiredAsync(emailNotificationLog, command, cancellationToken);
+                return null;
+            }
 
             var deliveryMessage = new EmailDeliveryMessage(
                 notificationsOptions.FromAddress,
                 notificationsOptions.FromName,
                 content.To,
-                renderedSubject,
-                renderedHtmlBody,
+                rendered.Subject,
+                rendered.HtmlBody,
                 content.Cc,
-                content.Bcc);
+                content.Bcc,
+                command.DeliverBeforeUtc);
+            transportStarted = true;
             var sendResult = await transportProvider.SendAsync(deliveryMessage, cancellationToken);
 
-            emailNotificationLog.MarkSent(sendResult.ProviderMessageId, timeProvider.GetUtcNow());
+            if (sendResult.ProviderMessageId is not { } providerMessageId)
+            {
+                await SuppressExpiredAsync(emailNotificationLog, command, cancellationToken);
+                return null;
+            }
+
+            emailNotificationLog.MarkSent(providerMessageId, timeProvider.GetUtcNow());
             emailNotificationLogRepository.Update(emailNotificationLog);
             await unitOfWork.SaveChangesAsync(cancellationToken);
-            return new EmailNotificationSendResult(provider.ProviderKey, sendResult.ProviderMessageId);
+            return new EmailNotificationSendResult(provider.ProviderKey, providerMessageId);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Shutdown or caller cancellation is not a delivery failure; the message is redelivered.
+            throw;
         }
         catch (Exception ex)
         {
-            emailNotificationLog.MarkFailed(ex.Message);
+            var (category, safeReason) = ex switch
+            {
+                NotificationConfigurationException => (EmailNotificationFailureCategory.Configuration, ex.Message),
+                EmailDeliveryRejectedException => (EmailNotificationFailureCategory.Transport, ex.Message),
+                _ when transportStarted => (EmailNotificationFailureCategory.Transport, "Email transport failed after retries."),
+                _ => (EmailNotificationFailureCategory.Unexpected, "Unexpected email notification failure.")
+            };
+            logger?.Log(
+                category == EmailNotificationFailureCategory.Configuration ? LogLevel.Critical : LogLevel.Error,
+                ex is EmailDeliveryRejectedException ? null : ex,
+                "Email notification processing failed for message {MessageId}, type {NotificationType}, and category {FailureCategory}.",
+                command.MessageId,
+                command.NotificationType,
+                category);
+            emailNotificationLog.MarkFailed(category, safeReason);
+            TrackFailure(command, category);
             emailNotificationLogRepository.Update(emailNotificationLog);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             throw;
         }
     }
 
-    private static string? JoinRecipients(string[]? recipients) =>
-        recipients is null || recipients.Length == 0
-            ? null
-            : string.Join(",", recipients);
+    private bool IsPastDeadline(SendNotificationCommand command) =>
+        command.DeliverBeforeUtc is { } deliverBeforeUtc && timeProvider.GetUtcNow() >= deliverBeforeUtc;
+
+    private async Task SuppressExpiredAsync(
+        EmailNotificationLog emailNotificationLog,
+        SendNotificationCommand command,
+        CancellationToken cancellationToken)
+    {
+        emailNotificationLog.MarkSuppressed(EmailNotificationSuppressionReason.Expired, timeProvider.GetUtcNow());
+        emailNotificationLogRepository.Update(emailNotificationLog);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        logger?.LogWarning(
+            "Suppressed email notification for message {MessageId} and type {NotificationType} because its delivery window has passed.",
+            command.MessageId,
+            command.NotificationType);
+        telemetry?.AddCustomEvent(
+            DomainObservability.EventNames.Notifications.EmailSuppressed,
+            new Dictionary<string, string>
+            {
+                [DomainObservability.PropertyNames.Common.MessageId] = command.MessageId.ToString(),
+                [DomainObservability.PropertyNames.Notifications.NotificationType] = command.NotificationType.ToString(),
+                [DomainObservability.PropertyNames.Notifications.SuppressionReason] = EmailNotificationSuppressionReason.Expired.ToString()
+            });
+    }
+
+    // Labels are limited to bounded, non-personal values; recipients and payload values are never included.
+    private void TrackFailure(SendNotificationCommand command, EmailNotificationFailureCategory category) =>
+        telemetry?.AddCustomEvent(
+            DomainObservability.EventNames.Notifications.EmailFailed,
+            new Dictionary<string, string>
+            {
+                [DomainObservability.PropertyNames.Common.MessageId] = command.MessageId.ToString(),
+                [DomainObservability.PropertyNames.Notifications.NotificationType] = command.NotificationType.ToString(),
+                [DomainObservability.PropertyNames.Notifications.FailureCategory] = category.ToString()
+            });
+
+    /// <summary>
+    /// Picks the tenant's template set (its brand key). Files missing from that set fall back to the
+    /// <see cref="EmailNotificationsOptions.DefaultTemplateSet"/> set, file by file.
+    /// </summary>
+    private async Task<string> ResolveTemplateSetAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var tenant = await tenantRepository.FirstOrDefaultAsync(new TenantByIdSpecification(tenantId), cancellationToken);
+        if (tenant is null && tenantId != Guid.Empty)
+        {
+            tenant = await tenantRepository.FirstOrDefaultAsync(new TenantByIdSpecification(Guid.Empty), cancellationToken);
+        }
+
+        return tenant is not null && IsSafeTemplateSetName(tenant.BrandKey)
+            ? tenant.BrandKey
+            : EmailNotificationsOptions.DefaultTemplateSet;
+    }
+
+    // The brand key becomes a directory name, so it must be a single plain path segment.
+    private static bool IsSafeTemplateSetName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) &&
+        name is not "." and not ".." &&
+        name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
+        name.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]) < 0;
+
+    private async Task<ResolvedEmailTemplate> ResolveTemplateAsync(
+        EmailNotificationsOptions notificationsOptions,
+        string templateSet,
+        NotificationType notificationType,
+        string requestedLanguage,
+        CancellationToken cancellationToken)
+    {
+        NotificationConfigurationException? fileFailure = null;
+        foreach (var language in ResolveLanguageCandidates(requestedLanguage))
+        {
+            var template = await emailNotificationTemplateRepository.FirstOrDefaultAsync(
+                new EmailNotificationTemplateByNotificationTypeSpecification(notificationType, language),
+                cancellationToken);
+            if (template is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                return new ResolvedEmailTemplate(
+                    template,
+                    LoadNotificationTemplate(
+                        notificationsOptions,
+                        templateSet,
+                        template.Language,
+                        template.TemplateFileName,
+                        notificationType),
+                    ReadTemplateFile(
+                        notificationsOptions,
+                        templateSet,
+                        template.Language,
+                        notificationsOptions.BaseTemplateFileName,
+                        "base template",
+                        notificationType));
+            }
+            catch (NotificationConfigurationException exception)
+            {
+                fileFailure = exception;
+            }
+        }
+
+        throw fileFailure ?? new NotificationConfigurationException(
+            $"No supported email template is configured for notification type '{notificationType}' and requested language '{requestedLanguage}'.");
+    }
+
+    private static IReadOnlyList<string> ResolveLanguageCandidates(string? requestedLanguage)
+    {
+        var normalized = requestedLanguage?.Trim().ToLowerInvariant();
+        var preferred = normalized?.StartsWith(SupportedLanguages.French, StringComparison.Ordinal) == true
+            ? SupportedLanguages.French
+            : SupportedLanguages.English;
+
+        return preferred == SupportedLanguages.Default
+            ? [SupportedLanguages.Default]
+            : [preferred, SupportedLanguages.Default];
+    }
 
     private string LoadNotificationTemplate(
         EmailNotificationsOptions notificationsOptions,
-        string brandKey,
+        string templateSet,
         string language,
         string templateFileName,
         NotificationType notificationType)
@@ -172,33 +307,22 @@ internal sealed class EmailNotificationDispatcher(
         }
 
         var relativePath = Path.Combine(notificationsOptions.NotificationTemplatesFolder, templateFileName);
-        return ReadTemplateFile(notificationsOptions, brandKey, language, relativePath, "notification body", notificationType);
+        return ReadTemplateFile(notificationsOptions, templateSet, language, relativePath, "notification body", notificationType);
     }
-
-    private string LoadBaseTemplate(
-        EmailNotificationsOptions notificationsOptions,
-        string brandKey,
-        string language,
-        NotificationType notificationType) =>
-        ReadTemplateFile(
-            notificationsOptions,
-            brandKey,
-            language,
-            notificationsOptions.BaseTemplateFileName,
-            "base template",
-            notificationType);
 
     private string ReadTemplateFile(
         EmailNotificationsOptions notificationsOptions,
-        string brandKey,
+        string templateSet,
         string language,
         string relativePath,
         string templateKind,
         NotificationType notificationType)
     {
-        var templateSetsRootPath = ResolveTemplateSetsRootPath(notificationsOptions.TemplateSetsRootPath);
-        var templatePath = Path.Combine(templateSetsRootPath, brandKey, language, relativePath);
+        var templateSetsRootPath = Path.IsPathRooted(notificationsOptions.TemplateSetsRootPath)
+            ? notificationsOptions.TemplateSetsRootPath
+            : Path.GetFullPath(Path.Combine(hostEnvironment.ContentRootPath, notificationsOptions.TemplateSetsRootPath));
 
+        var templatePath = Path.Combine(templateSetsRootPath, templateSet, language, relativePath);
         if (File.Exists(templatePath))
         {
             return File.ReadAllText(templatePath);
@@ -206,81 +330,19 @@ internal sealed class EmailNotificationDispatcher(
 
         var defaultTemplatePath = Path.Combine(
             templateSetsRootPath,
-            notificationsOptions.DefaultBrandKey,
+            EmailNotificationsOptions.DefaultTemplateSet,
             language,
             relativePath);
-        if (File.Exists(defaultTemplatePath))
-        {
-            return File.ReadAllText(defaultTemplatePath);
-        }
 
-        throw new NotificationConfigurationException(
-            $"No {templateKind} file was found for brand '{brandKey}' or default brand '{notificationsOptions.DefaultBrandKey}', language '{language}', and notification type '{notificationType}'.");
+        return File.Exists(defaultTemplatePath)
+            ? File.ReadAllText(defaultTemplatePath)
+            : throw new NotificationConfigurationException(
+                $"No {templateKind} file was found for template set '{templateSet}' or '{EmailNotificationsOptions.DefaultTemplateSet}', " +
+                $"language '{language}' and notification type '{notificationType}'.");
     }
 
-    private string ResolveTemplateSetsRootPath(string configuredRootPath) =>
-        Path.IsPathRooted(configuredRootPath)
-            ? configuredRootPath
-            : Path.GetFullPath(Path.Combine(hostEnvironment.ContentRootPath, configuredRootPath));
-
-    private static string RenderTenantHtmlBody(
-        string tenantHtmlTemplate,
-        string renderedSubject,
-        string renderedBody,
-        NotificationType notificationType)
-    {
-        var bodyHtml = RenderBodyHtml(renderedBody);
-
-        return RenderTemplate(
-            tenantHtmlTemplate,
-            new Dictionary<string, string>
-            {
-                ["Subject"] = WebUtility.HtmlEncode(renderedSubject),
-                ["BodyHtml"] = bodyHtml
-            },
-            "tenant base html",
-            notificationType);
-    }
-
-    private static string RenderBodyHtml(string renderedBody)
-    {
-        if (renderedBody.Contains('<') && renderedBody.Contains('>'))
-        {
-            return renderedBody;
-        }
-
-        var bodyLines = renderedBody.Split(["\r\n", "\n"], StringSplitOptions.None);
-        return string.Join(string.Empty, bodyLines.Select(line =>
-            string.IsNullOrWhiteSpace(line)
-                ? "<br />"
-                : $"<p>{WebUtility.HtmlEncode(line)}</p>"));
-    }
-
-    private static string RenderTemplate(
-        string template,
-        Dictionary<string, string> replacements,
-        string templatePart,
-        NotificationType? notificationType)
-    {
-        var renderedTemplate = PlaceholderPattern.Replace(template, match =>
-        {
-            var key = match.Groups["key"].Value;
-
-            if (replacements.TryGetValue(key, out var value))
-            {
-                return value;
-            }
-
-            throw new NotificationConfigurationException(
-                $"The email {templatePart} template for notification type '{notificationType}' requires replacement key '{key}'.");
-        });
-
-        if (PlaceholderFragmentPattern.IsMatch(renderedTemplate))
-        {
-            throw new NotificationConfigurationException(
-                $"The email {templatePart} template for notification type '{notificationType}' contains a malformed placeholder token. Expected format '{{{{:Key:}}}}'.");
-        }
-
-        return renderedTemplate;
-    }
+    private sealed record ResolvedEmailTemplate(
+        EmailNotificationTemplate Template,
+        string BodyTemplate,
+        string BaseTemplate);
 }

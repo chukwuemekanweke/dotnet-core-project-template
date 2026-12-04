@@ -51,8 +51,9 @@ public sealed class SendNotificationHandler(
                         $"Notification medium '{message.NotificationMedium}' is not supported.");
             }
         }
-        catch (NotificationConfigurationException exception)
+        catch (Exception exception) when (exception is NotificationConfigurationException or EmailDeliveryRejectedException)
         {
+            // Configuration failures and permanent provider rejections cannot succeed on redelivery.
             throw new CannotProcessMessageNonTransientException(exception.Message);
         }
     }

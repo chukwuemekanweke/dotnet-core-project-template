@@ -20,7 +20,6 @@ public sealed class WhenSendingEmailNotificationWithoutConfiguredTemplate_Should
     {
         var providerRepository = Substitute.For<IReadRepository<Provider>>();
         var templateRepository = Substitute.For<IReadRepository<EmailNotificationTemplate>>();
-        var tenantRepository = Substitute.For<IReadRepository<Tenant>>();
         var emailNotificationLogRepository = Substitute.For<IRepository<EmailNotificationLog>>();
         var transportProvider = Substitute.For<IEmailTransportProvider>();
         var hostEnvironment = Substitute.For<IHostEnvironment>();
@@ -28,8 +27,7 @@ public sealed class WhenSendingEmailNotificationWithoutConfiguredTemplate_Should
         var options = Options.Create(new EmailNotificationsOptions
         {
             FromAddress = "no-reply@test.local",
-            FromName = "Backend Project Template",
-            TemplateSetsRootPath = "EmailTemplates/TemplateSets"
+            FromName = "Backend Project Template"
         });
         var now = DateTimeOffset.UtcNow;
         var timeProvider = Substitute.For<TimeProvider>();
@@ -58,7 +56,7 @@ public sealed class WhenSendingEmailNotificationWithoutConfiguredTemplate_Should
         var sut = new EmailNotificationDispatcher(
             providerRepository,
             templateRepository,
-            tenantRepository,
+            Substitute.For<IReadRepository<Tenant>>(),
             emailNotificationLogRepository,
             [transportProvider],
             hostEnvironment,
@@ -69,7 +67,8 @@ public sealed class WhenSendingEmailNotificationWithoutConfiguredTemplate_Should
         var exception = await Should.ThrowAsync<NotificationConfigurationException>(() =>
             sut.SendAsync(command, CancellationToken.None));
 
-        exception.Message.ShouldBe("No 'en' email template is configured for notification type 'AccountLocked'.");
+        exception.Message.ShouldBe(
+            "No supported email template is configured for notification type 'AccountLocked' and requested language 'en'.");
     }
 }
 

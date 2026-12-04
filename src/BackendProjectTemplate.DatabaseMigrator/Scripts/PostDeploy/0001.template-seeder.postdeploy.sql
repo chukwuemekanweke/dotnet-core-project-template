@@ -549,27 +549,29 @@ WHERE NOT EXISTS (
     The template file name points to an HTML content fragment loaded from filesystem.
 */
 
-WITH template_values("NotificationType", "Language", "Description", "Subject", "TemplateFileName") AS (VALUES
-    (1, 'en', 'Account created notification', 'Welcome to {{:Product:}}', 'AccountCreated.html'),
-    (2, 'en', 'Email confirmation OTP notification', 'Please confirm your email', 'ConfirmEmail.html'),
-    (3, 'en', 'Reset password OTP notification', 'Reset your password', 'ResetPassword.html'),
-    (4, 'en', 'Password reset success notification', 'Your password has been reset', 'PasswordResetSuccessful.html'),
-    (5, 'en', 'Email confirmation follow-up notification', 'Reminder to confirm your email', 'EmailConfirmationFollowUp.html'),
-    (6, 'en', 'Sign-in successful notification', 'Successful sign-in', 'SignInSuccessful.html'),
-    (7, 'en', 'Account locked notification', 'Your account has been locked', 'AccountLocked.html'),
-    (8, 'en', 'Trial expired notification', 'Your {{:Product:}} trial has ended', 'TrialExpired.html'),
-    (9, 'en', 'Subscription cancelled notification', 'Help us improve {{:Product:}}', 'CancelledSubscription.html'),
-    (10, 'en', 'Subscription invoice notification', 'Your invoice from {{:Product:}}', 'Invoice.html'),
-    (1, 'fr', 'Notification de création de compte', 'Bienvenue sur {{:Product:}}', 'AccountCreated.html'),
-    (2, 'fr', 'Notification de confirmation de l’adresse e-mail', 'Confirmez votre adresse e-mail', 'ConfirmEmail.html'),
-    (3, 'fr', 'Notification de réinitialisation du mot de passe', 'Réinitialisez votre mot de passe', 'ResetPassword.html'),
-    (4, 'fr', 'Notification de réinitialisation réussie', 'Votre mot de passe a été réinitialisé', 'PasswordResetSuccessful.html'),
-    (5, 'fr', 'Rappel de confirmation de l’adresse e-mail', 'Rappel : confirmez votre adresse e-mail', 'EmailConfirmationFollowUp.html'),
-    (6, 'fr', 'Notification de connexion réussie', 'Connexion réussie', 'SignInSuccessful.html'),
-    (7, 'fr', 'Notification de verrouillage du compte', 'Votre compte a été verrouillé', 'AccountLocked.html'),
-    (8, 'fr', 'Notification de fin d’essai', 'Votre essai {{:Product:}} est terminé', 'TrialExpired.html'),
-    (9, 'fr', 'Notification d’annulation d’abonnement', 'Aidez-nous à améliorer {{:Product:}}', 'CancelledSubscription.html'),
-    (10, 'fr', 'Notification de facture', 'Votre facture {{:Product:}}', 'Invoice.html')
+WITH template_values("NotificationType", "Language", "Description", "Subject", "Preheader", "TemplateFileName") AS (VALUES
+    (1, 'en', 'Account created notification', 'Welcome to {{:ProductName:}}', 'Your account is ready.', 'AccountCreated.html'),
+    (2, 'en', 'Email confirmation OTP notification', 'Your {{:ProductName:}} confirmation code', 'Enter this code to confirm your email address.', 'ConfirmEmail.html'),
+    (3, 'en', 'Reset password OTP notification', 'Your {{:ProductName:}} password reset code', 'Use this code to choose a new password.', 'ResetPassword.html'),
+    (4, 'en', 'Password reset success notification', 'Your {{:ProductName:}} password was changed', 'Your password was just changed.', 'PasswordResetSuccessful.html'),
+    (5, 'en', 'Email confirmation follow-up notification', 'Reminder: confirm your email for {{:ProductName:}}', 'You are one step away from finishing your account.', 'EmailConfirmationFollowUp.html'),
+    (6, 'en', 'Sign-in successful notification', 'New sign-in to your {{:ProductName:}} account', 'We noticed a new sign-in.', 'SignInSuccessful.html'),
+    (7, 'en', 'Account locked notification', 'Your {{:ProductName:}} account is temporarily locked', 'Too many failed sign-in attempts.', 'AccountLocked.html'),
+    (8, 'en', 'Trial expired notification', 'Your {{:ProductName:}} free trial has ended', 'Choose a plan to continue.', 'TrialExpired.html'),
+    (9, 'en', 'Subscription cancelled notification', 'Your {{:ProductName:}} subscription was cancelled', 'Your subscription cancellation was recorded.', 'CancelledSubscription.html'),
+    (10, 'en', 'Subscription payment document notification', 'Payment document from {{:ProductName:}}', 'Your payment document is available.', 'Invoice.html'),
+    (11, 'en', 'Subscription renewal reminder notification', 'Action needed: we could not renew your {{:ProductName:}} subscription', 'Update your payment arrangement to keep access.', 'SubscriptionRenewalReminder.html'),
+    (1, 'fr', 'Notification de création de compte', 'Bienvenue sur {{:ProductName:}}', 'Votre compte est prêt.', 'AccountCreated.html'),
+    (2, 'fr', 'Notification de confirmation de l’adresse e-mail', 'Votre code de confirmation {{:ProductName:}}', 'Saisissez ce code pour confirmer votre adresse e-mail.', 'ConfirmEmail.html'),
+    (3, 'fr', 'Notification de réinitialisation du mot de passe', 'Votre code de réinitialisation {{:ProductName:}}', 'Utilisez ce code pour choisir un nouveau mot de passe.', 'ResetPassword.html'),
+    (4, 'fr', 'Notification de réinitialisation réussie', 'Votre mot de passe {{:ProductName:}} a été modifié', 'Votre mot de passe vient d’être modifié.', 'PasswordResetSuccessful.html'),
+    (5, 'fr', 'Rappel de confirmation de l’adresse e-mail', 'Rappel : confirmez votre adresse e-mail pour {{:ProductName:}}', 'Terminez la configuration de votre compte.', 'EmailConfirmationFollowUp.html'),
+    (6, 'fr', 'Notification de connexion réussie', 'Nouvelle connexion à votre compte {{:ProductName:}}', 'Nous avons détecté une nouvelle connexion.', 'SignInSuccessful.html'),
+    (7, 'fr', 'Notification de verrouillage du compte', 'Votre compte {{:ProductName:}} est temporairement verrouillé', 'Trop de tentatives de connexion ont échoué.', 'AccountLocked.html'),
+    (8, 'fr', 'Notification de fin d’essai', 'Votre essai gratuit {{:ProductName:}} est terminé', 'Choisissez une offre pour continuer.', 'TrialExpired.html'),
+    (9, 'fr', 'Notification d’annulation d’abonnement', 'Votre abonnement {{:ProductName:}} a été annulé', 'L’annulation de votre abonnement a été enregistrée.', 'CancelledSubscription.html'),
+    (10, 'fr', 'Notification de document de paiement', 'Document de paiement de {{:ProductName:}}', 'Votre document de paiement est disponible.', 'Invoice.html'),
+    (11, 'fr', 'Rappel de renouvellement d’abonnement', 'Action requise : votre abonnement {{:ProductName:}} n’a pas été renouvelé', 'Mettez à jour votre mode de paiement pour conserver l’accès.', 'SubscriptionRenewalReminder.html')
 ),
 templates_existing AS (
     SELECT t."NotificationType", t."Language"
@@ -581,6 +583,7 @@ templates_updated AS (
     SET
         "Description" = v."Description",
         "Subject" = v."Subject",
+        "Preheader" = v."Preheader",
         "TemplateFileName" = v."TemplateFileName",
         "UpdatedAtUtc" = NOW()
     FROM template_values v
@@ -588,9 +591,10 @@ templates_updated AS (
       AND t."Language" = v."Language"
       AND (t."Description" IS DISTINCT FROM v."Description"
            OR t."Subject" IS DISTINCT FROM v."Subject"
+           OR t."Preheader" IS DISTINCT FROM v."Preheader"
            OR t."TemplateFileName" IS DISTINCT FROM v."TemplateFileName")
 )
-INSERT INTO notifications."EmailNotificationTemplates" ("Id", "NotificationType", "Language", "Description", "Subject", "TemplateFileName", "CreatedAtUtc", "UpdatedAtUtc", "IsDeleted")
-SELECT gen_random_uuid(), v."NotificationType", v."Language", v."Description", v."Subject", v."TemplateFileName", NOW(), NOW(), FALSE
+INSERT INTO notifications."EmailNotificationTemplates" ("Id", "NotificationType", "Language", "Description", "Subject", "Preheader", "TemplateFileName", "CreatedAtUtc", "UpdatedAtUtc", "IsDeleted")
+SELECT gen_random_uuid(), v."NotificationType", v."Language", v."Description", v."Subject", v."Preheader", v."TemplateFileName", NOW(), NOW(), FALSE
 FROM template_values v
 WHERE NOT EXISTS (SELECT 1 FROM templates_existing e WHERE e."NotificationType" = v."NotificationType" AND e."Language" = v."Language");

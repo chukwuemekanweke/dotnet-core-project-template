@@ -30,7 +30,7 @@ builder.Services.AddAuthenticationServices(builder.Configuration);
 builder.Services.AddRedisCaching(builder.Configuration);
 builder.Services.AddUserActivityAnalytics();
 builder.Services.AddTransactionalOutbox();
-builder.Services.AddNotificationServices(builder.Configuration);
+builder.Services.AddNotificationServices(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddPaymentServices(builder.Configuration);
 builder.Services.AddObjectStorage(builder.Configuration);
 builder.Services.AddSubscribers(builder.Configuration, builder.Environment.EnvironmentName);

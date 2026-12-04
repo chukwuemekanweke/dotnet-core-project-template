@@ -19,7 +19,6 @@ public sealed class WhenSendingEmailNotificationWithExistingSentLog_Should
     {
         var providerRepository = Substitute.For<IReadRepository<Provider>>();
         var templateRepository = Substitute.For<IReadRepository<EmailNotificationTemplate>>();
-        var tenantRepository = Substitute.For<IReadRepository<Tenant>>();
         var logRepository = Substitute.For<IRepository<EmailNotificationLog>>();
         var transportProvider = Substitute.For<IEmailTransportProvider>();
         var hostEnvironment = Substitute.For<IHostEnvironment>();
@@ -47,7 +46,7 @@ public sealed class WhenSendingEmailNotificationWithExistingSentLog_Should
         var sut = new EmailNotificationDispatcher(
             providerRepository,
             templateRepository,
-            tenantRepository,
+            Substitute.For<IReadRepository<Tenant>>(),
             logRepository,
             [transportProvider],
             hostEnvironment,
@@ -81,7 +80,6 @@ public sealed class WhenSendingEmailNotificationWithExistingSentLog_Should
         new()
         {
             FromAddress = "no-reply@test.local",
-            FromName = "Backend Project Template",
-            TemplateSetsRootPath = "EmailTemplates/TemplateSets"
+            FromName = "Backend Project Template"
         };
 }

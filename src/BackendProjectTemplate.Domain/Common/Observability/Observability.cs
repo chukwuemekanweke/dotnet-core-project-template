@@ -33,6 +33,8 @@ public static class Observability
             public const string ProviderKey = "provider_key";
             public const string ProviderMessageId = "provider_message_id";
             public const string NotificationType = "notification_type";
+            public const string FailureCategory = "failure_category";
+            public const string SuppressionReason = "suppression_reason";
         }
 
         public static class Payments
@@ -134,6 +136,8 @@ public static class Observability
             public const string EmailDelivered = "EmailNotificationDelivered";
             public const string EmailBounced = "EmailNotificationBounced";
             public const string EmailRejected = "EmailNotificationRejected";
+            public const string EmailFailed = "EmailNotificationFailed";
+            public const string EmailSuppressed = "EmailNotificationSuppressed";
         }
 
         public static class Payments

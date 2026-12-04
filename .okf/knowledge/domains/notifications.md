@@ -12,11 +12,15 @@ governance: context
 code_refs:
     - src/BackendProjectTemplate.Application/Notifications/**
     - src/BackendProjectTemplate.Domain/Notifications/**
+    - src/BackendProjectTemplate.Domain/Common/Notifications/**
     - src/BackendProjectTemplate.Infrastructure/Notifications/**
     - src/BackendProjectTemplate.WebAPI/Features/EmailNotifications/**
     - src/BackendProjectTemplate.Consumer/Notifications/**
     - src/BackendProjectTemplate.Consumer/EmailTemplates/**
+    - src/BackendProjectTemplate.Consumer/Authentication/**
+    - src/BackendProjectTemplate.Consumer/Subscriptions/SendSubscriptionRenewalReminderHandler.cs
     - src/BackendProjectTemplate.Contracts/Commands/Notifications/**
+    - src/BackendProjectTemplate.DatabaseMigrator/Scripts/PostDeploy/0001.template-seeder.postdeploy.sql
     - tests/unit/BackendProjectTemplate.Consumer.UnitTests/Notifications/**
     - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/EmailNotifications/**
 sources:
@@ -31,8 +35,63 @@ status: stable
 
 - `SendNotificationCommand` (`Contracts`) carries `NotificationContent` for a given `NotificationMedium`/`NotificationType` (email, SMS, app push, web push are modeled as content types even where only
   email is currently wired up end to end).
-- The actual send happens in `Consumer` using `EmailTemplates/TemplateSets` (a `default` template set), driven by an `EmailNotificationTemplate`/`EmailNotificationLog` record for tracking.
+- The actual send happens in `Consumer` using tenant template sets under `EmailTemplates/TemplateSets/{set}/{en|fr}/`
+  (`BaseTemplate.html`, `NotificationTypes/*.html`; copied to build/publish output), driven by an
+  `EmailNotificationTemplate`/`EmailNotificationLog` record for tracking. The set is the tenant's `BrandKey`
+  (platform tenant `Guid.Empty` as fallback); each file falls back individually to the fixed `default` set
+  (`EmailNotificationsOptions.DefaultTemplateSet` — a constant, never configuration). Only `TemplateSetsRootPath`
+  is configurable. Brand text stays app-level (`Notifications:Email:Brand`).
+- Templates are registry-backed in English and French. French requests fall back to English; other
+  languages normalize to English. The seed must remain idempotent and contain one row per persisted
+  `NotificationType`/language pair without renumbering the enum.
+- `EmailTemplateRenderer` owns rendering and supports only: `{{:Key:}}` (HTML-encoded in HTML; plain
+  text with CR/LF rejection in subject/preheader), `{{:url:Key:}}` (trusted backend URLs only),
+  non-nesting `{{?Key}}`/`{{^Key}}` blocks, and the base template's single `{{:BodyHtml:}}` marker.
+  The rendered body is inserted only at that marker and never re-evaluated; blocks are resolved on the
+  template and placeholders replaced in one pass, so token-like payload values stay literal. There is
+  no raw HTML, mailto or text placeholder kind. Missing values and malformed tokens in rendered sections
+  are configuration failures. Do not add loops, helpers, expressions or a template engine.
+- `EmailPortalLinkResolver` builds all backend-owned values (brand text, `SupportEmailUrl` mailto, portal
+  routes) from `Notifications:Email`, validated once at startup. Every trusted key is always present
+  (empty when unconfigured) and overrides payload keys, so a payload cannot add `PrivacyUrl` etc.
+- Branding is one application-level `Notifications:Email:Brand` shared by all tenants; the dispatcher
+  does not read tenants. Templates must not introduce remote placeholder assets, fake legal addresses,
+  empty links or an unsubscribe link before an optional-notification policy exists.
+- `NotificationType` integers are persisted and its names travel through RabbitMQ (`JsonStringEnumConverter`):
+  never rename or renumber a value. New values are allocated up front in the enum and must be
+  deployed to the Consumer before any producer emits them.
+- `SendNotificationCommand.DeliverBeforeUtc` (optional) marks a delivery deadline such as an OTP
+  expiry. It is checked on receipt, after rendering, and by the transport before every retry attempt
+  (via `EmailDeliveryMessage.DeliverBeforeUtc` and the injected `TimeProvider`); a passed deadline
+  suppresses rather than sends. An in-flight attempt the provider accepts is recorded as sent. Suppression is a terminal
+  `EmailDeliveryStatus.Suppressed` with an `EmailNotificationSuppressionReason`, is never retried and
+  emits `EmailNotificationSuppressed`. Failures emit `EmailNotificationFailed` with the failure category.
+- Portal bases must be HTTPS. `AllowLoopbackHttpPortalUrls` permits loopback http only when the
+  Consumer runs in Development.
+- Messages are HTML only. The send log records the rendered language and failure category. Recipient
+  addresses are hashed and all payload values are masked in this log; raw OTP/PII must not appear in
+  subjects, preheaders, URLs or application logs (asserted by the catalog test).
+- Producer-specific payload records map typed values to the existing command dictionary to preserve
+  serialized message compatibility. Dates are absolute UTC and localized for en/fr; money includes
+  an ISO code and explicit precision.
+- Mailtrap (SDK `HttpRequestFailedException.StatusCode`) retries only connection failures, `HttpClient`
+  timeouts, HTTP 408/429 and 5xx; exhausted transient failures propagate and RabbitMQ requeues. Other
+  statuses and `RequestValidationException` become `EmailDeliveryRejectedException` (status-only
+  message), which `SendNotificationHandler` maps with `NotificationConfigurationException` to
+  `CannotProcessMessageNonTransientException` (dead letter). Caller cancellation is neither retried nor
+  recorded as a failure. Message-level redelivery remains guarded by the inbox and notification message ID.
+- Accepted limitations: a provider-accepted send whose `Sent` save fails can duplicate on redelivery
+  (https://trello.com/c/fwkBsiRt); malformed tokens inside unrendered blocks go undetected
+  (https://trello.com/c/pvkZdeo0). Do not add ledgers, idempotency machinery or a template parser for these.
 - Delivery status comes back via the Mailtrap delivery webhook (`ProcessMailtrapDeliveryWebhook` in Application, received at `WebAPI/Features/EmailNotifications/Webhooks`), recorded as an
   `EmailDeliveryWebhookInbox` entry and published as `EmailDeliveryWebhookReceived` (`Contracts.Events`) through the outbox for downstream handling in `Consumer` — see [[async-processing]].
 
 Follows the standard [[vertical-slices]] feature-folder shape and the [[unit-testing]]/[[integration-testing]] conventions.
+
+## OTP payload boundary
+
+OTP values still cross the transactional outbox, broker, possible dead-letter path and inbox in the
+serialized command because the Consumer needs them to render the email. Do not add per-process
+encryption: a compatible design requires a shared cross-host key ring, rotation and recovery policy.
+Expired codes remain invalid at authentication. Retention/DLQ cleanup is an operational policy
+decision and must not delete generic messaging records without an approved scope.

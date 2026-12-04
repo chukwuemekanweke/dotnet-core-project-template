@@ -1,8 +1,8 @@
+using BackendProjectTemplate.Consumer.Notifications.Payloads;
 using BackendProjectTemplate.Contracts.Commands.Authentication;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
-using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
@@ -60,16 +60,14 @@ public sealed class ResetPasswordHandler(
                 NotificationMedium.Email,
                 new EmailNotificationContent(
                     stakeholder.EmailAddress,
-                    new Dictionary<string, string>
-                    {
-                        ["FirstName"] = stakeholder.FirstName,
-                        ["LastName"] = stakeholder.LastName,
-                        ["OtpCode"] = otp.Code,
-                    ["OtpExpiresAtUtc"] = DateTimeFormatter.FormatHumanReadableUtc(otp.ExpiresAtUtc, Clock.GetUtcNow())
-                    }))
+                    new ResetPasswordOtpPayload(
+                        stakeholder.FirstName,
+                        otp.Code,
+                        otp.ExpiresAtUtc).ToDictionary(stakeholder.Language)))
             {
                 StakeholderId = stakeholder.StakeholderId,
-                Language = stakeholder.Language
+                Language = stakeholder.Language,
+                DeliverBeforeUtc = otp.ExpiresAtUtc
             },
             cancellationToken);
         CustomTelemetryContext.SetProperty(Observability.PropertyNames.Common.StakeholderId, stakeholder.StakeholderId.ToString());

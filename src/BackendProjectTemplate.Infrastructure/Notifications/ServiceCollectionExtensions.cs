@@ -7,7 +7,10 @@ namespace BackendProjectTemplate.Infrastructure.Notifications;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddNotificationServices(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddNotificationServices(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        bool isDevelopment = false)
     {
         var options = configuration
             .GetSection(EmailNotificationsOptions.SectionName)
@@ -15,7 +18,7 @@ public static class ServiceCollectionExtensions
             ?? throw new InvalidOperationException(
                 $"Configuration section '{EmailNotificationsOptions.SectionName}' is required.");
 
-        options.Validate();
+        options.Validate(isDevelopment);
 
         services.Configure<EmailNotificationsOptions>(configuration.GetSection(EmailNotificationsOptions.SectionName));
         services.AddScoped<IEmailNotificationService, EmailNotificationDispatcher>();

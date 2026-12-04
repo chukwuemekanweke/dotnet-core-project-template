@@ -21,4 +21,10 @@ public sealed record SendNotificationCommand : BaseCommand
     public NotificationMedium NotificationMedium { get; }
     public NotificationContent NotificationContent { get; }
     public string Language { get; init; } = "en";
+
+    /// <summary>
+    /// Optional instant after which the notification must not be delivered, for example an OTP expiry.
+    /// Absent on older messages, which are delivered as before.
+    /// </summary>
+    public DateTimeOffset? DeliverBeforeUtc { get; init; }
 }

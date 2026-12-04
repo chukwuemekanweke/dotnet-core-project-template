@@ -93,9 +93,8 @@ public sealed class WhenHandlingUserCreated_Should
                 stakeholderId,
                 email,
                 firstName,
-                lastName,
                 otpCode,
-                DateTimeFormatter.FormatHumanReadableUtc(otp.ExpiresAtUtc, timeProvider.GetUtcNow()))),
+                EmailValueFormatter.FormatDateTime(otp.ExpiresAtUtc, "en"))),
             Arg.Any<CancellationToken>());
         await unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
@@ -107,7 +106,6 @@ public sealed class WhenHandlingUserCreated_Should
         Guid stakeholderId,
         string email,
         string firstName,
-        string lastName,
         string otpCode,
         string otpExpiresAtUtc)
     {
@@ -119,14 +117,15 @@ public sealed class WhenHandlingUserCreated_Should
         return command.TenantId == tenantId &&
             command.CountryId == countryId &&
             command.NotificationType == NotificationType.EmailConfirmationOtp &&
+            command.DeliverBeforeUtc is not null &&
             command.NotificationMedium == NotificationMedium.Email &&
             command.StakeholderId == stakeholderId &&
             content.To == email &&
             content.Content["FirstName"] == firstName &&
-            content.Content["LastName"] == lastName &&
+            !content.Content.ContainsKey("LastName") &&
             content.Content["OtpCode"] == otpCode &&
             content.Content["OtpExpiresAtUtc"] == otpExpiresAtUtc &&
-            content.Content["Product"] == "BackendProjectTemplate";
+            !content.Content.ContainsKey("Product");
     }
 
     private sealed class FakeTimeProvider(DateTimeOffset utcNow) : TimeProvider

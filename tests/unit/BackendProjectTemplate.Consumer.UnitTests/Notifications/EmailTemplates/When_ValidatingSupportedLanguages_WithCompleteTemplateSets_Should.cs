@@ -23,12 +23,12 @@ public sealed class When_ValidatingSupportedLanguages_WithCompleteTemplateSets_S
     [Fact]
     public void ContainEveryRequiredEmailTemplate()
     {
-        var templateSetsRoot = Path.Combine(AppContext.BaseDirectory, "EmailTemplates", "TemplateSets", "default");
+        var templatesRoot = Path.Combine(AppContext.BaseDirectory, "EmailTemplates", "TemplateSets", "default");
 
         foreach (var language in SupportedLanguages.All)
         {
-            File.Exists(Path.Combine(templateSetsRoot, language, "BaseTemplate.html")).ShouldBeTrue();
-            var notificationDirectory = Path.Combine(templateSetsRoot, language, "NotificationTypes");
+            File.Exists(Path.Combine(templatesRoot, language, "BaseTemplate.html")).ShouldBeTrue();
+            var notificationDirectory = Path.Combine(templatesRoot, language, "NotificationTypes");
             Directory.GetFiles(notificationDirectory, "*.html")
                 .Select(Path.GetFileName)
                 .OrderBy(fileName => fileName)

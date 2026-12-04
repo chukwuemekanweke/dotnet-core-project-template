@@ -1,6 +1,6 @@
+using BackendProjectTemplate.Consumer.Notifications.Payloads;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Domain.Common.Authentication;
-using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 
@@ -46,20 +46,14 @@ public sealed class EmailConfirmationOtpSender(
                 NotificationMedium.Email,
                 new EmailNotificationContent(
                     stakeholder.EmailAddress,
-                    new Dictionary<string, string>
-                    {
-                        ["FirstName"] = stakeholder.FirstName,
-                        ["LastName"] = stakeholder.LastName,
-                        ["OtpCode"] = otp.Code,
-                        ["OtpExpiresAtUtc"] = DateTimeFormatter.FormatHumanReadableUtc(
-                            otp.ExpiresAtUtc,
-                            timeProvider.GetUtcNow()),
-                        ["VerifyUrl"] = string.Empty,
-                        ["Product"] = "BackendProjectTemplate"
-                    }))
+                    new EmailConfirmationOtpPayload(
+                        stakeholder.FirstName,
+                        otp.Code,
+                        otp.ExpiresAtUtc).ToDictionary(stakeholder.Language)))
             {
                 StakeholderId = stakeholder.StakeholderId,
-                Language = stakeholder.Language
+                Language = stakeholder.Language,
+                DeliverBeforeUtc = otp.ExpiresAtUtc
             },
             cancellationToken);
 

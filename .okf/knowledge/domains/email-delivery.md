@@ -46,8 +46,9 @@ status: stable
 ## Delivery state rules
 
 `EmailNotificationLog` distinguishes send failures from post-send delivery outcomes. `FailureReason`
-describes failure to call the provider; `DeliveryFailureReason` and `FailedAtUtc` describe an accepted
-message that later bounced or was rejected.
+describes failure to call the provider and `FailureCategory` distinguishes configuration, transport
+and unexpected processing failures. `DeliveryFailureReason` and `FailedAtUtc` describe an accepted message that later bounced or
+was rejected.
 
 The lifecycle is `Pending -> Sent -> Delivered|Bounced|Rejected`. The three outcomes are terminal:
 duplicate events are idempotent, a late conflicting event cannot replace a terminal outcome, and

@@ -69,14 +69,15 @@ public sealed class WhenHandlingResetPassword_Should
                 command.TenantId == tenantId &&
                 command.CountryId == countryId &&
                 command.NotificationType == NotificationType.ResetPasswordOtp &&
+                command.DeliverBeforeUtc == otp.ExpiresAtUtc &&
                 command.NotificationMedium == NotificationMedium.Email &&
                 command.StakeholderId == stakeholderId &&
                 command.NotificationContent is EmailNotificationContent &&
                 ((EmailNotificationContent)command.NotificationContent).To == email &&
                 ((EmailNotificationContent)command.NotificationContent).Content["FirstName"] == firstName &&
-                ((EmailNotificationContent)command.NotificationContent).Content["LastName"] == lastName &&
+                !((EmailNotificationContent)command.NotificationContent).Content.ContainsKey("LastName") &&
                 ((EmailNotificationContent)command.NotificationContent).Content["OtpCode"] == otp.Code &&
-                ((EmailNotificationContent)command.NotificationContent).Content["OtpExpiresAtUtc"] == DateTimeFormatter.FormatHumanReadableUtc(otp.ExpiresAtUtc, timeProvider.GetUtcNow())),
+                ((EmailNotificationContent)command.NotificationContent).Content["OtpExpiresAtUtc"] == EmailValueFormatter.FormatDateTime(otp.ExpiresAtUtc, "en")),
             Arg.Any<CancellationToken>());
         await twoFactorOtpService.Received(1).GenerateOtpAsync(
             appUserId,
