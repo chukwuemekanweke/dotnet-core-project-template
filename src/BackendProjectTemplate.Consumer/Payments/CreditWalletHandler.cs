@@ -23,6 +23,8 @@ public sealed class CreditWalletHandler(
     IRepository<Currency> currencyRepository,
     IRepository<Wallet> walletRepository,
     IRepository<WalletTransaction> walletTransactionRepository,
+    IRepository<PaymentTransaction> paymentTransactionRepository,
+    IRepository<PaymentProvider> paymentProviderRepository,
     IStakeholderReadModelRepository stakeholderReadModelRepository,
     ICommandSender commandSender,
     IUnitOfWork unitOfWork,
@@ -91,7 +93,12 @@ public sealed class CreditWalletHandler(
                 NotificationCommandFactory.CreateEmail(
                     owner,
                     NotificationType.WalletTopUpSucceeded,
-                    new WalletTopUpSucceededPayload(owner.FirstName, amountCredited, message.MerchantReference, Clock.GetUtcNow()),
+                    new WalletTopUpSucceededPayload(
+                        owner.FirstName,
+                        amountCredited,
+                        message.MerchantReference,
+                        Clock.GetUtcNow(),
+                        await GetPaymentProviderNameAsync(message, cancellationToken)),
                     message.PaymentTransactionId),
                 cancellationToken);
         }
@@ -108,6 +115,22 @@ public sealed class CreditWalletHandler(
                     [Observability.PropertyNames.Payments.CurrencyCode] = currency.CurrencyCode,
                     [Observability.PropertyNames.Payments.WalletId] = wallet.Id.ToString()
                 }));
+    }
+
+    /// <summary>
+    /// The display name of the provider that took the payment, or null when it cannot be resolved; the email then
+    /// omits the row rather than failing. Only a payment from the command's tenant and payer is used.
+    /// </summary>
+    private async Task<string?> GetPaymentProviderNameAsync(CreditWalletCommand message, CancellationToken cancellationToken)
+    {
+        var payment = await paymentTransactionRepository.GetByIdAsync(message.PaymentTransactionId, cancellationToken);
+        if (payment is null || payment.TenantId != message.TenantId || payment.StakeholderId != message.StakeholderId)
+        {
+            return null;
+        }
+
+        var provider = await paymentProviderRepository.GetByIdAsync(payment.PaymentProviderId, cancellationToken);
+        return provider?.ProviderName;
     }
 }
 

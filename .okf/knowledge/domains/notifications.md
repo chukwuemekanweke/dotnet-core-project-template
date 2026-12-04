@@ -21,6 +21,9 @@ code_refs:
     - src/BackendProjectTemplate.Consumer/Subscriptions/SendSubscriptionRenewalReminderHandler.cs
     - src/BackendProjectTemplate.Consumer/Subscriptions/SendSubscriptionNotificationHandler.cs
     - src/BackendProjectTemplate.Consumer/Subscriptions/SendUpcomingRenewalNoticeHandler.cs
+    - src/BackendProjectTemplate.Consumer/Subscriptions/UpcomingRenewalNoticeOptions.cs
+    - src/BackendProjectTemplate.Consumer/Payments/CreditWalletHandler.cs
+    - src/BackendProjectTemplate.Consumer/Payments/UnsuccessfulPaymentConcludedHandler.cs
     - src/BackendProjectTemplate.Contracts/Commands/Notifications/**
     - src/BackendProjectTemplate.Domain/Common/Notifications/**
     - src/BackendProjectTemplate.Domain/Common/Formatting/**
@@ -137,27 +140,42 @@ tenant; tenant-owned billing accounts get no email. The notification ID is deriv
 kind), so each kind is sent once per subscription. These handlers read through the write-side `IRepository`
 because the read connection may lag the commit that produced the command.
 
-`UpcomingRenewal` is scheduled by `ActivateSubscriptionHandler` at `periodEnd - Subscriptions:UpcomingRenewalNotice:LeadTime`
-only when that lead time is configured (unset by default: a product decision). On delivery it requires an
+`UpcomingRenewal` is scheduled by `ActivateSubscriptionHandler` (paid activation and each fulfilled renewal) at
+`periodEnd - Subscriptions:UpcomingRenewalNotice:LeadTime`. The lead time defaults to 3 days (code default and
+Consumer `appsettings.json`, the only host that reads it); a deployment may override it, and an empty/null value
+disables the notice. It is scheduled only when the whole lead time still lies ahead: a period no longer than the
+lead time (or a renewal fulfilled that late) gets no notice rather than an immediate or backdated one. Existing
+subscriptions are not backfilled; do not add a migration or job for that. On delivery it requires an
 Active, auto-renewing, non-cancelling subscription with the same period end and a usable recurring
 authorization, quotes the ending period's price (what the renewal charges) and sets `DeliverBeforeUtc` to
-the renewal time. Stored prices are whole minor units: `CurrencyMinorUnits.TryFormat` converts them and an
+the renewal time.
+
+`SubscriptionRenewalReminder` is a different notice, not a duplicate: `RenewSubscriptionHandler` schedules it at
+renewal time + `Subscriptions:Renewal:ReminderSchedule` offsets, and it is sent only while the renewal remains
+unfulfilled ("payment needs attention"), deduplicated by reminder sequence on the renewal. `UpcomingRenewal` is
+strictly before the renewal time, the reminder after it; keep both. Stored prices are whole minor units: `CurrencyMinorUnits.TryFormat` converts them and an
 unknown currency exponent means no email rather than a guessed amount. Copy omits claims with no backend
 source (trial data retention, the allocating administrator, a feedback link).
 
 ## Payment and wallet notification producers
 
 `PaymentFailed` is sent by `UnsuccessfulPaymentConcludedHandler` only for `PaymentStatus.Failed` (subscription
-purchase or wallet top-up), where "you have not been charged" holds; expired checkouts, cancellations and
-uncredited underpayments send nothing. `UnsuccessfulPaymentNotification` therefore publishes for wallet
-top-ups only when they Failed (subscription payments still publish on any unsuccessful outcome to release the
-Pending subscription). Renewal charge failures use the renewal reminder instead. The provider's failure text
-is not customer-safe and is never shown.
+purchase or wallet top-up); expired checkouts, cancellations and uncredited underpayments send nothing.
+`UnsuccessfulPaymentNotification` therefore publishes for wallet top-ups only when they Failed (subscription
+payments still publish on any unsuccessful outcome to release the Pending subscription). Renewal charge failures
+use the renewal reminder instead. `PaymentTransaction.FailureReason` is raw provider text, not a normalized
+classification: it is never shown and no reason is inferred from it. The copy is generic, server-owned and
+localized in the template ("We could not complete your … Please try again."), and makes no claim about whether
+the customer was charged. Add a status-to-wording mapping only if another outcome ever triggers this email.
 
 `WalletTopUpSucceeded` is written by `CreditWalletHandler` in the credit's transaction, keyed to the payment
-transaction. It omits the new balance and any receipt (no balance snapshot or receipt record exists). Both
-quote amounts through `CurrencyMinorUnits` (stored amounts are minor units) and go to the payer only if they
-belong to the payment's tenant. `WalletUrl` points at the dashboard, where the wallet lives.
+transaction. It deliberately omits the wallet balance (the `WalletUrl` link shows the authoritative balance) and
+any receipt (receipts are `ReceiptIssued`, BE-NOTIF-07); do not add balance snapshots or placeholder receipt
+links. Both quote amounts through `CurrencyMinorUnits` (stored amounts are minor units) and go to the payer only
+if they belong to the payment's tenant. Both carry `PaymentProvider`, the `PaymentProvider.ProviderName` of the
+payment's `PaymentProviderId` (a platform-level record, read only after the payment matched the tenant/payer);
+an unresolved provider sends an empty value and the template omits the row. `WalletUrl` points at the dashboard,
+where the wallet lives.
 
 ## Delivery policy and preferences
 

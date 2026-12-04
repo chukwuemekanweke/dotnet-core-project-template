@@ -21,9 +21,9 @@ namespace BackendProjectTemplate.Consumer.Payments;
 /// <summary>
 /// Releases a Pending subscription whose initial payment can never succeed, so the BillingAccount no longer
 /// reports it as current and the customer can start a new purchase. Renewal payments have no purchase and are
-/// handled by the renewal flow, so they are ignored here. A <c>Failed</c> purchase or wallet top-up also emails
-/// the payer; expired (abandoned), cancelled and underpaid payments do not, because "you have not been
-/// charged" is not reliably true for an underpayment and the others were not a failure the user saw.
+/// handled by the renewal flow, so they are ignored here. Only a confirmed <c>Failed</c> purchase or wallet top-up
+/// also emails the payer; expired (abandoned), cancelled and underpaid payments do not, because the others were
+/// not a failure the user saw and an underpayment may have moved money.
 /// </summary>
 public sealed class UnsuccessfulPaymentConcludedHandler(
     ICustomTelemetryContext customTelemetryContext,
@@ -34,6 +34,7 @@ public sealed class UnsuccessfulPaymentConcludedHandler(
     IRepository<SubscriptionAggregate> subscriptionRepository,
     ISubscriptionLifecyclePersistence lifecyclePersistence,
     IRepository<Currency> currencyRepository,
+    IRepository<PaymentProvider> paymentProviderRepository,
     IStakeholderReadModelRepository stakeholderReadModelRepository,
     ICommandSender commandSender,
     IUnitOfWork unitOfWork,
@@ -87,11 +88,18 @@ public sealed class UnsuccessfulPaymentConcludedHandler(
             return;
         }
 
+        // Providers are platform records; the payment was already checked against the tenant above.
+        var provider = await paymentProviderRepository.GetByIdAsync(payment.PaymentProviderId, cancellationToken);
         await commandSender.SendAsync(
             NotificationCommandFactory.CreateEmail(
                 payer,
                 NotificationType.PaymentFailed,
-                new PaymentFailedPayload(payer.FirstName, payment.PaymentIntent == PaymentIntent.WalletTopUp, amount, payment.MerchantReference),
+                new PaymentFailedPayload(
+                    payer.FirstName,
+                    payment.PaymentIntent == PaymentIntent.WalletTopUp,
+                    amount,
+                    payment.MerchantReference,
+                    provider?.ProviderName),
                 payment.Id),
             cancellationToken);
     }

@@ -24,6 +24,7 @@ internal sealed class PaymentsConsumerTestContext
     public IRepository<WalletTransaction> WalletTransactionRepository { get; } = Substitute.For<IRepository<WalletTransaction>>();
     public IRepository<SubscriptionActivation> SubscriptionActivationRepository { get; } = Substitute.For<IRepository<SubscriptionActivation>>();
     public IRepository<PaymentTransaction> PaymentTransactionRepository { get; } = Substitute.For<IRepository<PaymentTransaction>>();
+    public IRepository<PaymentProvider> PaymentProviderRepository { get; } = Substitute.For<IRepository<PaymentProvider>>();
     public IRepository<SubscriptionPurchase> SubscriptionPurchaseRepository { get; } = Substitute.For<IRepository<SubscriptionPurchase>>();
     public IRepository<SubscriptionAggregate> SubscriptionRepository { get; } = Substitute.For<IRepository<SubscriptionAggregate>>();
     public IRepository<SubscriptionRenewal> SubscriptionRenewalRepository { get; } = Substitute.For<IRepository<SubscriptionRenewal>>();
@@ -51,6 +52,8 @@ internal sealed class PaymentsConsumerTestContext
             CurrencyRepository,
             WalletRepository,
             WalletTransactionRepository,
+            PaymentTransactionRepository,
+            PaymentProviderRepository,
             StakeholderRepository,
             CommandSender,
             UnitOfWork,
@@ -88,7 +91,7 @@ internal sealed class PaymentsConsumerTestContext
         return command;
     }
 
-    public ActivateSubscriptionCommand CreateActivateSubscriptionCommand(decimal amount, Guid currencyId)
+    public ActivateSubscriptionCommand CreateActivateSubscriptionCommand(decimal amount, Guid currencyId, bool autoRenew = true)
     {
         var command = new ActivateSubscriptionCommand(Guid.CreateVersion7(), $"pay_{Guid.CreateVersion7():N}", amount, currencyId)
         {
@@ -120,7 +123,7 @@ internal sealed class PaymentsConsumerTestContext
             billingAccountId,
             plan.Id,
             plan.Prices.Single().BillingInterval,
-            true,
+            autoRenew,
             Clock.GetUtcNow(),
             Guid.CreateVersion7(),
             command.StakeholderId.Value.ToString());
