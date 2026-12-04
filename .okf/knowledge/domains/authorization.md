@@ -93,7 +93,9 @@ Locking an Administrator and removing the Administrator role count usable (verif
 non-administratively-locked) administrators while that lock is held, preventing concurrent requests from
 removing or locking the final usable Administrator. The bootstrap marker is never reset by these APIs.
 Successful mutations, `AdministrativeSecurityAudit` creation and the unified `AdministrativeAudit` record
-(see [[administrative-audit]]) commit in the same database transaction.
+(see [[administrative-audit]]) commit in the same database transaction. Role assignments and removals that
+actually change roles also write an `AdminRoleChanged` outbox event in that transaction, which emails the
+affected user (see [[notifications]]).
 
 ## Current endpoint matrix
 

@@ -115,6 +115,13 @@ KYC: `StakeholderKycVerified`/`StakeholderKycRejected` produce KycVerified/KycRe
 notification ID derived from the verification attempt and a tenant check against the stakeholder. The
 rejected email shows no reason (none is available) and links to `/verification`, since retry is always allowed.
 
+Admin roles: `AdminUserMutationExecutor` writes `AdminRoleChanged` to the outbox inside the role mutation's
+transaction, only when the assignment or removal actually committed (`Unchanged` and failures write nothing).
+The event sets `StakeholderId` to the target's stakeholder explicitly, because `EventPublisher` otherwise fills
+in the acting user. The Consumer checks the stakeholder belongs to `TargetUserId` before emailing, names the
+actor from their profile (fallback "An administrator") and omits the design's permission list (no
+customer-facing permission descriptions exist).
+
 ## OTP payload boundary
 
 OTP values still cross the transactional outbox, broker, possible dead-letter path and inbox in the

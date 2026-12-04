@@ -206,6 +206,8 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
             ["MaskedIpAddress"] = "192.0.x.x",
             ["DeviceDescription"] = language == "fr" ? "Chrome sur macOS" : "Chrome on macOS",
             ["ChangedAtUtc"] = language == "fr" ? "3 déc. 2026 · 19:45 UTC" : "3 Dec 2026 · 19:45 UTC",
+            ["Heading"] = "Heading",
+            ["ChangeSummary"] = "Summary.",
             ["ChangeTitle"] = language == "fr" ? "Mot de passe modifié" : "Password changed",
             ["ChangeDescription"] = language == "fr" ? "Le mot de passe de votre compte a été modifié." : "The password for your account was changed.",
             ["LockedUntilUtc"] = language == "fr" ? "3 déc. 2026 · 19:45 UTC" : "3 Dec 2026 · 19:45 UTC",

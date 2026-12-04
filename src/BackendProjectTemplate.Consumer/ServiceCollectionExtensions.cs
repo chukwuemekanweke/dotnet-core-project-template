@@ -11,6 +11,7 @@ using BackendProjectTemplate.Contracts.Commands.Subscriptions;
 using BackendProjectTemplate.Infrastructure.Messaging;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer.DependencyInjection;
+using AdminRoleChangedEvent = BackendProjectTemplate.Contracts.Events.AdminRoleChanged;
 using EmailDeliveryWebhookReceivedEvent = BackendProjectTemplate.Contracts.Events.EmailDeliveryWebhookReceived;
 using KycWebhookReceivedEvent = BackendProjectTemplate.Contracts.Events.KycWebhookReceived;
 using ResetPassword = BackendProjectTemplate.Contracts.Commands.Authentication.ResetPasswordCommand;
@@ -97,6 +98,7 @@ public static class ServiceCollectionExtensions
                 .AddHandler<UserAccessTokenRefreshedEvent, UserAccessTokenRefreshedHandler>()
                 .AddHandler<UserSignInFailedEvent, UserSignInFailedHandler>()
                 .AddHandler<UserSecurityActivityOccurredEvent, UserSecurityActivityOccurredHandler>()
+                .AddHandler<AdminRoleChangedEvent, AdminRoleChangedHandler>()
                 .AddHandler<EmailDeliveryWebhookReceivedEvent, EmailDeliveryWebhookReceivedHandler>()
                 .AddHandler<KycWebhookReceivedEvent, KycWebhookReceivedHandler>()
                 .AddHandler<StakeholderKycVerifiedEvent, StakeholderKycVerifiedHandler>()

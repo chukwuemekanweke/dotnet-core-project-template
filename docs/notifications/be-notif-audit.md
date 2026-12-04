@@ -83,7 +83,7 @@ Allocated in BE-NOTIF-01 so ticket branches do not collide. Values 21–23 are r
 | BE-NOTIF-01 | Partial | none | Implemented pending review (PR #97) |
 | BE-NOTIF-02 | Partial (4 of 8 producers) | 01 | Implemented pending review; follow-up reminders inactive until a schedule is configured |
 | BE-NOTIF-05 | Event exists for verified only | 01 | Implemented pending review; rejection reason omitted (no provider data) |
-| BE-NOTIF-06 | Missing | 01 | Implement |
+| BE-NOTIF-06 | Missing | 01 | Implemented pending review; permission summary omitted |
 | BE-NOTIF-08 | Missing | 01, product/legal policy | Implement classification, preferences and dispatch-time enforcement; signed unsubscribe deferred (no shared key ring) |
 | BE-NOTIF-03 | Partial (renewal reminder only) | 01, 08 | Implement lifecycle triggers; UpcomingRenewal lead time configurable and inactive until approved |
 | BE-NOTIF-04 | Missing | 01, 08, BE-WALLET-01, BE-DOC-02/03 | Partial: failure and committed-credit notices; balance and receipt links omitted |

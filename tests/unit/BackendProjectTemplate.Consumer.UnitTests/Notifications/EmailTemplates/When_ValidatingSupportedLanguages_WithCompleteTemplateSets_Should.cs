@@ -9,6 +9,7 @@ public sealed class When_ValidatingSupportedLanguages_WithCompleteTemplateSets_S
     [
         "AccountCreated.html",
         "AccountLocked.html",
+        "AdminRoleChanged.html",
         "CancelledSubscription.html",
         "ConfirmEmail.html",
         "EmailConfirmationFollowUp.html",
