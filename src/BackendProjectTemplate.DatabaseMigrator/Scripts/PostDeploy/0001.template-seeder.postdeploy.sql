@@ -550,28 +550,30 @@ WHERE NOT EXISTS (
 */
 
 WITH template_values("NotificationType", "Language", "Description", "Subject", "Preheader", "TemplateFileName") AS (VALUES
-    (1, 'en', 'Account created notification', 'Welcome to {{:ProductName:}}', 'Your account is ready.', 'AccountCreated.html'),
+    (1, 'en', 'Account created notification', 'Welcome to {{:ProductName:}}', 'Your account is ready. Here’s how to get started.', 'AccountCreated.html'),
     (2, 'en', 'Email confirmation OTP notification', 'Your {{:ProductName:}} confirmation code', 'Enter this code to confirm your email address.', 'ConfirmEmail.html'),
     (3, 'en', 'Reset password OTP notification', 'Your {{:ProductName:}} password reset code', 'Use this code to choose a new password.', 'ResetPassword.html'),
-    (4, 'en', 'Password reset success notification', 'Your {{:ProductName:}} password was changed', 'Your password was just changed.', 'PasswordResetSuccessful.html'),
-    (5, 'en', 'Email confirmation follow-up notification', 'Reminder: confirm your email for {{:ProductName:}}', 'You are one step away from finishing your account.', 'EmailConfirmationFollowUp.html'),
-    (6, 'en', 'Sign-in successful notification', 'New sign-in to your {{:ProductName:}} account', 'We noticed a new sign-in.', 'SignInSuccessful.html'),
+    (4, 'en', 'Password reset success notification', 'Your {{:ProductName:}} password was changed', 'Your password was just changed. If this wasn’t you, act now.', 'PasswordResetSuccessful.html'),
+    (5, 'en', 'Email confirmation follow-up notification', 'Reminder: confirm your email for {{:ProductName:}}', 'You’re one step away from finishing your account.', 'EmailConfirmationFollowUp.html'),
+    (6, 'en', 'Sign-in successful notification', 'New sign-in to your {{:ProductName:}} account', 'We noticed a new sign-in. Review it if it wasn’t you.', 'SignInSuccessful.html'),
     (7, 'en', 'Account locked notification', 'Your {{:ProductName:}} account is temporarily locked', 'Too many failed sign-in attempts.', 'AccountLocked.html'),
     (8, 'en', 'Trial expired notification', 'Your {{:ProductName:}} free trial has ended', 'Choose a plan to continue.', 'TrialExpired.html'),
     (9, 'en', 'Subscription cancelled notification', 'Your {{:ProductName:}} subscription was cancelled', 'Your subscription cancellation was recorded.', 'CancelledSubscription.html'),
     (10, 'en', 'Subscription payment document notification', 'Payment document from {{:ProductName:}}', 'Your payment document is available.', 'Invoice.html'),
     (11, 'en', 'Subscription renewal reminder notification', 'Action needed: we could not renew your {{:ProductName:}} subscription', 'Update your payment arrangement to keep access.', 'SubscriptionRenewalReminder.html'),
-    (1, 'fr', 'Notification de création de compte', 'Bienvenue sur {{:ProductName:}}', 'Votre compte est prêt.', 'AccountCreated.html'),
+    (12, 'en', 'Security setting changed notification', 'Security change on your {{:ProductName:}} account', 'A security setting on your account changed.', 'SecuritySettingChanged.html'),
+    (1, 'fr', 'Notification de création de compte', 'Bienvenue sur {{:ProductName:}}', 'Votre compte est prêt. Voici comment commencer.', 'AccountCreated.html'),
     (2, 'fr', 'Notification de confirmation de l’adresse e-mail', 'Votre code de confirmation {{:ProductName:}}', 'Saisissez ce code pour confirmer votre adresse e-mail.', 'ConfirmEmail.html'),
     (3, 'fr', 'Notification de réinitialisation du mot de passe', 'Votre code de réinitialisation {{:ProductName:}}', 'Utilisez ce code pour choisir un nouveau mot de passe.', 'ResetPassword.html'),
-    (4, 'fr', 'Notification de réinitialisation réussie', 'Votre mot de passe {{:ProductName:}} a été modifié', 'Votre mot de passe vient d’être modifié.', 'PasswordResetSuccessful.html'),
+    (4, 'fr', 'Notification de réinitialisation réussie', 'Votre mot de passe {{:ProductName:}} a été modifié', 'Votre mot de passe vient d’être modifié. Si ce n’était pas vous, agissez maintenant.', 'PasswordResetSuccessful.html'),
     (5, 'fr', 'Rappel de confirmation de l’adresse e-mail', 'Rappel : confirmez votre adresse e-mail pour {{:ProductName:}}', 'Terminez la configuration de votre compte.', 'EmailConfirmationFollowUp.html'),
-    (6, 'fr', 'Notification de connexion réussie', 'Nouvelle connexion à votre compte {{:ProductName:}}', 'Nous avons détecté une nouvelle connexion.', 'SignInSuccessful.html'),
+    (6, 'fr', 'Notification de connexion réussie', 'Nouvelle connexion à votre compte {{:ProductName:}}', 'Nous avons détecté une nouvelle connexion. Vérifiez-la si ce n’était pas vous.', 'SignInSuccessful.html'),
     (7, 'fr', 'Notification de verrouillage du compte', 'Votre compte {{:ProductName:}} est temporairement verrouillé', 'Trop de tentatives de connexion ont échoué.', 'AccountLocked.html'),
     (8, 'fr', 'Notification de fin d’essai', 'Votre essai gratuit {{:ProductName:}} est terminé', 'Choisissez une offre pour continuer.', 'TrialExpired.html'),
     (9, 'fr', 'Notification d’annulation d’abonnement', 'Votre abonnement {{:ProductName:}} a été annulé', 'L’annulation de votre abonnement a été enregistrée.', 'CancelledSubscription.html'),
     (10, 'fr', 'Notification de document de paiement', 'Document de paiement de {{:ProductName:}}', 'Votre document de paiement est disponible.', 'Invoice.html'),
-    (11, 'fr', 'Rappel de renouvellement d’abonnement', 'Action requise : votre abonnement {{:ProductName:}} n’a pas été renouvelé', 'Mettez à jour votre mode de paiement pour conserver l’accès.', 'SubscriptionRenewalReminder.html')
+    (11, 'fr', 'Rappel de renouvellement d’abonnement', 'Action requise : votre abonnement {{:ProductName:}} n’a pas été renouvelé', 'Mettez à jour votre mode de paiement pour conserver l’accès.', 'SubscriptionRenewalReminder.html'),
+    (12, 'fr', 'Notification de modification de la sécurité', 'Modification de sécurité sur votre compte {{:ProductName:}}', 'Un paramètre de sécurité de votre compte a été modifié.', 'SecuritySettingChanged.html')
 ),
 templates_existing AS (
     SELECT t."NotificationType", t."Language"

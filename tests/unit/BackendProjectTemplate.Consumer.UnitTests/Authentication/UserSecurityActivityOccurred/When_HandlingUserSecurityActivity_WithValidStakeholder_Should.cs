@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Consumer.Authentication;
+using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Authentication.Entities;
 using BackendProjectTemplate.Domain.Authentication.Services;
@@ -40,6 +41,15 @@ public sealed class When_HandlingUserSecurityActivity_WithValidStakeholder_Shoul
                 activity.BrowserName == "Chrome" &&
                 activity.OccurredAtUtc == message.OccuredAt &&
                 activity.FailureReason == null),
+            Arg.Any<CancellationToken>());
+        await context.CommandSender.Received(1).SendAsync(
+            Arg.Is<SendNotificationCommand>(command =>
+                command.NotificationType == NotificationType.SecuritySettingChanged &&
+                command.StakeholderId == stakeholderId &&
+                command.TenantId == stakeholder.TenantId &&
+                ((EmailNotificationContent)command.NotificationContent).Content["DeviceDescription"] == "Chrome on Windows" &&
+                !string.IsNullOrWhiteSpace(((EmailNotificationContent)command.NotificationContent).Content["ChangeTitle"]) &&
+                !((EmailNotificationContent)command.NotificationContent).Content.Values.Contains(message.IpAddress)),
             Arg.Any<CancellationToken>());
         await context.UnitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }

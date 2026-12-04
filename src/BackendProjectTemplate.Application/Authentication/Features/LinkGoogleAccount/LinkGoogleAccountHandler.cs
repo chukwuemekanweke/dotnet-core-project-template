@@ -95,6 +95,7 @@ public sealed class LinkGoogleAccountHandler(
             cancellationToken);
         await eventPublisher.PublishAsync(new UserSignInSuccessful(request.IpAddress, request.UserAgent)
         {
+            SignInMethod = UserSignInMethods.Google,
             StakeholderId = stakeholder.Id,
             FlowId = request.ActorContext.FlowId,
             OccuredAt = timeProvider.GetUtcNow()

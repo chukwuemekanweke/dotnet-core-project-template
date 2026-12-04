@@ -6,6 +6,7 @@ using BackendProjectTemplate.Domain.Authentication.Entities;
 using BackendProjectTemplate.Domain.Authentication.Services;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
+using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
@@ -67,6 +68,7 @@ public sealed class WhenHandlingUserSignInSuccessful_Should
             Substitute.For<ILogger<UserSignInSuccessfulHandler>>()).HandleAsync(
             new UserSignInSuccessful(ipAddress, userAgent)
             {
+                SignInMethod = UserSignInMethods.Passkey,
                 StakeholderId = stakeholderId,
                 TenantId = tenantId
             },
@@ -82,8 +84,11 @@ public sealed class WhenHandlingUserSignInSuccessful_Should
                 command.StakeholderId == stakeholderId &&
                 command.NotificationContent is EmailNotificationContent &&
                 ((EmailNotificationContent)command.NotificationContent).To == email &&
-                ((EmailNotificationContent)command.NotificationContent).Content["IpAddress"] == ipAddress &&
-                ((EmailNotificationContent)command.NotificationContent).Content["UserAgent"] == userAgent),
+                ((EmailNotificationContent)command.NotificationContent).Content["MaskedIpAddress"] == (IpAddressMasker.Mask(ipAddress) ?? string.Empty) &&
+                ((EmailNotificationContent)command.NotificationContent).Content["DeviceDescription"] == "Chrome on Windows" &&
+                ((EmailNotificationContent)command.NotificationContent).Content["SignInMethod"] == "Passkey" &&
+                !((EmailNotificationContent)command.NotificationContent).Content.ContainsKey("IpAddress") &&
+                !((EmailNotificationContent)command.NotificationContent).Content.Values.Contains(userAgent)),
             Arg.Any<CancellationToken>());
         await securityActivityIpAddressResolver.Received(1).ResolveAsync(ipAddress, Arg.Any<CancellationToken>());
         await securityActivityRepository.Received(1).AddAsync(Arg.Any<SecurityActivity>(), Arg.Any<CancellationToken>());

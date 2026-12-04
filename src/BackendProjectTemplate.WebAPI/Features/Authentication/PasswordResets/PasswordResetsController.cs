@@ -70,7 +70,9 @@ public sealed class PasswordResetsController(
                 request.Otp,
                 request.Password,
                 request.ConfirmPassword,
-                ActorContext.FromAnonymousActor(currentActor)),
+                ActorContext.FromAnonymousActor(currentActor),
+                HttpContext?.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                HttpContext?.Request.Headers.UserAgent.ToString() ?? string.Empty),
             cancellationToken);
 
         return result.Status switch

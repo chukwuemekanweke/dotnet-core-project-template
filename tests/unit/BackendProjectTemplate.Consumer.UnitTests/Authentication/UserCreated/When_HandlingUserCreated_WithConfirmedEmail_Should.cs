@@ -1,10 +1,14 @@
 using BackendProjectTemplate.Consumer.Authentication;
+using BackendProjectTemplate.Contracts.Commands.Authentication;
+using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Domain.Authentication.Entities;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
+using BackendProjectTemplate.Domain.Common.Notifications;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
+using Microsoft.Extensions.Options;
 using UserCreatedEvent = BackendProjectTemplate.Contracts.Events.UserCreated;
 
 namespace BackendProjectTemplate.Consumer.UnitTests.Authentication.UserCreated;
@@ -39,6 +43,8 @@ public sealed class When_HandlingUserCreated_WithConfirmedEmail_Should
             .Returns(stakeholder);
         messageContext.CorrelationId.Returns(Guid.CreateVersion7().ToString("N"));
         var clock = TimeProvider.System;
+        var commandSender = Substitute.For<ICommandSender>();
+        var messageId = Guid.CreateVersion7();
 
         await new UserCreatedHandler(
             customTelemetryContext,
@@ -47,12 +53,15 @@ public sealed class When_HandlingUserCreated_WithConfirmedEmail_Should
             identityService,
             stakeholderRepository,
             new EmailConfirmationOtpSender(twoFactorOtpService, Substitute.For<ICommandSender>(), clock),
+            commandSender,
+            Options.Create(new EmailConfirmationReminderOptions { Schedule = [TimeSpan.FromDays(1)] }),
             Substitute.For<IUnitOfWork>(),
             clock,
             Substitute.For<ILogger<UserCreatedHandler>>(),
             Substitute.For<IRepository<MessageInbox>>()).HandleAsync(
             new UserCreatedEvent
             {
+                MessageId = messageId,
                 StakeholderId = stakeholderId,
                 TenantId = tenantId,
                 RequestedAtUtc = clock.GetUtcNow(),
@@ -61,6 +70,14 @@ public sealed class When_HandlingUserCreated_WithConfirmedEmail_Should
             CancellationToken.None);
 
         await twoFactorOtpService.DidNotReceiveWithAnyArgs().OtpExistsAsync(default, default, default);
+        await commandSender.Received(1).SendAsync(
+            Arg.Is<SendNotificationCommand>(command =>
+                command.NotificationType == NotificationType.AccountCreated &&
+                command.StakeholderId == stakeholderId &&
+                command.TenantId == tenantId &&
+                command.MessageId == NotificationMessageId.Derive(messageId, NotificationType.AccountCreated, null)),
+            Arg.Any<CancellationToken>());
+        await commandSender.DidNotReceiveWithAnyArgs().ScheduleSendAsync<SendEmailConfirmationReminderCommand>(default!, default, default);
         customTelemetryContext.Received(1).AddCustomEvent(
             Observability.EventNames.Authentication.EmailConfirmationOtpSendSkipped,
             Arg.Is<Dictionary<string, string>>(properties =>

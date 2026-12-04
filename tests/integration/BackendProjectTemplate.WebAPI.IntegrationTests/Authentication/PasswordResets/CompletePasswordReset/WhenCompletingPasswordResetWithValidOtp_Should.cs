@@ -1,6 +1,8 @@
+using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Authentication.Entities;
 using BackendProjectTemplate.Domain.Authentication.Persistence;
 using BackendProjectTemplate.Domain.Common.Authentication;
+using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.ReferenceData.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
@@ -73,6 +75,12 @@ public sealed class WhenCompletingPasswordResetWithValidOtp_Should(ContainersFix
             user.ShouldNotBeNull();
             (await identityService.CheckPasswordAsync(user, OldPassword)).ShouldBeFalse();
             (await identityService.CheckPasswordAsync(user, NewPassword)).ShouldBeTrue();
+
+            var outboxRepository = scope.ServiceProvider.GetRequiredService<IRepository<OutboxMessage>>();
+            var completedEvents = await outboxRepository.ListAsync(new PasswordResetCompletedOutboxMessagesSpecification(_stakeholderId));
+            completedEvents.Count.ShouldBe(1);
+            completedEvents[0].Payload.ShouldNotContain(NewPassword);
+            completedEvents[0].Payload.ShouldNotContain(_otp);
         }
     }
 
@@ -177,6 +185,18 @@ public sealed class WhenCompletingPasswordResetWithValidOtp_Should(ContainersFix
         _createdCountryForTest = true;
 
         return country.Id;
+    }
+
+    private sealed class PasswordResetCompletedOutboxMessagesSpecification : Specification<OutboxMessage>
+    {
+        public PasswordResetCompletedOutboxMessagesSpecification(Guid stakeholderId)
+        {
+            var stakeholderIdText = stakeholderId.ToString();
+            Where(message =>
+                message.Kind == OutboxMessageKind.Event &&
+                message.Type == typeof(UserPasswordResetCompleted).FullName! &&
+                message.Payload.Contains(stakeholderIdText));
+        }
     }
 
     private sealed class FirstCountrySpecification : Specification<Country>

@@ -1,7 +1,11 @@
+using BackendProjectTemplate.Consumer.Notifications;
+using BackendProjectTemplate.Consumer.Notifications.Payloads;
+using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Authentication.Entities;
 using BackendProjectTemplate.Domain.Authentication.Services;
 using BackendProjectTemplate.Domain.Common.Auditing;
+using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
@@ -20,6 +24,7 @@ public sealed class UserSecurityActivityOccurredHandler(
     IRepository<SecurityActivity> securityActivityRepository,
     IUnitOfWork unitOfWork,
     IUserAgentParserService userAgentParserService,
+    ICommandSender commandSender,
     TimeProvider timeProvider,
     IRepository<MessageInbox> messageInboxRepository,
     ILogger<UserSecurityActivityOccurredHandler> logger) : BaseMessageHandler<UserSecurityActivityOccurred>(customTelemetryContext, currentActorAccessor, messageContext, messageInboxRepository, unitOfWork, timeProvider, logger)
@@ -58,6 +63,21 @@ public sealed class UserSecurityActivityOccurredHandler(
             message.OccuredAt);
 
         await securityActivityRepository.AddAsync(securityActivity, cancellationToken);
+
+        if (SecuritySettingChangedPayload.IsSupported(message.ActivityType))
+        {
+            await commandSender.SendAsync(
+                NotificationCommandFactory.CreateEmail(
+                    stakeholder,
+                    NotificationType.SecuritySettingChanged,
+                    new SecuritySettingChangedPayload(
+                        stakeholder.FirstName,
+                        message.ActivityType,
+                        message.OccuredAt,
+                        DeviceDescriptionFormatter.Describe(userAgentInfo, stakeholder.Language)),
+                    message.MessageId),
+                cancellationToken);
+        }
         CustomTelemetryContext.SetProperty(Observability.PropertyNames.Common.StakeholderId, stakeholder.StakeholderId.ToString());
         CustomTelemetryContext.AddCustomEvent(
             Observability.EventNames.Authentication.SecurityActivityPostProcessingCompleted,

@@ -27,11 +27,15 @@ The templates are copied to the build and publish output (`EmailTemplates/**`), 
 
 All URLs are validated once, at startup. `EmailPortalLinkResolver` builds the backend-owned values from that validated configuration: the brand text, the support `mailto:` link (`SupportEmailUrl`) and the portal action URLs. Every backend key is always present, with an empty value when an optional setting is not configured, so a notification payload can never supply or override one (for example, a payload cannot introduce `PrivacyUrl` or `SupportEmail`).
 
+`Authentication:EmailConfirmationReminders:Schedule` (Consumer) lists offsets from sign-up at which an unconfirmed user gets a reminder with a fresh code, for example `["1.00:00:00", "3.00:00:00"]`. Offsets must increase and be at most 30 days. It is empty by default, so no reminders are sent until a schedule is approved.
+
 | Key | Portal | Path |
 | --- | --- | --- |
 | `DashboardUrl` | user | `/dashboard` |
 | `BillingUrl`, `BillingPortalUrl`, `ChoosePlanUrl`, `ResubscribeUrl`, `PayNowUrl` | user | `/billing` |
-| `ActiveSessionsUrl`, `SecureAccountUrl`, `SecuritySettingsUrl` | user | `/security` |
+| `ActiveSessionsUrl` | user | `/security?tab=sessions` |
+| `SecuritySettingsUrl` | user | `/security` |
+| `SecureAccountUrl`, `ResetPasswordUrl` | user | `/forgot-password` |
 | `ContinueSetupUrl` | user | `/confirm-email` |
 | `AdminPortalUrl` | admin | `/` |
 

@@ -15,6 +15,7 @@ using EmailDeliveryWebhookReceivedEvent = BackendProjectTemplate.Contracts.Event
 using KycWebhookReceivedEvent = BackendProjectTemplate.Contracts.Events.KycWebhookReceived;
 using ResetPassword = BackendProjectTemplate.Contracts.Commands.Authentication.ResetPasswordCommand;
 using SendEmailConfirmationOtp = BackendProjectTemplate.Contracts.Commands.Authentication.SendEmailConfirmationOtpCommand;
+using SendEmailConfirmationReminder = BackendProjectTemplate.Contracts.Commands.Authentication.SendEmailConfirmationReminderCommand;
 using SendNotification = BackendProjectTemplate.Contracts.Commands.Notifications.SendNotificationCommand;
 using SuccessfulPaymentConfirmedEvent = BackendProjectTemplate.Contracts.Events.SuccessfulPaymentConfirmed;
 using UnsuccessfulPaymentConcludedEvent = BackendProjectTemplate.Contracts.Events.UnsuccessfulPaymentConcluded;
@@ -22,6 +23,7 @@ using UserAccessTokenRefreshedEvent = BackendProjectTemplate.Contracts.Events.Us
 using UserActivityObservedEvent = BackendProjectTemplate.Contracts.Events.UserActivityObserved;
 using UserCreatedEvent = BackendProjectTemplate.Contracts.Events.UserCreated;
 using UserEmailConfirmedEvent = BackendProjectTemplate.Contracts.Events.UserEmailConfirmed;
+using UserPasswordResetCompletedEvent = BackendProjectTemplate.Contracts.Events.UserPasswordResetCompleted;
 using UserSecurityActivityOccurredEvent = BackendProjectTemplate.Contracts.Events.UserSecurityActivityOccurred;
 using UserSignInFailedEvent = BackendProjectTemplate.Contracts.Events.UserSignInFailed;
 using UserSignInSuccessfulEvent = BackendProjectTemplate.Contracts.Events.UserSignInSuccessful;
@@ -37,6 +39,10 @@ public static class ServiceCollectionExtensions
     {
         services.AddScoped<ISecurityActivityIpAddressResolver, SecurityActivityIpAddressResolver>();
         services.AddScoped<EmailConfirmationOtpSender>();
+        var reminderOptions = configuration.GetSection(EmailConfirmationReminderOptions.SectionName).Get<EmailConfirmationReminderOptions>()
+            ?? new EmailConfirmationReminderOptions();
+        reminderOptions.Validate();
+        services.Configure<EmailConfirmationReminderOptions>(configuration.GetSection(EmailConfirmationReminderOptions.SectionName));
         services.Configure<SubscriptionRenewalOptions>(configuration.GetSection(SubscriptionRenewalOptions.SectionName));
         services.AddScoped<SubscriptionRenewalCharger>();
 
@@ -83,6 +89,7 @@ public static class ServiceCollectionExtensions
             .AddSubscriber(subscriberConfig, builder => builder
                 .AddHandler<UserCreatedEvent, UserCreatedHandler>()
                 .AddHandler<UserEmailConfirmedEvent, UserEmailConfirmedHandler>()
+                .AddHandler<UserPasswordResetCompletedEvent, UserPasswordResetCompletedHandler>()
                 .AddHandler<UserSignInSuccessfulEvent, UserSignInSuccessfulHandler>()
                 .AddHandler<UserActivityObservedEvent, UserActivityObservedHandler>()
                 .AddHandler<UserAccessTokenRefreshedEvent, UserAccessTokenRefreshedHandler>()
@@ -95,6 +102,7 @@ public static class ServiceCollectionExtensions
             .AddConsumer(consumerConfig, builder => builder
                 .AddHandler<ResetPassword, ResetPasswordHandler>()
                 .AddHandler<SendEmailConfirmationOtp, SendEmailConfirmationOtpHandler>()
+                .AddHandler<SendEmailConfirmationReminder, SendEmailConfirmationReminderHandler>()
                 .AddHandler<SendNotification, SendNotificationHandler>()
                 .AddHandler<CreditWalletCommand, CreditWalletHandler>()
                 .AddHandler<ActivateSubscriptionCommand, ActivateSubscriptionHandler>()

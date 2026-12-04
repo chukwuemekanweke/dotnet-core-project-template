@@ -1,5 +1,6 @@
 using BackendProjectTemplate.Application.Authentication.Features.CompletePasswordReset;
 using BackendProjectTemplate.Application.UnitTests.Authentication;
+using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Common.Observability;
 using Shouldly;
@@ -26,6 +27,7 @@ public sealed class WhenCompletingPasswordResetWithInvalidOtp_Should
             CancellationToken.None);
 
         result.Status.ShouldBe(CompletePasswordResetStatus.InvalidOtp);
+        await context.EventPublisher.DidNotReceiveWithAnyArgs().PublishAsync<UserPasswordResetCompleted>(default!, default);
         await context.IdentityService.DidNotReceive().ResetPasswordAsync(
             Arg.Any<Domain.Authentication.Entities.AppUser>(),
             Arg.Any<string>());

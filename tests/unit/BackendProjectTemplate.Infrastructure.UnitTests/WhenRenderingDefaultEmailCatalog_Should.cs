@@ -173,14 +173,41 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
                 : new EmailBrandOptions { ProductName = "Synthetic & Product", BrandMarkText = "SP" }
         };
 
+    [Theory]
+    [InlineData("en", "Hi,", ">Device<")]
+    [InlineData("fr", "Bonjour,", ">Appareil<")]
+    public void OmitOptionalRowsAndNameWhenValuesAreMissing(string language, string greeting, string deviceLabel)
+    {
+        var row = SeededTemplates().Single(row => row.Language == language && row.Type == NotificationType.SignInSuccessful);
+        var values = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["FirstName"] = string.Empty,
+            ["SignedInAtUtc"] = "3 Dec 2026 · 19:45 UTC",
+            ["SignInMethod"] = string.Empty,
+            ["DeviceDescription"] = string.Empty,
+            ["MaskedIpAddress"] = string.Empty
+        };
+
+        var result = Render(row, EmailPortalLinkResolver.Resolve(CreateOptions(withOptionalBrandValues: false)), values);
+
+        result.HtmlBody.ShouldContain(greeting);
+        result.HtmlBody.ShouldNotContain(deviceLabel);
+        result.HtmlBody.ShouldContain("https://portal.test/security?tab=sessions");
+    }
+
     private static Dictionary<string, string> SyntheticValues(string language) =>
         new(StringComparer.Ordinal)
         {
             ["FirstName"] = language == "fr" ? "Élodie <b>" : "Ada <b>",
             ["OtpCode"] = Otp,
             ["OtpExpiresAtUtc"] = language == "fr" ? "3 déc. 2026 · 19:45 UTC" : "3 Dec 2026 · 19:45 UTC",
-            ["IpAddress"] = "192.0.2.42",
-            ["UserAgent"] = "Synthetic Browser 1.0",
+            ["SignedInAtUtc"] = language == "fr" ? "3 déc. 2026 · 19:45 UTC" : "3 Dec 2026 · 19:45 UTC",
+            ["SignInMethod"] = language == "fr" ? "Clé d’accès" : "Passkey",
+            ["MaskedIpAddress"] = "192.0.x.x",
+            ["DeviceDescription"] = language == "fr" ? "Chrome sur macOS" : "Chrome on macOS",
+            ["ChangedAtUtc"] = language == "fr" ? "3 déc. 2026 · 19:45 UTC" : "3 Dec 2026 · 19:45 UTC",
+            ["ChangeTitle"] = language == "fr" ? "Mot de passe modifié" : "Password changed",
+            ["ChangeDescription"] = language == "fr" ? "Le mot de passe de votre compte a été modifié." : "The password for your account was changed.",
             ["LockedUntilUtc"] = language == "fr" ? "3 déc. 2026 · 19:45 UTC" : "3 Dec 2026 · 19:45 UTC",
             ["InvoiceNumber"] = "INV-SYNTHETIC-001",
             ["InvoiceDate"] = language == "fr" ? "3 déc. 2026" : "3 Dec 2026",

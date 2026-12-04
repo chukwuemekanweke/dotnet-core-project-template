@@ -20,6 +20,8 @@ code_refs:
     - src/BackendProjectTemplate.Consumer/Authentication/**
     - src/BackendProjectTemplate.Consumer/Subscriptions/SendSubscriptionRenewalReminderHandler.cs
     - src/BackendProjectTemplate.Contracts/Commands/Notifications/**
+    - src/BackendProjectTemplate.Domain/Common/Notifications/**
+    - src/BackendProjectTemplate.Domain/Common/Formatting/**
     - src/BackendProjectTemplate.DatabaseMigrator/Scripts/PostDeploy/0001.template-seeder.postdeploy.sql
     - tests/unit/BackendProjectTemplate.Consumer.UnitTests/Notifications/**
     - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/EmailNotifications/**
@@ -87,6 +89,27 @@ status: stable
   `EmailDeliveryWebhookInbox` entry and published as `EmailDeliveryWebhookReceived` (`Contracts.Events`) through the outbox for downstream handling in `Consumer` — see [[async-processing]].
 
 Follows the standard [[vertical-slices]] feature-folder shape and the [[unit-testing]]/[[integration-testing]] conventions.
+
+## Authentication notification producers
+
+All producers build commands through `Consumer/Notifications/NotificationCommandFactory`, which takes
+recipient, tenant and language from the stakeholder read model. When a source message is given, the
+notification `MessageId` is `NotificationMessageId.Derive(sourceMessageId, type, discriminator)`, so
+reprocessing the same source yields the same notification ID (business-level idempotency on top of
+the inbox).
+
+- AccountCreated: on `UserEmailConfirmed`; for sign-ups that confirm the email up front (Google),
+  from `UserCreatedHandler` instead, because those never publish `UserEmailConfirmed`.
+- EmailConfirmationFollowUp: `UserCreatedHandler` schedules `SendEmailConfirmationReminderCommand`
+  through the outbox at `Authentication:EmailConfirmationReminders:Schedule` offsets (empty by default,
+  so nothing is sent until product approves a schedule). The handler re-checks the user and sends a
+  fresh code only while the email is unconfirmed.
+- PasswordResetSuccessful: `CompletePasswordResetHandler` publishes `UserPasswordResetCompleted` in the
+  same transaction as the reset; the Consumer sends the notice. Password-reset OTP lifetime stays 2 minutes.
+- SignInSuccessful: every sign-in. Payload carries `SignInMethod` (`UserSignInMethods`), a parsed
+  device description and a masked IP (`IpAddressMasker`); never the raw IP or user agent.
+- SecuritySettingChanged: on the six `UserSecurityActivityTypes`; copy is server-owned per type.
+- Location is omitted: IP location is enriched asynchronously and is usually unavailable at send time.
 
 ## OTP payload boundary
 

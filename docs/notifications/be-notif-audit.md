@@ -81,7 +81,7 @@ Allocated in BE-NOTIF-01 so ticket branches do not collide. Values 21–23 are r
 | Ticket | Baseline | Dependency | Status target for this work |
 | --- | --- | --- | --- |
 | BE-NOTIF-01 | Partial | none | Implemented pending review (PR #97) |
-| BE-NOTIF-02 | Partial (4 of 8 producers) | 01 | Implement; follow-up reminder activation blocked on schedule decision |
+| BE-NOTIF-02 | Partial (4 of 8 producers) | 01 | Implemented pending review; follow-up reminders inactive until a schedule is configured |
 | BE-NOTIF-05 | Event exists for verified only | 01 | Implement; rejection reason omitted (no provider data) |
 | BE-NOTIF-06 | Missing | 01 | Implement |
 | BE-NOTIF-08 | Missing | 01, product/legal policy | Implement classification, preferences and dispatch-time enforcement; signed unsubscribe deferred (no shared key ring) |

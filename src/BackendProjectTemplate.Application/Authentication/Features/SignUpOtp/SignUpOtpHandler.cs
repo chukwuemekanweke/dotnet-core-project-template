@@ -106,6 +106,7 @@ public sealed class SignUpOtpHandler(
         }, cancellationToken);
         await eventPublisher.PublishAsync(new UserSignInSuccessful(request.IpAddress, request.UserAgent)
         {
+            SignInMethod = UserSignInMethods.EmailConfirmation,
             StakeholderId = stakeholder.Id,
             FlowId = request.ActorContext.FlowId,
             OccuredAt = now

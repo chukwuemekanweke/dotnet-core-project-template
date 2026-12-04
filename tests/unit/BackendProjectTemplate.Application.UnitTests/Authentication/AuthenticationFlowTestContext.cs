@@ -245,7 +245,9 @@ internal sealed class AuthenticationFlowTestContext
         StakeholderResolver,
         CustomTelemetryContext,
         UnitOfWork,
-        SessionService);
+        SessionService,
+        EventPublisher,
+        Clock);
     public ChangePasswordHandler CreateChangePasswordHandler() => new(
         IdentityService,
         StakeholderReadModelRepository,
