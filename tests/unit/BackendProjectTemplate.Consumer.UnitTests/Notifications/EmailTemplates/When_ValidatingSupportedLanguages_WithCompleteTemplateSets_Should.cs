@@ -13,6 +13,8 @@ public sealed class When_ValidatingSupportedLanguages_WithCompleteTemplateSets_S
         "ConfirmEmail.html",
         "EmailConfirmationFollowUp.html",
         "Invoice.html",
+        "KycRejected.html",
+        "KycVerified.html",
         "PasswordResetSuccessful.html",
         "ResetPassword.html",
         "SecuritySettingChanged.html",

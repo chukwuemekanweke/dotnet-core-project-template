@@ -111,6 +111,10 @@ the inbox).
 - SecuritySettingChanged: on the six `UserSecurityActivityTypes`; copy is server-owned per type.
 - Location is omitted: IP location is enriched asynchronously and is usually unavailable at send time.
 
+KYC: `StakeholderKycVerified`/`StakeholderKycRejected` produce KycVerified/KycRejected, with the
+notification ID derived from the verification attempt and a tenant check against the stakeholder. The
+rejected email shows no reason (none is available) and links to `/verification`, since retry is always allowed.
+
 ## OTP payload boundary
 
 OTP values still cross the transactional outbox, broker, possible dead-letter path and inbox in the

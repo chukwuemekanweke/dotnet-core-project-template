@@ -20,6 +20,8 @@ code_refs:
     - src/BackendProjectTemplate.WebAPI/Features/Kyc/**
     - src/BackendProjectTemplate.Contracts/Events/KycWebhookReceived.cs
     - src/BackendProjectTemplate.Contracts/Events/StakeholderKycVerified.cs
+    - src/BackendProjectTemplate.Contracts/Events/StakeholderKycRejected.cs
+    - src/BackendProjectTemplate.Consumer/Kyc/StakeholderKyc*Handler.cs
     - src/BackendProjectTemplate.Consumer/Kyc/**
     - src/BackendProjectTemplate.Jobs/Kyc/**
     - tests/unit/BackendProjectTemplate.Domain.UnitTests/Kyc/**
@@ -71,6 +73,12 @@ The first transition to Verified marks the stakeholder and appends `StakeholderK
 outbox in the same unit of work. `VerifiedEventPublishedAtUtc` is the durable logical-publication guard. The
 verification PostgreSQL row version makes concurrent webhook and reconciliation attempts conflict, so only one
 transaction can commit the transition, guard and event.
+
+The transition to Rejected appends `StakeholderKycRejected` in the same unit of work, from both the webhook
+handler and reconciliation. No extra guard column is needed: a rejected attempt is not active, so
+`ApplyProviderResult` cannot transition it again. The event carries no provider decision details; the
+provider supplies no customer-safe reason. The Consumer turns both events into emails keyed to the
+verification attempt (see [[notifications]]).
 
 ## Reconciliation
 

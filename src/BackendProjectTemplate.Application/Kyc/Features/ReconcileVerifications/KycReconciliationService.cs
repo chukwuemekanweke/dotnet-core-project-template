@@ -116,6 +116,19 @@ public sealed class KycReconciliationService(
             }
         }
 
+        if (verification.Status == KycVerificationStatus.Rejected && previousStatus != KycVerificationStatus.Rejected)
+        {
+            await eventPublisher.PublishAsync(
+                new StakeholderKycRejected
+                {
+                    TenantId = verification.TenantId,
+                    StakeholderId = verification.StakeholderId,
+                    KycVerificationId = verification.Id,
+                    OccuredAt = now
+                },
+                cancellationToken);
+        }
+
         return verification.Status != previousStatus;
     }
 }

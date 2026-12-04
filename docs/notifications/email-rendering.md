@@ -37,6 +37,7 @@ All URLs are validated once, at startup. `EmailPortalLinkResolver` builds the ba
 | `SecuritySettingsUrl` | user | `/security` |
 | `SecureAccountUrl`, `ResetPasswordUrl` | user | `/forgot-password` |
 | `ContinueSetupUrl` | user | `/confirm-email` |
+| `VerificationUrl` | user | `/verification` |
 | `AdminPortalUrl` | admin | `/` |
 
 A route is added here only when the frontend page exists. A CTA whose route does not exist is omitted from the template instead of linking to a placeholder.

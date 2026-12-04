@@ -17,7 +17,8 @@ internal static class EmailPortalLinkResolver
             ["SecuritySettingsUrl"] = "security",
             ["SecureAccountUrl"] = "forgot-password",
             ["ResetPasswordUrl"] = "forgot-password",
-            ["ContinueSetupUrl"] = "confirm-email"
+            ["ContinueSetupUrl"] = "confirm-email",
+            ["VerificationUrl"] = "verification"
         };
 
     /// <remarks>Options are validated at startup; this only builds URLs from those validated values.</remarks>
