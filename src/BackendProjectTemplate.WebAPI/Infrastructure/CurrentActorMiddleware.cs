@@ -1,6 +1,7 @@
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
 using System.Security.Claims;
@@ -33,7 +34,8 @@ public sealed class CurrentActorMiddleware(RequestDelegate next)
                     {
                         Status = StatusCodes.Status400BadRequest,
                         Title = "Missing tenant identifier",
-                        Detail = "The X-Tenant-Id header is required."
+                        Detail = "The X-Tenant-Id header is required.",
+                        Extensions = { [ApiProblemDetailsEnricher.CodeExtension] = ApiErrorCodes.TenantHeaderRequired }
                     }
                 });
                 return;

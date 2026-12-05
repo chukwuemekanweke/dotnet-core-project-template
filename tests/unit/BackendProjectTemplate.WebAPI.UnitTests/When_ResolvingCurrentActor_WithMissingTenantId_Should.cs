@@ -28,6 +28,9 @@ public sealed class When_ResolvingCurrentActor_WithMissingTenantId_Should
 
         nextWasCalled.ShouldBeFalse();
         httpContext.Response.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
-        await problemDetailsService.Received(1).WriteAsync(Arg.Any<ProblemDetailsContext>());
+        await problemDetailsService.Received(1).WriteAsync(Arg.Is<ProblemDetailsContext>(context =>
+            context.ProblemDetails.Status == StatusCodes.Status400BadRequest &&
+            context.ProblemDetails.Title == "Missing tenant identifier" &&
+            (string?)context.ProblemDetails.Extensions["code"] == "tenant_header_required"));
     }
 }
