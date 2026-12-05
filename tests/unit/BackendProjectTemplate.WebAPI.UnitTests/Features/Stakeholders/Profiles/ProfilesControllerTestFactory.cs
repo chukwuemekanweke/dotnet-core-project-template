@@ -49,6 +49,6 @@ internal static class ProfilesControllerTestFactory
                 TimeProvider.System),
             new UpdateProfileHandler(stakeholderRepository, customTelemetryContext, unitOfWork),
             currentActor,
-            logger ?? NullLogger<ProfilesController>.Instance);
+            logger ?? NullLogger<ProfilesController>.Instance).WithHttpContext();
     }
 }

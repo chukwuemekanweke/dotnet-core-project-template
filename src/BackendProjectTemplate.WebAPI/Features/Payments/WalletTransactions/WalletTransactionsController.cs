@@ -4,6 +4,7 @@ using BackendProjectTemplate.Application.Payments.Features.GetStakeholderWalletT
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -31,7 +32,7 @@ public sealed class WalletTransactionsController(
         var validationResult = await validator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var result = await handler.HandleAsync(
@@ -56,7 +57,7 @@ public sealed class WalletTransactionsController(
         var validationResult = await topUpDetailValidator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var result = await topUpDetailHandler.HandleAsync(
@@ -67,7 +68,10 @@ public sealed class WalletTransactionsController(
 
         return result.Status switch
         {
-            GetStakeholderWalletTopUpTransactionDetailStatus.NotFound => NotFound(result.Error ?? "Wallet top-up transaction not found."),
+            GetStakeholderWalletTopUpTransactionDetailStatus.NotFound => ApiProblem.NotFound(
+                HttpContext,
+                PaymentErrorCodes.WalletTransactionNotFound,
+                result.Error ?? "Wallet top-up transaction not found."),
             _ => Ok(result.Transaction)
         };
     }

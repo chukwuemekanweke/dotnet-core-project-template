@@ -1,6 +1,6 @@
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Common.Observability;
-using Microsoft.AspNetCore.Mvc;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Mvc.Filters;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -26,29 +26,25 @@ public sealed class RequireStepUpMfaAttribute(string operation) : Attribute, IAs
 
         if (!TryResolveClaims(user, out var appUserId, out var stakeholderId, out var sessionId))
         {
-            context.Result = Problem(StatusCodes.Status403Forbidden, AuthenticationErrorCodes.MfaProofInvalid,
-                "Step-up MFA authorization invalid", "The step-up authorization could not be validated.");
+            context.Result = ApiProblem.Forbidden(context.HttpContext, AuthenticationErrorCodes.MfaProofInvalid, "The step-up authorization could not be validated.", "Step-up MFA authorization invalid");
             return;
         }
 
         var appUser = await identityService.FindByIdAsync(appUserId);
         if (appUser is null || appUser.IsDeleted)
         {
-            context.Result = Problem(StatusCodes.Status403Forbidden, AuthenticationErrorCodes.MfaProofInvalid,
-                "Step-up MFA authorization invalid", "The step-up authorization could not be validated.");
+            context.Result = ApiProblem.Forbidden(context.HttpContext, AuthenticationErrorCodes.MfaProofInvalid, "The step-up authorization could not be validated.", "Step-up MFA authorization invalid");
             return;
         }
         if (!await identityService.GetTwoFactorEnabledAsync(appUser))
         {
-            context.Result = Problem(StatusCodes.Status403Forbidden, AuthenticationErrorCodes.MfaEnrollmentRequired,
-                "MFA enrollment required", "Enroll an authenticator before performing this operation.");
+            context.Result = ApiProblem.Forbidden(context.HttpContext, AuthenticationErrorCodes.MfaEnrollmentRequired, "Enroll an authenticator before performing this operation.", "MFA enrollment required");
             return;
         }
 
         if (!context.HttpContext.Request.Headers.TryGetValue(HeaderName, out var header) || header.Count != 1)
         {
-            context.Result = Problem(StatusCodes.Status403Forbidden, AuthenticationErrorCodes.MfaVerificationRequired,
-                "Step-up MFA verification required", "A fresh step-up MFA authorization is required.");
+            context.Result = ApiProblem.Forbidden(context.HttpContext, AuthenticationErrorCodes.MfaVerificationRequired, "A fresh step-up MFA authorization is required.", "Step-up MFA verification required");
             return;
         }
 
@@ -62,15 +58,13 @@ public sealed class RequireStepUpMfaAttribute(string operation) : Attribute, IAs
         }
         catch (JsonException)
         {
-            context.Result = Problem(StatusCodes.Status403Forbidden, AuthenticationErrorCodes.MfaProofInvalid,
-                "Step-up MFA authorization invalid", "The protected request could not be fingerprinted.");
+            context.Result = ApiProblem.Forbidden(context.HttpContext, AuthenticationErrorCodes.MfaProofInvalid, "The protected request could not be fingerprinted.", "Step-up MFA authorization invalid");
             return;
         }
 
         if (fingerprint is null)
         {
-            context.Result = Problem(StatusCodes.Status403Forbidden, AuthenticationErrorCodes.MfaOperationMismatch,
-                "Step-up MFA operation mismatch", "The proof does not match this operation.");
+            context.Result = ApiProblem.Forbidden(context.HttpContext, AuthenticationErrorCodes.MfaOperationMismatch, "The proof does not match this operation.", "Step-up MFA operation mismatch");
             return;
         }
 
@@ -93,8 +87,7 @@ public sealed class RequireStepUpMfaAttribute(string operation) : Attribute, IAs
             logger.LogError(exception, "Step-up MFA proof store failed closed for operation {Operation}", operation);
             telemetry.AddCustomEvent(Observability.EventNames.Authentication.StepUpMfaProofStoreFailed,
                 AdditionalProperties(stakeholderId, sessionId, operation));
-            context.Result = Problem(StatusCodes.Status403Forbidden, AuthenticationErrorCodes.MfaProofInvalid,
-                "Step-up MFA authorization unavailable", "The step-up authorization could not be validated.");
+            context.Result = ApiProblem.Forbidden(context.HttpContext, AuthenticationErrorCodes.MfaProofInvalid, "The step-up authorization could not be validated.", "Step-up MFA authorization unavailable");
             return;
         }
 
@@ -102,15 +95,11 @@ public sealed class RequireStepUpMfaAttribute(string operation) : Attribute, IAs
         {
             context.Result = status switch
             {
-                StepUpMfaProofConsumptionStatus.Expired => Problem(StatusCodes.Status403Forbidden,
-                    AuthenticationErrorCodes.MfaProofExpired, "Step-up MFA proof expired", "Verify MFA again and retry."),
-                StepUpMfaProofConsumptionStatus.AlreadyConsumed => Problem(StatusCodes.Status403Forbidden,
-                    AuthenticationErrorCodes.MfaProofConsumed, "Step-up MFA proof already consumed", "Verify MFA again and retry."),
+                StepUpMfaProofConsumptionStatus.Expired => ApiProblem.Forbidden(context.HttpContext, AuthenticationErrorCodes.MfaProofExpired, "Verify MFA again and retry.", "Step-up MFA proof expired"),
+                StepUpMfaProofConsumptionStatus.AlreadyConsumed => ApiProblem.Forbidden(context.HttpContext, AuthenticationErrorCodes.MfaProofConsumed, "Verify MFA again and retry.", "Step-up MFA proof already consumed"),
                 StepUpMfaProofConsumptionStatus.OperationMismatch or StepUpMfaProofConsumptionStatus.RequestMismatch =>
-                    Problem(StatusCodes.Status403Forbidden, AuthenticationErrorCodes.MfaOperationMismatch,
-                        "Step-up MFA operation mismatch", "The proof does not match this request."),
-                _ => Problem(StatusCodes.Status403Forbidden, AuthenticationErrorCodes.MfaProofInvalid,
-                    "Step-up MFA proof invalid", "The step-up authorization could not be validated.")
+                    ApiProblem.Forbidden(context.HttpContext, AuthenticationErrorCodes.MfaOperationMismatch, "The proof does not match this request.", "Step-up MFA operation mismatch"),
+                _ => ApiProblem.Forbidden(context.HttpContext, AuthenticationErrorCodes.MfaProofInvalid, "The step-up authorization could not be validated.", "Step-up MFA proof invalid")
             };
             return;
         }
@@ -131,9 +120,6 @@ public sealed class RequireStepUpMfaAttribute(string operation) : Attribute, IAs
             Guid.TryParse(principal.FindFirst(JwtRegisteredClaimNames.Sid)?.Value ??
                 principal.FindFirst(ClaimTypes.Sid)?.Value, out sessionId);
     }
-
-    private static ObjectResult Problem(int status, string code, string title, string detail) =>
-        AuthenticationProblemDetails.Create(status, code, title, detail);
 
     private static Dictionary<string, string> AdditionalProperties(Guid stakeholderId, Guid sessionId, string operation) =>
         new()

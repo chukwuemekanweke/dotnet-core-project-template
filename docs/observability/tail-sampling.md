@@ -51,7 +51,7 @@ This repository does not provision or encode Adaptive Traces policy in code or `
 
 Sampling reads span telemetry, not log severity, so handlers must mark spans correctly for the `errors` policy (and Adaptive Traces' equivalent) to work:
 
-- `GlobalExceptionHandler` marks `Activity.Current` with `ActivityStatusCode.Error` and records the exception on the span before writing the friendly `ProblemDetails` response. `logger.LogError` alone does not affect sampling.
+- `GlobalExceptionHandler` marks `Activity.Current` with `ActivityStatusCode.Error` and records the exception on the span before writing the `internal_error` problem response. `logger.LogError` alone does not affect sampling.
 - `RabbitMqOutboxMessageDispatcher` and `BaseMessageHandler` (Consumer) mark their own `outbox_publish` / `{Message}_process` activities as `Error` and record the exception when dispatch or message handling fails, then rethrow so retry semantics are unchanged.
 
 ## Distributed trace continuity
@@ -61,5 +61,7 @@ Sampling reads span telemetry, not log severity, so handlers must mark spans cor
 - `TraceId` is the OpenTelemetry trace identifier, propagated via `Activity`.
 - `correlation_id` is the request/message correlation identifier.
 - `flow.id` is the customer-journey identifier (see `docs/observability/authentication-events.md`).
+
+WebAPI request spans carry `correlation_id` and `flow.id` as attributes, set by `CurrentActorMiddleware` from the same values the request uses everywhere else. Problem responses return them as `traceId` (`Activity.TraceId`, 32 hex characters, omitted when no trace is active), `correlationId` and `flowId`; see `docs/architecture/api-error-contract.md`. An incoming `X-Flow-Id` is only reused when it is at most 128 characters of `A-Z a-z 0-9 . _ : -`, otherwise a new id is generated.
 
 The existing propagation chain is unchanged: `OutboxWriter` stores `Activity.Current?.Id`, `RabbitMqOutboxMessageDispatcher` starts the `outbox_publish` producer activity parented by that stored ID (so it keeps the same `TraceId` as the original request), and the RabbitMQ publisher/subscriber `ActivitySource`s carry trace context over the wire to the Consumer's `BaseMessageHandler` activity.

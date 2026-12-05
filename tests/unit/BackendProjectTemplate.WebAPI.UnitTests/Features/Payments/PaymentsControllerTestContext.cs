@@ -69,7 +69,7 @@ internal sealed class PaymentsControllerTestContext
             CreateActivatePaymentProviderHandler(),
             CreateListPaymentProvidersHandler(),
             new SetPaymentProviderActivationValidator(),
-            currentActor);
+            currentActor).WithHttpContext();
     }
 
     public ListPaymentProvidersHandler CreateListPaymentProvidersHandler() =>

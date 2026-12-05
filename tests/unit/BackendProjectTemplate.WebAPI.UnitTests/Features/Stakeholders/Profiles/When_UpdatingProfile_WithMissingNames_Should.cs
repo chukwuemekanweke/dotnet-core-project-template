@@ -3,8 +3,7 @@ using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using BackendProjectTemplate.WebAPI.Features.Stakeholders.Profiles;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
+using Microsoft.AspNetCore.Http;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Stakeholders.Profiles;
 
@@ -26,6 +25,6 @@ public sealed class When_UpdatingProfile_WithMissingNames_Should
 
         var result = await sut.UpdateProfile(new UpdateProfileRequest(string.Empty, string.Empty), CancellationToken.None);
 
-        result.ShouldBeOfType<BadRequestObjectResult>();
+        result.ShouldBeProblem(StatusCodes.Status400BadRequest, "invalid_profile");
     }
 }

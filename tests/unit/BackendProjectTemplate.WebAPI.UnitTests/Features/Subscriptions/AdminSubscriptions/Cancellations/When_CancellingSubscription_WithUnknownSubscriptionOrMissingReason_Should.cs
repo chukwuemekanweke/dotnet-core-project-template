@@ -1,7 +1,5 @@
 using BackendProjectTemplate.WebAPI.Features.Subscriptions.AdminSubscriptions;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Subscriptions.AdminSubscriptions.Cancellations;
 
@@ -18,8 +16,8 @@ public sealed class When_CancellingSubscription_WithUnknownSubscriptionOrMissing
         var periodEnd = await controller.CancelAtPeriodEnd(Guid.CreateVersion7(), valid, CancellationToken.None);
         var missingReason = await controller.CancelImmediately(Guid.CreateVersion7(), valid with { Reason = "" }, CancellationToken.None);
 
-        immediate.Result.ShouldBeOfType<ObjectResult>().StatusCode.ShouldBe(StatusCodes.Status404NotFound);
-        periodEnd.Result.ShouldBeOfType<ObjectResult>().StatusCode.ShouldBe(StatusCodes.Status404NotFound);
-        missingReason.Result.ShouldBeOfType<BadRequestObjectResult>();
+        immediate.Result.ShouldBeProblem(StatusCodes.Status404NotFound, "subscription_not_found");
+        periodEnd.Result.ShouldBeProblem(StatusCodes.Status404NotFound, "subscription_not_found");
+        missingReason.Result.ShouldBeValidationProblem();
     }
 }

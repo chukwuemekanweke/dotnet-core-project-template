@@ -60,5 +60,6 @@ public sealed class When_SigningIn_WithLockedAccount_Should
         var details = problem.Value.ShouldBeOfType<ProblemDetails>();
         details.Detail.ShouldBe(
             $"The account is locked until {DateTimeFormatter.FormatHumanReadableUtc(lockedUntilUtc, context.Clock.GetUtcNow())}.");
+        details.Extensions["code"].ShouldBe("account_locked");
     }
 }

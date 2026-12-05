@@ -4,6 +4,7 @@ using BackendProjectTemplate.Application.Authentication.Features.GoogleSignUp;
 using BackendProjectTemplate.Application.Authentication.Features.SignUp;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.RateLimiting;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
@@ -33,7 +34,7 @@ public sealed class RegistrationsController(
         var validationResult = await validator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var command = new SignUpCommand(
@@ -43,7 +44,7 @@ public sealed class RegistrationsController(
             request.CountryId,
             request.FirstName,
             request.LastName,
-            HttpContext?.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+            HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
             ActorContext.FromAnonymousActor(currentActor),
             request.Language);
 
@@ -51,16 +52,21 @@ public sealed class RegistrationsController(
 
         return result.Status switch
         {
-            SignUpStatus.DuplicateEmail => Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Email already exists",
-                detail: "An account with this email address already exists."),
-            SignUpStatus.ValidationFailed => BadRequest(new ValidationProblemDetails(
-                new Dictionary<string, string[]>(result.ValidationErrors ?? new Dictionary<string, string[]>()))),
-            SignUpStatus.CountryMismatch => Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Country does not match request location",
-                detail: "The selected country does not match the country resolved from the request IP address."),
+            SignUpStatus.DuplicateEmail => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status409Conflict,
+                AuthenticationErrorCodes.EmailAlreadyRegistered,
+                "An account with this email address already exists.",
+                "Email already exists"),
+            SignUpStatus.ValidationFailed => ApiProblem.Validation(
+                HttpContext,
+                new Dictionary<string, string[]>(result.ValidationErrors ?? new Dictionary<string, string[]>())),
+            SignUpStatus.CountryMismatch => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status400BadRequest,
+                AuthenticationErrorCodes.CountryMismatch,
+                "The selected country does not match the country resolved from the request IP address.",
+                "Country does not match request location"),
             _ => Accepted((string?)null, new SignUpResponse(
                 request.Email,
                 "The sign-up request has been accepted. The account verification OTP will be sent shortly.",
@@ -81,7 +87,7 @@ public sealed class RegistrationsController(
         var validationResult = await googleSignUpValidator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var result = await googleSignUpHandler.HandleAsync(
@@ -90,40 +96,59 @@ public sealed class RegistrationsController(
                 request.CountryId,
                 request.FirstName,
                 request.LastName,
-                HttpContext?.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
                 ActorContext.FromAnonymousActor(currentActor),
                 request.Language,
-                HttpContext?.Request.Headers.UserAgent.ToString() ?? string.Empty),
+                HttpContext.Request.Headers.UserAgent.ToString() ?? string.Empty),
             cancellationToken);
 
         return result.Status switch
         {
-            GoogleSignUpStatus.DuplicateEmail => Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Email already exists",
-                detail: "An account with this email address already exists."),
-            GoogleSignUpStatus.DuplicateGoogleAccount => Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Google account already linked",
-                detail: "This Google account is already linked to another user."),
-            GoogleSignUpStatus.ValidationFailed => BadRequest(new ValidationProblemDetails(
-                new Dictionary<string, string[]>(result.ValidationErrors ?? new Dictionary<string, string[]>()))),
-            GoogleSignUpStatus.CountryMismatch => Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Country does not match request location",
-                detail: "The selected country does not match the country resolved from the request IP address."),
-            GoogleSignUpStatus.GoogleFlowInvalid => AuthenticationProblemDetails.Create(
-                StatusCodes.Status400BadRequest, AuthenticationErrorCodes.GoogleFlowInvalid,
-                "Invalid Google flow", "The Google authentication flow is invalid."),
-            GoogleSignUpStatus.GoogleFlowExpired => AuthenticationProblemDetails.Create(
-                StatusCodes.Status410Gone, AuthenticationErrorCodes.GoogleFlowExpired,
-                "Google flow expired", "The Google authentication flow has expired."),
-            GoogleSignUpStatus.GoogleFlowConsumed => AuthenticationProblemDetails.Create(
-                StatusCodes.Status409Conflict, AuthenticationErrorCodes.GoogleFlowConsumed,
-                "Google flow consumed", "The Google authentication flow has already been used."),
-            GoogleSignUpStatus.EmailVerificationRequired => AuthenticationProblemDetails.Create(
-                StatusCodes.Status403Forbidden, AuthenticationErrorCodes.EmailVerificationRequired,
-                "Email verification required", "Confirm the account email before signing in.",
+            GoogleSignUpStatus.DuplicateEmail => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status409Conflict,
+                AuthenticationErrorCodes.EmailAlreadyRegistered,
+                "An account with this email address already exists.",
+                "Email already exists"),
+            GoogleSignUpStatus.DuplicateGoogleAccount => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status409Conflict,
+                AuthenticationErrorCodes.GoogleAccountAlreadyLinked,
+                "This Google account is already linked to another user.",
+                "Google account already linked"),
+            GoogleSignUpStatus.ValidationFailed => ApiProblem.Validation(
+                HttpContext,
+                new Dictionary<string, string[]>(result.ValidationErrors ?? new Dictionary<string, string[]>())),
+            GoogleSignUpStatus.CountryMismatch => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status400BadRequest,
+                AuthenticationErrorCodes.CountryMismatch,
+                "The selected country does not match the country resolved from the request IP address.",
+                "Country does not match request location"),
+            GoogleSignUpStatus.GoogleFlowInvalid => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status400BadRequest,
+                AuthenticationErrorCodes.GoogleFlowInvalid,
+                "The Google authentication flow is invalid.",
+                "Invalid Google flow"),
+            GoogleSignUpStatus.GoogleFlowExpired => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status410Gone,
+                AuthenticationErrorCodes.GoogleFlowExpired,
+                "The Google authentication flow has expired.",
+                "Google flow expired"),
+            GoogleSignUpStatus.GoogleFlowConsumed => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status409Conflict,
+                AuthenticationErrorCodes.GoogleFlowConsumed,
+                "The Google authentication flow has already been used.",
+                "Google flow consumed"),
+            GoogleSignUpStatus.EmailVerificationRequired => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status403Forbidden,
+                AuthenticationErrorCodes.EmailVerificationRequired,
+                "Confirm the account email before signing in.",
+                "Email verification required",
                 new Dictionary<string, object?>
                 {
                     ["email"] = result.Email

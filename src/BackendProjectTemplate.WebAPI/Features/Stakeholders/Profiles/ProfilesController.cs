@@ -5,6 +5,7 @@ using BackendProjectTemplate.Application.Stakeholders.Features.GetProfile;
 using BackendProjectTemplate.Application.Stakeholders.Features.UpdateProfile;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -34,7 +35,7 @@ public sealed class ProfilesController(
             logger.LogError(
                 "Unable to resolve the authenticated stakeholder from ActorId {ActorId}.",
                 currentActor.ActorId);
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         }
 
         var actorContext = new ActorContext(
@@ -50,8 +51,8 @@ public sealed class ProfilesController(
         return result.Status switch
         {
             GetProfileStatus.Success => Ok(result.Profile),
-            GetProfileStatus.NotAuthenticated => Unauthorized(),
-            _ => NotFound()
+            GetProfileStatus.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            _ => ApiProblem.NotFound(HttpContext, StakeholderErrorCodes.StakeholderNotFound, "The stakeholder was not found.")
         };
     }
 
@@ -70,9 +71,11 @@ public sealed class ProfilesController(
 
         return result.Status switch
         {
-            UpdateProfileStatus.NotAuthenticated => Unauthorized(),
-            UpdateProfileStatus.StakeholderNotFound => NotFound(),
-            UpdateProfileStatus.ValidationFailed => BadRequest(result.Error ?? "Invalid profile payload."),
+            UpdateProfileStatus.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            UpdateProfileStatus.StakeholderNotFound =>
+                ApiProblem.NotFound(HttpContext, StakeholderErrorCodes.StakeholderNotFound, "The stakeholder was not found."),
+            UpdateProfileStatus.ValidationFailed =>
+                ApiProblem.BadRequest(HttpContext, StakeholderErrorCodes.InvalidProfile, result.Error ?? "Invalid profile payload."),
             _ => NoContent()
         };
     }
@@ -96,9 +99,11 @@ public sealed class ProfilesController(
 
         return result.Status switch
         {
-            CreateAvatarUploadStatus.NotAuthenticated => Unauthorized(),
-            CreateAvatarUploadStatus.StakeholderNotFound => NotFound(),
-            CreateAvatarUploadStatus.InvalidFile => BadRequest(result.Error ?? "Invalid avatar file."),
+            CreateAvatarUploadStatus.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            CreateAvatarUploadStatus.StakeholderNotFound =>
+                ApiProblem.NotFound(HttpContext, StakeholderErrorCodes.StakeholderNotFound, "The stakeholder was not found."),
+            CreateAvatarUploadStatus.InvalidFile =>
+                ApiProblem.BadRequest(HttpContext, StakeholderErrorCodes.InvalidAvatar, result.Error ?? "Invalid avatar file."),
             _ => Ok(new CreateAvatarUploadResponse(
                 result.UploadId!.Value,
                 result.UploadUrl!,
@@ -124,12 +129,17 @@ public sealed class ProfilesController(
 
         return result.Status switch
         {
-            CompleteAvatarUploadStatus.NotAuthenticated => Unauthorized(),
-            CompleteAvatarUploadStatus.StakeholderNotFound => NotFound(),
-            CompleteAvatarUploadStatus.UploadNotFound => NotFound(),
-            CompleteAvatarUploadStatus.Expired => BadRequest(result.Error ?? "Avatar upload has expired."),
-            CompleteAvatarUploadStatus.InvalidFile => BadRequest(result.Error ?? "Invalid avatar upload."),
-            CompleteAvatarUploadStatus.UploadChanged => Conflict(result.Error ?? "Avatar upload changed during validation."),
+            CompleteAvatarUploadStatus.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            CompleteAvatarUploadStatus.StakeholderNotFound =>
+                ApiProblem.NotFound(HttpContext, StakeholderErrorCodes.StakeholderNotFound, "The stakeholder was not found."),
+            CompleteAvatarUploadStatus.UploadNotFound =>
+                ApiProblem.NotFound(HttpContext, StakeholderErrorCodes.AvatarUploadNotFound, "The avatar upload was not found."),
+            CompleteAvatarUploadStatus.Expired =>
+                ApiProblem.BadRequest(HttpContext, StakeholderErrorCodes.AvatarUploadExpired, result.Error ?? "Avatar upload has expired."),
+            CompleteAvatarUploadStatus.InvalidFile =>
+                ApiProblem.BadRequest(HttpContext, StakeholderErrorCodes.InvalidAvatar, result.Error ?? "Invalid avatar upload."),
+            CompleteAvatarUploadStatus.UploadChanged =>
+                ApiProblem.Conflict(HttpContext, StakeholderErrorCodes.AvatarUploadChanged, result.Error ?? "Avatar upload changed during validation."),
             _ => Ok(new CompleteAvatarUploadResponse(result.AvatarUrl!))
         };
     }

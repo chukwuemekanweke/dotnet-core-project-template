@@ -1,7 +1,6 @@
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using BackendProjectTemplate.WebAPI.Infrastructure;
-using Microsoft.AspNetCore.Http;
 using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests;
@@ -19,13 +18,12 @@ public sealed class When_ResolvingCurrentActor_WithoutTenantId_OnExcludedPath_Sh
     [InlineData("/api/v1/payments/webhooks/credo")]
     [InlineData("/api/v1/payments/webhooks/safehaven")]
     [InlineData("/api/v1/email-notifications/webhooks/mailtrap")]
+    [InlineData("/api/v1/webhooks/kycaid")]
     public async Task AllowRequest(string path)
     {
         var currentActorAccessor = Substitute.For<ICurrentActorAccessor>();
         var stakeholderRepository = Substitute.For<IStakeholderReadModelRepository>();
-        var problemDetailsService = Substitute.For<IProblemDetailsService>();
-        var httpContext = new DefaultHttpContext();
-        httpContext.Request.Path = path;
+        var httpContext = CurrentActorMiddlewareTestContext.CreateControllerRequest(path);
 
         var nextWasCalled = false;
         var sut = new CurrentActorMiddleware(_ =>
@@ -34,9 +32,8 @@ public sealed class When_ResolvingCurrentActor_WithoutTenantId_OnExcludedPath_Sh
             return Task.CompletedTask;
         });
 
-        await sut.InvokeAsync(httpContext, currentActorAccessor, stakeholderRepository, problemDetailsService);
+        await sut.InvokeAsync(httpContext, currentActorAccessor, stakeholderRepository, CurrentActorMiddlewareTestContext.CreateTelemetryContext());
 
         nextWasCalled.ShouldBeTrue();
-        await problemDetailsService.DidNotReceive().WriteAsync(Arg.Any<ProblemDetailsContext>());
     }
 }

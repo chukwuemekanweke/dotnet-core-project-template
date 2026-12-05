@@ -3,6 +3,7 @@ using BackendProjectTemplate.Application.Authentication.Features.RequestEmailCon
 using BackendProjectTemplate.Application.Authentication.Features.SignUpOtp;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.RateLimiting;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
@@ -32,7 +33,7 @@ public sealed class EmailConfirmationsController(
         var validationResult = await validator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var command = new SignUpOtpCommand(
@@ -52,10 +53,12 @@ public sealed class EmailConfirmationsController(
                 result.Tokens.RefreshToken.Value,
                 result.Tokens.RefreshToken.ExpiresAtUtc,
                 "Bearer")),
-            _ => Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Unable to confirm email",
-                detail: "The confirmation request is invalid, expired, already completed, or unavailable.")
+            _ => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status400BadRequest,
+                AuthenticationErrorCodes.EmailConfirmationFailed,
+                "The confirmation request is invalid, expired, already completed, or unavailable.",
+                "Unable to confirm email")
         };
     }
 
@@ -69,7 +72,7 @@ public sealed class EmailConfirmationsController(
         var validationResult = await requestEmailConfirmationOtpValidator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var result = await requestEmailConfirmationOtpHandler.HandleAsync(

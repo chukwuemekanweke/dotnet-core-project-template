@@ -3,6 +3,7 @@ using BackendProjectTemplate.Application.Stakeholders.Features.GetPreferences;
 using BackendProjectTemplate.Application.Stakeholders.Features.UpdatePreferences;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -30,8 +31,8 @@ public sealed class PreferencesController(
         return result.Status switch
         {
             GetPreferencesStatus.Success => Ok(result.Preferences),
-            GetPreferencesStatus.NotAuthenticated => Unauthorized(),
-            _ => NotFound()
+            GetPreferencesStatus.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            _ => ApiProblem.NotFound(HttpContext, StakeholderErrorCodes.StakeholderNotFound, "The stakeholder was not found.")
         };
     }
 
@@ -55,9 +56,10 @@ public sealed class PreferencesController(
         return result.Status switch
         {
             UpdatePreferencesStatus.Success => NoContent(),
-            UpdatePreferencesStatus.NotAuthenticated => Unauthorized(),
-            UpdatePreferencesStatus.StakeholderNotFound => NotFound(),
-            _ => BadRequest("Theme or language is not supported.")
+            UpdatePreferencesStatus.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            UpdatePreferencesStatus.StakeholderNotFound =>
+                ApiProblem.NotFound(HttpContext, StakeholderErrorCodes.StakeholderNotFound, "The stakeholder was not found."),
+            _ => ApiProblem.BadRequest(HttpContext, StakeholderErrorCodes.UnsupportedPreference, "Theme or language is not supported.")
         };
     }
 }

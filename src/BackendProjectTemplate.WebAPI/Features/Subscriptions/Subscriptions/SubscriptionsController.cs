@@ -10,6 +10,7 @@ using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Subscriptions;
 using BackendProjectTemplate.Domain.Subscriptions.Exceptions;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -43,13 +44,14 @@ public sealed class SubscriptionsController(
         var validation = await purchaseValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         if (idempotencyKey == Guid.Empty)
         {
-            ModelState.AddModelError("Idempotency-Key", "A non-empty Idempotency-Key header is required.");
-            return BadRequest(new ValidationProblemDetails(ModelState));
+            return ApiProblem.Validation(
+                HttpContext,
+                new Dictionary<string, string[]> { ["Idempotency-Key"] = ["A non-empty Idempotency-Key header is required."] });
         }
 
         _ = Enum.TryParse<BillingAccountOwnerType>(request.BillingAccountOwnerType, true, out var ownerType);
@@ -67,13 +69,19 @@ public sealed class SubscriptionsController(
                     ActorContext.FromCurrentActor(currentActor)),
                 cancellationToken);
         }
-        catch (SubscriptionEntitlementConflictException exception)
+        catch (SubscriptionEntitlementConflictException)
         {
-            return Problem(exception.Message, statusCode: StatusCodes.Status409Conflict);
+            return ApiProblem.Conflict(
+                HttpContext,
+                SubscriptionErrorCodes.EntitlementConflict,
+                "The billing account already holds or has reserved a subscription entitlement.");
         }
-        catch (SubscriptionPurchaseIdempotencyKeyReusedException exception)
+        catch (SubscriptionPurchaseIdempotencyKeyReusedException)
         {
-            return Problem(exception.Message, statusCode: StatusCodes.Status409Conflict);
+            return ApiProblem.Conflict(
+                HttpContext,
+                SubscriptionErrorCodes.IdempotencyKeyReused,
+                "The idempotency key was already used for a different subscription purchase request.");
         }
 
         return Ok(new PurchaseSubscriptionResponse(
@@ -101,7 +109,7 @@ public sealed class SubscriptionsController(
         var validation = await ownerValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         _ = Enum.TryParse<BillingAccountOwnerType>(request.BillingAccountOwnerType, true, out var ownerType);
@@ -111,7 +119,9 @@ public sealed class SubscriptionsController(
                 ownerType,
                 ActorContext.FromCurrentActor(currentActor)),
             cancellationToken);
-        return result is null ? NotFound() : Ok(result);
+        return result is null
+            ? ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.SubscriptionPurchaseNotFound, "The subscription purchase was not found.")
+            : Ok(result);
     }
 
     [HttpGet("billing-history")]
@@ -124,7 +134,7 @@ public sealed class SubscriptionsController(
         var validation = await billingHistoryValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         _ = Enum.TryParse<BillingAccountOwnerType>(request.BillingAccountOwnerType, true, out var ownerType);
@@ -147,14 +157,16 @@ public sealed class SubscriptionsController(
         var validation = await ownerValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         _ = Enum.TryParse<BillingAccountOwnerType>(request.BillingAccountOwnerType, true, out var ownerType);
         var result = await currentHandler.HandleAsync(
             new GetCurrentSubscriptionCommand(ownerType, ActorContext.FromCurrentActor(currentActor)),
             cancellationToken);
-        return result is null ? NotFound() : Ok(result);
+        return result is null
+            ? ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.SubscriptionNotFound, "No current subscription was found.")
+            : Ok(result);
     }
 
     [HttpPost("current/cancellation-at-period-end")]
@@ -167,13 +179,15 @@ public sealed class SubscriptionsController(
         var validation = await ownerValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         _ = Enum.TryParse<BillingAccountOwnerType>(request.BillingAccountOwnerType, true, out var ownerType);
         var result = await cancellationHandler.HandleAsync(
             new CancelSubscriptionAtPeriodEndCommand(ownerType, ActorContext.FromCurrentActor(currentActor)),
             cancellationToken);
-        return result.Found ? Ok(result) : NotFound();
+        return result.Found
+            ? Ok(result)
+            : ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.SubscriptionNotFound, "No current subscription was found.");
     }
 }

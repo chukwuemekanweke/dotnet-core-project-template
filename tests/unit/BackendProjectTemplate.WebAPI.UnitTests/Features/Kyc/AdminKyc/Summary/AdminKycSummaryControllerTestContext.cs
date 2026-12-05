@@ -14,10 +14,10 @@ internal sealed class AdminKycSummaryControllerTestContext
     public TimeProvider Clock { get; } = Substitute.For<TimeProvider>();
 
     public AdminKycController CreateController() =>
-        new(
+        new AdminKycController(
             new ListAdminKycVerificationsValidator(),
             new ListAdminKycVerificationsHandler(Repository),
             new GetAdminKycVerificationDetailHandler(Repository),
             new GetAdminKycSummaryValidator(),
-            new GetAdminKycSummaryHandler(Repository, Clock));
+            new GetAdminKycSummaryHandler(Repository, Clock)).WithHttpContext();
 }

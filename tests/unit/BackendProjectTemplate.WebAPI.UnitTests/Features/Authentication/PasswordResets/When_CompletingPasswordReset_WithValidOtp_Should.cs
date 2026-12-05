@@ -37,7 +37,7 @@ public sealed class When_CompletingPasswordReset_WithValidOtp_Should
             context.CreateCompletePasswordResetHandler(),
             validator,
             completeValidator,
-            context.CurrentActor);
+            context.CurrentActor).WithHttpContext();
 
         var result = await sut.Complete(request, CancellationToken.None);
 

@@ -1,3 +1,4 @@
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.OpenApi;
 
@@ -33,6 +34,7 @@ public static class ServiceCollectionExtensions
 
                     return Task.CompletedTask;
                 });
+                options.AddDocumentTransformer<ApiProblemDetailsOpenApiDocumentTransformer>();
             });
         }
 

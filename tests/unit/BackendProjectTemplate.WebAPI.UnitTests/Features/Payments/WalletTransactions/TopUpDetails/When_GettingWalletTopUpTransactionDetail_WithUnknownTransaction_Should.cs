@@ -1,7 +1,6 @@
 using BackendProjectTemplate.Domain.Payments.ReadModels;
 using BackendProjectTemplate.WebAPI.Features.Payments.WalletTransactions;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
+using Microsoft.AspNetCore.Http;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Payments.WalletTransactions.TopUpDetails;
 
@@ -26,10 +25,10 @@ public sealed class When_GettingWalletTopUpTransactionDetail_WithUnknownTransact
             new GetStakeholderWalletTransactionsValidator(),
             context.CreateGetStakeholderWalletTopUpTransactionDetailHandler(),
             new GetStakeholderWalletTopUpTransactionDetailValidator(),
-            context.CurrentActor);
+            context.CurrentActor).WithHttpContext();
 
         var result = await sut.GetTopUpDetail(new GetStakeholderWalletTopUpTransactionDetailRequest(Guid.CreateVersion7()), CancellationToken.None);
 
-        result.Result.ShouldBeOfType<NotFoundObjectResult>();
+        result.Result.ShouldBeProblem(StatusCodes.Status404NotFound, "wallet_transaction_not_found");
     }
 }

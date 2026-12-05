@@ -1,7 +1,5 @@
 using BackendProjectTemplate.WebAPI.Features.Subscriptions.AdminSubscriptionPlans;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Subscriptions.AdminSubscriptionPlans;
 
@@ -28,13 +26,13 @@ public sealed class When_ManagingSubscriptionPlans_WithInvalidOrUnknownPlans_Sho
         var missingUpdate = await controller.Update(Guid.CreateVersion7(), new UpdateSubscriptionPlanRequest("Gold", [new("Monthly", 1000m)]), CancellationToken.None);
         var missingActivation = await controller.SetActivation(Guid.CreateVersion7(), new SetSubscriptionPlanActivationRequest(false), CancellationToken.None);
 
-        badInterval.Result.ShouldBeOfType<BadRequestObjectResult>();
-        fractionalPrice.Result.ShouldBeOfType<BadRequestObjectResult>();
-        badCode.Result.ShouldBeOfType<BadRequestObjectResult>();
-        noPrices.Result.ShouldBeOfType<BadRequestObjectResult>();
-        duplicateInterval.Result.ShouldBeOfType<BadRequestObjectResult>();
-        blankFeature.Result.ShouldBeOfType<BadRequestObjectResult>();
-        missingUpdate.Result.ShouldBeOfType<ObjectResult>().StatusCode.ShouldBe(StatusCodes.Status404NotFound);
-        missingActivation.Result.ShouldBeOfType<ObjectResult>().StatusCode.ShouldBe(StatusCodes.Status404NotFound);
+        badInterval.Result.ShouldBeValidationProblem();
+        fractionalPrice.Result.ShouldBeValidationProblem();
+        badCode.Result.ShouldBeValidationProblem();
+        noPrices.Result.ShouldBeValidationProblem();
+        duplicateInterval.Result.ShouldBeValidationProblem();
+        blankFeature.Result.ShouldBeValidationProblem();
+        missingUpdate.Result.ShouldBeProblem(StatusCodes.Status404NotFound, "subscription_plan_not_found");
+        missingActivation.Result.ShouldBeProblem(StatusCodes.Status404NotFound, "subscription_plan_not_found");
     }
 }

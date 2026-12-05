@@ -10,6 +10,7 @@ using BackendProjectTemplate.Application.Authentication.Features.RenamePasskey;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.RateLimiting;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -49,10 +50,10 @@ public sealed class PasskeysController(
     {
         var validation = await createOptionsValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
 
         if (!TryGetAuthenticatedIdentity(out var appUserId, out var stakeholderId, out var tenantId))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
 
         var result = await createRegistrationOptionsHandler.HandleAsync(
             new CreatePasskeyRegistrationOptionsCommand(appUserId, stakeholderId, tenantId, request.Name),
@@ -71,28 +72,43 @@ public sealed class PasskeysController(
         var validation = await completeValidator.ValidateAsync(request, cancellationToken);
 
         if (!validation.IsValid)
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
 
         if (!TryGetAuthenticatedIdentity(out var appUserId, out var stakeholderId, out var tenantId))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
 
         var result = await completeRegistrationHandler.HandleAsync(
             new CompletePasskeyRegistrationCommand(
                 appUserId, stakeholderId, tenantId, request.FlowToken, request.Credential.GetRawText(),
-                HttpContext?.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-                HttpContext?.Request.Headers.UserAgent.ToString() ?? string.Empty),
+                HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                HttpContext.Request.Headers.UserAgent.ToString() ?? string.Empty),
             cancellationToken);
 
         return result.Status switch
         {
             PasskeyOperationStatus.Success => StatusCode(StatusCodes.Status201Created, Map(result.Passkey!)),
-            PasskeyOperationStatus.ExpiredFlow => Problem(statusCode: StatusCodes.Status410Gone,
-                title: "Passkey registration expired", detail: "The passkey registration flow has expired."),
-            PasskeyOperationStatus.ConsumedFlow or PasskeyOperationStatus.DuplicateCredential =>
-                Conflict(new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = "Passkey conflict",
-                    Detail = "The passkey flow or credential has already been used." }),
-            _ => Problem(statusCode: StatusCodes.Status400BadRequest,
-                title: "Invalid passkey registration", detail: "The passkey registration could not be validated.")
+            PasskeyOperationStatus.ExpiredFlow => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status410Gone,
+                AuthenticationErrorCodes.PasskeyFlowExpired,
+                "The passkey registration flow has expired.",
+                "Passkey registration expired"),
+            PasskeyOperationStatus.ConsumedFlow => ApiProblem.Conflict(
+                HttpContext,
+                AuthenticationErrorCodes.PasskeyFlowConsumed,
+                "The passkey flow or credential has already been used.",
+                "Passkey conflict"),
+            PasskeyOperationStatus.DuplicateCredential => ApiProblem.Conflict(
+                HttpContext,
+                AuthenticationErrorCodes.PasskeyAlreadyRegistered,
+                "The passkey flow or credential has already been used.",
+                "Passkey conflict"),
+            _ => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status400BadRequest,
+                AuthenticationErrorCodes.InvalidPasskeyRegistration,
+                "The passkey registration could not be validated.",
+                "Invalid passkey registration")
         };
     }
 
@@ -103,7 +119,11 @@ public sealed class PasskeysController(
     public async Task<ActionResult<PasskeyOptionsResponse>> CreateAuthenticationOptions(CancellationToken cancellationToken)
     {
         if (!currentActor.TenantId.HasValue || currentActor.TenantId.Value == Guid.Empty)
-            return BadRequest();
+            return ApiProblem.BadRequest(
+                HttpContext,
+                ApiErrorCodes.TenantHeaderRequired,
+                "A valid X-Tenant-Id header is required.",
+                "Missing tenant identifier");
 
         var result = await createAuthenticationOptionsHandler.HandleAsync(
             new CreatePasskeyAuthenticationOptionsCommand(currentActor.TenantId.Value), cancellationToken);
@@ -121,9 +141,13 @@ public sealed class PasskeysController(
     {
         var validation = await completeValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         if (!currentActor.TenantId.HasValue || currentActor.TenantId.Value == Guid.Empty)
-            return BadRequest();
+            return ApiProblem.BadRequest(
+                HttpContext,
+                ApiErrorCodes.TenantHeaderRequired,
+                "A valid X-Tenant-Id header is required.",
+                "Missing tenant identifier");
         var result = await completeSignInHandler.HandleAsync(new CompletePasskeySignInCommand(
             currentActor.TenantId.Value,
             request.FlowToken,
@@ -144,18 +168,42 @@ public sealed class PasskeysController(
                 AuthenticationOutcomes.TwoFactorRequired,
                 Challenge: result.Challenge!.Token,
                 ChallengeExpiresAtUtc: result.Challenge.ExpiresAtUtc)),
-            CompletePasskeySignInStatus.ExpiredFlow => Problem(statusCode: StatusCodes.Status410Gone,
-                title: "Passkey sign-in expired", detail: "The passkey sign-in flow has expired."),
-            CompletePasskeySignInStatus.ConsumedFlow => Problem(statusCode: StatusCodes.Status409Conflict,
-                title: "Passkey sign-in consumed", detail: "The passkey sign-in flow has already been used."),
-            CompletePasskeySignInStatus.AccountLocked => Problem(statusCode: StatusCodes.Status423Locked,
-                title: "Account locked", detail: "The account is currently locked."),
-            CompletePasskeySignInStatus.EmailNotVerified => Problem(statusCode: StatusCodes.Status403Forbidden,
-                title: "Email verification required", detail: "The account email must be verified before signing in."),
-            CompletePasskeySignInStatus.TenantMismatch => Problem(statusCode: StatusCodes.Status403Forbidden,
-                title: "Tenant mismatch", detail: "The passkey does not belong to this tenant."),
-            _ => Problem(statusCode: StatusCodes.Status401Unauthorized,
-                title: "Invalid passkey", detail: "The passkey assertion is invalid.")
+            CompletePasskeySignInStatus.ExpiredFlow => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status410Gone,
+                AuthenticationErrorCodes.PasskeyFlowExpired,
+                "The passkey sign-in flow has expired.",
+                "Passkey sign-in expired"),
+            CompletePasskeySignInStatus.ConsumedFlow => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status409Conflict,
+                AuthenticationErrorCodes.PasskeyFlowConsumed,
+                "The passkey sign-in flow has already been used.",
+                "Passkey sign-in consumed"),
+            CompletePasskeySignInStatus.AccountLocked => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status423Locked,
+                AuthenticationErrorCodes.AccountLocked,
+                "The account is currently locked.",
+                "Account locked"),
+            CompletePasskeySignInStatus.EmailNotVerified => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status403Forbidden,
+                AuthenticationErrorCodes.EmailVerificationRequired,
+                "The account email must be verified before signing in.",
+                "Email verification required"),
+            CompletePasskeySignInStatus.TenantMismatch => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status403Forbidden,
+                AuthenticationErrorCodes.PasskeyTenantMismatch,
+                "The passkey does not belong to this tenant.",
+                "Tenant mismatch"),
+            _ => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status401Unauthorized,
+                AuthenticationErrorCodes.InvalidPasskey,
+                "The passkey assertion is invalid.",
+                "Invalid passkey")
         };
     }
 
@@ -166,7 +214,7 @@ public sealed class PasskeysController(
     public async Task<ActionResult<IReadOnlyList<PasskeyResponse>>> List(CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedIdentity(out var appUserId, out var stakeholderId, out var tenantId))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         var result = await listHandler.HandleAsync(
             new ListPasskeysQuery(appUserId, stakeholderId, tenantId), cancellationToken);
         return result is null ? Forbid() : Ok(result.Select(Map).ToArray());
@@ -185,17 +233,20 @@ public sealed class PasskeysController(
     {
         var validation = await renameValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         if (!TryGetAuthenticatedIdentity(out var appUserId, out var stakeholderId, out var tenantId))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         var result = await renameHandler.HandleAsync(
             new RenamePasskeyCommand(appUserId, stakeholderId, tenantId, credentialId, request.Name),
             cancellationToken);
         return result switch
         {
             PasskeyOperationStatus.Success => NoContent(),
-            PasskeyOperationStatus.NotFound => NotFound(),
-            _ => Problem(statusCode: StatusCodes.Status500InternalServerError,
+            PasskeyOperationStatus.NotFound =>
+                ApiProblem.NotFound(HttpContext, AuthenticationErrorCodes.PasskeyNotFound, "The passkey was not found."),
+            _ => ApiProblem.InternalServerError(
+                HttpContext,
+                ApiErrorCodes.InternalError,
                 title: "Unable to rename passkey")
         };
     }
@@ -209,21 +260,24 @@ public sealed class PasskeysController(
     public async Task<IActionResult> Remove(string credentialId, CancellationToken cancellationToken)
     {
         if (!TryGetAuthenticatedIdentity(out var appUserId, out var stakeholderId, out var tenantId))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         var result = await removeHandler.HandleAsync(
             new RemovePasskeyCommand(
                 appUserId,
                 stakeholderId,
                 tenantId,
                 credentialId,
-                HttpContext?.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-                HttpContext?.Request.Headers.UserAgent.ToString() ?? string.Empty),
+                HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                HttpContext.Request.Headers.UserAgent.ToString() ?? string.Empty),
             cancellationToken);
         return result switch
         {
             PasskeyOperationStatus.Success => NoContent(),
-            PasskeyOperationStatus.NotFound => NotFound(),
-            _ => Problem(statusCode: StatusCodes.Status500InternalServerError,
+            PasskeyOperationStatus.NotFound =>
+                ApiProblem.NotFound(HttpContext, AuthenticationErrorCodes.PasskeyNotFound, "The passkey was not found."),
+            _ => ApiProblem.InternalServerError(
+                HttpContext,
+                ApiErrorCodes.InternalError,
                 title: "Unable to remove passkey")
         };
     }

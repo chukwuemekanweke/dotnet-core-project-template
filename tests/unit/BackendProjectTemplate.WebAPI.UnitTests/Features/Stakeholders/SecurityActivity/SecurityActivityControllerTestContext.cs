@@ -11,5 +11,5 @@ internal sealed class SecurityActivityControllerTestContext
     public ICurrentActor CurrentActor { get; } = Substitute.For<ICurrentActor>();
 
     public SecurityActivityController CreateController() =>
-        new(new GetSecurityActivityHistoryHandler(Repository), new GetSecurityActivityValidator(), CurrentActor);
+        new SecurityActivityController(new GetSecurityActivityHistoryHandler(Repository), new GetSecurityActivityValidator(), CurrentActor).WithHttpContext();
 }

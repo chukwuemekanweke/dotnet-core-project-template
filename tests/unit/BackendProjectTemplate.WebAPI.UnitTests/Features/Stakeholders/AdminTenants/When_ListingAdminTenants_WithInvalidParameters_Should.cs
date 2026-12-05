@@ -1,5 +1,4 @@
 using BackendProjectTemplate.WebAPI.Features.Stakeholders.AdminTenants;
-using Microsoft.AspNetCore.Mvc;
 using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Stakeholders.AdminTenants;
@@ -22,8 +21,7 @@ public sealed class When_ListingAdminTenants_WithInvalidParameters_Should
 
         var result = await context.CreateController().List(request, CancellationToken.None);
 
-        var badRequest = result.Result.ShouldBeOfType<BadRequestObjectResult>();
-        badRequest.Value.ShouldBeOfType<ValidationProblemDetails>().Errors.Keys.ShouldContain(invalidField);
+        result.Result.ShouldBeValidationProblem().Errors.Keys.ShouldContain(invalidField);
         await context.Repository.DidNotReceiveWithAnyArgs().ListAsync(default!, default);
     }
 }

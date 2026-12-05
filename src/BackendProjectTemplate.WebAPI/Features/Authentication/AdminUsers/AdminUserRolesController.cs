@@ -6,6 +6,7 @@ using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.StepUpMfa;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -29,7 +30,9 @@ public sealed class AdminUserRolesController(
         CancellationToken cancellationToken)
     {
         var result = await getHandler.HandleAsync(new GetAdminUserRolesQuery(userId), cancellationToken);
-        return result is null ? NotFound() : Ok(result);
+        return result is null
+            ? ApiProblem.NotFound(HttpContext, AuthenticationErrorCodes.UserNotFound, "The user was not found.")
+            : Ok(result);
     }
 
     [HttpPut("{roleName}")]
@@ -60,8 +63,8 @@ public sealed class AdminUserRolesController(
         CancellationToken cancellationToken)
     {
         var validation = await validator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid) return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
-        if (!AdminUserControllerSupport.TryGetActorUserId(User, out var actorUserId)) return Unauthorized();
+        if (!validation.IsValid) return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
+        if (!AdminUserControllerSupport.TryGetActorUserId(User, out var actorUserId)) return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
 
         var actorContext = AdminUserControllerSupport.ActorContext(currentActor);
         var result = assign

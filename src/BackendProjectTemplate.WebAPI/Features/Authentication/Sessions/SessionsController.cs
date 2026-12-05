@@ -12,6 +12,7 @@ using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.RateLimiting;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -48,7 +49,7 @@ public sealed class SessionsController(
     public async Task<ActionResult<IReadOnlyList<ActiveSessionResponse>>> GetSessions(CancellationToken cancellationToken)
     {
         if (!TryGetSessionIdentity(out var stakeholderId, out var currentSessionId))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
 
         var sessions = await listSessionsHandler.HandleAsync(
             new ListSessionsQuery(stakeholderId, currentSessionId), cancellationToken);
@@ -67,7 +68,7 @@ public sealed class SessionsController(
     public async Task<IActionResult> DeleteOtherSessions(CancellationToken cancellationToken)
     {
         if (!TryGetSessionIdentity(out var stakeholderId, out var currentSessionId))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
 
         await revokeOtherSessionsHandler.HandleAsync(
             new RevokeOtherSessionsCommand(currentSessionId, stakeholderId), cancellationToken);
@@ -82,12 +83,12 @@ public sealed class SessionsController(
     public async Task<IActionResult> DeleteSession(Guid sessionId, CancellationToken cancellationToken)
     {
         if (!TryGetSessionIdentity(out var stakeholderId, out _))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
 
         var revoked = await revokeSessionHandler.HandleAsync(
             new RevokeSessionCommand(sessionId, stakeholderId), cancellationToken);
         if (!revoked)
-            return NotFound();
+            return ApiProblem.NotFound(HttpContext, AuthenticationErrorCodes.SessionNotFound, "The session was not found.");
 
         return NoContent();
     }
@@ -106,7 +107,7 @@ public sealed class SessionsController(
         var validationResult = await validator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var command = new SignInCommand(
@@ -131,20 +132,26 @@ public sealed class SessionsController(
                 AuthenticationOutcomes.TwoFactorRequired,
                 Challenge: result.Challenge!.Token,
                 ChallengeExpiresAtUtc: result.Challenge.ExpiresAtUtc)),
-            SignInStatus.EmailNotVerified => Problem(
-                statusCode: StatusCodes.Status403Forbidden,
-                title: "Email not verified",
-                detail: "Verify the sign-up OTP before attempting to sign in."),
-            SignInStatus.AccountLocked => Problem(
-                statusCode: StatusCodes.Status423Locked,
-                title: "Account locked",
-                detail: result.LockedUntilUtc.HasValue
+            SignInStatus.EmailNotVerified => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status403Forbidden,
+                AuthenticationErrorCodes.EmailVerificationRequired,
+                "Verify the sign-up OTP before attempting to sign in.",
+                "Email not verified"),
+            SignInStatus.AccountLocked => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status423Locked,
+                AuthenticationErrorCodes.AccountLocked,
+                result.LockedUntilUtc.HasValue
                     ? $"The account is locked until {DateTimeFormatter.FormatHumanReadableUtc(result.LockedUntilUtc.Value, timeProvider.GetUtcNow())}."
-                    : "The account is currently locked."),
-            _ => Problem(
-                statusCode: StatusCodes.Status401Unauthorized,
-                title: "Invalid credentials",
-                detail: "The supplied email or password is invalid.")
+                    : "The account is currently locked.",
+                "Account locked"),
+            _ => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status401Unauthorized,
+                AuthenticationErrorCodes.InvalidCredentials,
+                "The supplied email or password is invalid.",
+                "Invalid credentials")
         };
     }
 
@@ -162,7 +169,7 @@ public sealed class SessionsController(
         var validationResult = await googleSignInValidator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var result = await googleSignInHandler.HandleAsync(
@@ -189,29 +196,50 @@ public sealed class SessionsController(
                 ChallengeExpiresAtUtc: result.Challenge.ExpiresAtUtc)),
             GoogleSignInStatus.LinkRequired => Ok(new GoogleSignInResponse(AuthenticationOutcomes.LinkRequired)),
             GoogleSignInStatus.RegistrationRequired => Ok(new GoogleSignInResponse(AuthenticationOutcomes.RegistrationRequired)),
-            GoogleSignInStatus.InvalidGoogleCredential => AuthenticationProblemDetails.Create(
-                StatusCodes.Status401Unauthorized, AuthenticationErrorCodes.InvalidGoogleCredential,
-                "Invalid Google credential", "The supplied Google identity token is invalid or expired."),
-            GoogleSignInStatus.GoogleFlowInvalid => AuthenticationProblemDetails.Create(
-                StatusCodes.Status400BadRequest, AuthenticationErrorCodes.GoogleFlowInvalid,
-                "Invalid Google flow", "The Google authentication flow is invalid."),
-            GoogleSignInStatus.GoogleFlowExpired => AuthenticationProblemDetails.Create(
-                StatusCodes.Status410Gone, AuthenticationErrorCodes.GoogleFlowExpired,
-                "Google flow expired", "The Google authentication flow has expired."),
-            GoogleSignInStatus.GoogleFlowConsumed => AuthenticationProblemDetails.Create(
-                StatusCodes.Status409Conflict, AuthenticationErrorCodes.GoogleFlowConsumed,
-                "Google flow consumed", "The Google authentication flow has already been used."),
-            GoogleSignInStatus.EmailVerificationRequired => AuthenticationProblemDetails.Create(
-                StatusCodes.Status403Forbidden, AuthenticationErrorCodes.EmailVerificationRequired,
-                "Email verification required", "The linked account email must be verified before signing in."),
-            GoogleSignInStatus.AccountLocked => AuthenticationProblemDetails.Create(
-                StatusCodes.Status423Locked, AuthenticationErrorCodes.AccountLocked, "Account locked",
+            GoogleSignInStatus.InvalidGoogleCredential => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status401Unauthorized,
+                AuthenticationErrorCodes.InvalidGoogleCredential,
+                "The supplied Google identity token is invalid or expired.",
+                "Invalid Google credential"),
+            GoogleSignInStatus.GoogleFlowInvalid => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status400BadRequest,
+                AuthenticationErrorCodes.GoogleFlowInvalid,
+                "The Google authentication flow is invalid.",
+                "Invalid Google flow"),
+            GoogleSignInStatus.GoogleFlowExpired => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status410Gone,
+                AuthenticationErrorCodes.GoogleFlowExpired,
+                "The Google authentication flow has expired.",
+                "Google flow expired"),
+            GoogleSignInStatus.GoogleFlowConsumed => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status409Conflict,
+                AuthenticationErrorCodes.GoogleFlowConsumed,
+                "The Google authentication flow has already been used.",
+                "Google flow consumed"),
+            GoogleSignInStatus.EmailVerificationRequired => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status403Forbidden,
+                AuthenticationErrorCodes.EmailVerificationRequired,
+                "The linked account email must be verified before signing in.",
+                "Email verification required"),
+            GoogleSignInStatus.AccountLocked => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status423Locked,
+                AuthenticationErrorCodes.AccountLocked,
                 result.LockedUntilUtc.HasValue
                     ? $"The account is locked until {DateTimeFormatter.FormatHumanReadableUtc(result.LockedUntilUtc.Value, timeProvider.GetUtcNow())}."
-                    : "The account is currently locked."),
-            _ => AuthenticationProblemDetails.Create(
-                StatusCodes.Status401Unauthorized, AuthenticationErrorCodes.InvalidGoogleCredential,
-                "Google sign-in failed", "The Google sign-in request could not be completed.")
+                    : "The account is currently locked.",
+                "Account locked"),
+            _ => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status401Unauthorized,
+                AuthenticationErrorCodes.InvalidGoogleCredential,
+                "The Google sign-in request could not be completed.",
+                "Google sign-in failed")
         };
     }
 
@@ -232,7 +260,7 @@ public sealed class SessionsController(
     {
         var validation = await twoFactorValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
 
         var method = request.VerificationMethod == "authenticator"
             ? TwoFactorVerificationMethod.Authenticator
@@ -250,29 +278,50 @@ public sealed class SessionsController(
                 result.Tokens.RefreshToken.Value,
                 result.Tokens.RefreshToken.ExpiresAtUtc,
                 "Bearer")),
-            CompleteTwoFactorChallengeStatus.InvalidCode => AuthenticationProblemDetails.Create(
-                StatusCodes.Status401Unauthorized, AuthenticationErrorCodes.InvalidTwoFactorCode,
-                "Invalid two-factor code", "The supplied two-factor code is invalid."),
-            CompleteTwoFactorChallengeStatus.ExpiredChallenge => AuthenticationProblemDetails.Create(
-                StatusCodes.Status410Gone, AuthenticationErrorCodes.TwoFactorChallengeExpired,
-                "Two-factor challenge expired", "The two-factor challenge has expired."),
-            CompleteTwoFactorChallengeStatus.ConsumedChallenge => AuthenticationProblemDetails.Create(
-                StatusCodes.Status409Conflict, AuthenticationErrorCodes.TwoFactorChallengeConsumed,
-                "Two-factor challenge consumed", "The two-factor challenge has already been used."),
-            CompleteTwoFactorChallengeStatus.ExhaustedChallenge => AuthenticationProblemDetails.Create(
-                StatusCodes.Status410Gone, AuthenticationErrorCodes.TwoFactorChallengeExhausted,
-                "Two-factor challenge exhausted", "The two-factor challenge has no attempts remaining."),
-            CompleteTwoFactorChallengeStatus.AccountLocked => AuthenticationProblemDetails.Create(
-                StatusCodes.Status423Locked, AuthenticationErrorCodes.AccountLocked, "Account locked",
+            CompleteTwoFactorChallengeStatus.InvalidCode => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status401Unauthorized,
+                AuthenticationErrorCodes.InvalidTwoFactorCode,
+                "The supplied two-factor code is invalid.",
+                "Invalid two-factor code"),
+            CompleteTwoFactorChallengeStatus.ExpiredChallenge => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status410Gone,
+                AuthenticationErrorCodes.TwoFactorChallengeExpired,
+                "The two-factor challenge has expired.",
+                "Two-factor challenge expired"),
+            CompleteTwoFactorChallengeStatus.ConsumedChallenge => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status409Conflict,
+                AuthenticationErrorCodes.TwoFactorChallengeConsumed,
+                "The two-factor challenge has already been used.",
+                "Two-factor challenge consumed"),
+            CompleteTwoFactorChallengeStatus.ExhaustedChallenge => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status410Gone,
+                AuthenticationErrorCodes.TwoFactorChallengeExhausted,
+                "The two-factor challenge has no attempts remaining.",
+                "Two-factor challenge exhausted"),
+            CompleteTwoFactorChallengeStatus.AccountLocked => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status423Locked,
+                AuthenticationErrorCodes.AccountLocked,
                 result.LockedUntilUtc.HasValue
                     ? $"The account is locked until {DateTimeFormatter.FormatHumanReadableUtc(result.LockedUntilUtc.Value, timeProvider.GetUtcNow())}."
-                    : "The account is currently locked."),
-            CompleteTwoFactorChallengeStatus.EmailNotVerified => AuthenticationProblemDetails.Create(
-                StatusCodes.Status403Forbidden, AuthenticationErrorCodes.EmailVerificationRequired,
-                "Email verification required", "The account email must be verified before signing in."),
-            _ => AuthenticationProblemDetails.Create(
-                StatusCodes.Status400BadRequest, AuthenticationErrorCodes.TwoFactorChallengeInvalid,
-                "Invalid two-factor challenge", "The two-factor challenge is invalid.")
+                    : "The account is currently locked.",
+                "Account locked"),
+            CompleteTwoFactorChallengeStatus.EmailNotVerified => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status403Forbidden,
+                AuthenticationErrorCodes.EmailVerificationRequired,
+                "The account email must be verified before signing in.",
+                "Email verification required"),
+            _ => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status400BadRequest,
+                AuthenticationErrorCodes.TwoFactorChallengeInvalid,
+                "The two-factor challenge is invalid.",
+                "Invalid two-factor challenge")
         };
     }
 
@@ -291,7 +340,7 @@ public sealed class SessionsController(
         var validationResult = await refreshSessionValidator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var result = await refreshSessionHandler.HandleAsync(
@@ -310,20 +359,26 @@ public sealed class SessionsController(
                 result.Tokens.RefreshToken.Value,
                 result.Tokens.RefreshToken.ExpiresAtUtc,
                 "Bearer")),
-            RefreshSessionStatus.EmailNotVerified => Problem(
-                statusCode: StatusCodes.Status403Forbidden,
-                title: "Email not verified",
-                detail: "The linked account email must be verified before attempting to refresh the session."),
-            RefreshSessionStatus.AccountLocked => Problem(
-                statusCode: StatusCodes.Status423Locked,
-                title: "Account locked",
-                detail: result.LockedUntilUtc.HasValue
+            RefreshSessionStatus.EmailNotVerified => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status403Forbidden,
+                AuthenticationErrorCodes.EmailVerificationRequired,
+                "The linked account email must be verified before attempting to refresh the session.",
+                "Email not verified"),
+            RefreshSessionStatus.AccountLocked => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status423Locked,
+                AuthenticationErrorCodes.AccountLocked,
+                result.LockedUntilUtc.HasValue
                     ? $"The account is locked until {DateTimeFormatter.FormatHumanReadableUtc(result.LockedUntilUtc.Value, timeProvider.GetUtcNow())}."
-                    : "The account is currently locked."),
-            _ => Problem(
-                statusCode: StatusCodes.Status401Unauthorized,
-                title: "Invalid refresh token",
-                detail: "The supplied refresh token is invalid, expired, or no longer active.")
+                    : "The account is currently locked.",
+                "Account locked"),
+            _ => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status401Unauthorized,
+                AuthenticationErrorCodes.InvalidRefreshToken,
+                "The supplied refresh token is invalid, expired, or no longer active.",
+                "Invalid refresh token")
         };
     }
 
@@ -338,7 +393,7 @@ public sealed class SessionsController(
         var bearerToken = ResolveBearerToken(Request);
         if (string.IsNullOrWhiteSpace(bearerToken))
         {
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         }
 
         JwtSecurityToken jwt;
@@ -348,7 +403,7 @@ public sealed class SessionsController(
         }
         catch (ArgumentException)
         {
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         }
 
         DateTimeOffset? expiresAtUtc = jwt.ValidTo == DateTime.MinValue
@@ -356,19 +411,19 @@ public sealed class SessionsController(
             : new DateTimeOffset(DateTime.SpecifyKind(jwt.ValidTo, DateTimeKind.Utc));
         if (!expiresAtUtc.HasValue)
         {
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         }
 
         var tokenId = User.FindFirst(JwtRegisteredClaimNames.Jti)?.Value
             ?? jwt.Claims.FirstOrDefault(claim => claim.Type == JwtRegisteredClaimNames.Jti)?.Value;
         if (string.IsNullOrWhiteSpace(tokenId))
         {
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         }
 
         if (!TryGetSessionIdentity(out var stakeholderId, out var sessionId))
         {
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         }
 
         var result = await logoutSessionHandler.HandleAsync(
@@ -379,7 +434,7 @@ public sealed class SessionsController(
         return result.Status switch
         {
             LogoutSessionStatus.Success => NoContent(),
-            _ => Unauthorized()
+            _ => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.")
         };
     }
 

@@ -117,6 +117,15 @@ tenant identity as an additional stakeholder lookup key.
 For that non-authoritative-email registration path, the `email_verification_required` 403 Problem
 Details response includes the server-side flow `email` and the confirmation expiry as `retryAtUtc`;
 clients must use this continuation metadata instead of asking the user to re-enter the Google email.
+Password sign-in, session refresh and passkey sign-in failures carry the same stable codes as the Google
+flow (`invalid_credentials`, `email_verification_required`, `account_locked`), and an invalid refresh token
+returns `invalid_refresh_token`. Existing `AuthenticationErrorCodes` values and statuses are published
+contract and must not be renamed. Account-resource failures have their own codes (`user_not_found`,
+`session_not_found`, `passkey_not_found`, `email_not_found`, `email_already_registered`, `country_mismatch`,
+`invalid_otp`, `incorrect_current_password`, `two_factor_already_enabled`/`two_factor_not_enabled`,
+`passkey_*`); email confirmation collapses every failure into `email_confirmation_failed` so it never reveals
+whether an account exists. Authorization challenge/forbid bodies use `authentication_required`,
+`invalid_access_token`, `session_inactive` or `forbidden`. See [[api-error-contract]].
 
 ## Active-session and security-activity location display
 

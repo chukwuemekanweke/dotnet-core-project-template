@@ -57,6 +57,14 @@ public sealed class WhenAuthPublicRateLimitIsExceeded_Should(ContainersFixture f
             payload.Title.ShouldBe("Too many requests");
             payload.Detail.ShouldBe("Too many requests were sent in a short period. Please wait and try again.");
             payload.Status.ShouldBe(StatusCodes.Status429TooManyRequests);
+            payload.Extensions["code"]!.ToString().ShouldBe("rate_limited");
+            payload.Extensions["traceId"]!.ToString()!.ShouldMatch("^[0-9a-f]{32}$");
+            payload.Extensions["correlationId"]!.ToString().ShouldNotBeNullOrWhiteSpace();
+            payload.Extensions["flowId"]!.ToString().ShouldBe(_response.Headers.GetValues("X-Flow-Id").Single());
+            _response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
+            _response.Headers.RetryAfter.ShouldNotBeNull();
+            _response.Headers.RetryAfter.Delta.ShouldNotBeNull();
+            _response.Headers.RetryAfter.Delta.Value.ShouldBeGreaterThan(TimeSpan.Zero);
 
             return Task.CompletedTask;
         }

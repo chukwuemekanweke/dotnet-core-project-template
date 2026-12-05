@@ -12,6 +12,7 @@ using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Subscriptions;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.StepUpMfa;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -53,7 +54,7 @@ public sealed class AdminSubscriptionsController(
         var validation = await listSubscriptionsValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         return Ok(await listSubscriptionsHandler.HandleAsync(
@@ -91,11 +92,13 @@ public sealed class AdminSubscriptionsController(
         var validation = await getSubscriptionDetailValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await getSubscriptionDetailHandler.HandleAsync(new GetSubscriptionDetailCommand(id, request.HistoryLimit), cancellationToken);
-        return result is null ? NotFound() : Ok(result);
+        return result is null
+            ? ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.SubscriptionNotFound, "The subscription was not found.")
+            : Ok(result);
     }
 
     [HttpPost("allocations")]
@@ -116,7 +119,7 @@ public sealed class AdminSubscriptionsController(
         var validation = await allocateSubscriptionValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await allocateSubscriptionHandler.HandleAsync(
@@ -140,15 +143,23 @@ public sealed class AdminSubscriptionsController(
                 EndpointUrl.AdminSubscriptions.DetailV1(result.Response!.SubscriptionId),
                 result.Response),
             AllocateSubscriptionStatus.Replayed => Ok(result.Response),
-            AllocateSubscriptionStatus.PlanNotFound or AllocateSubscriptionStatus.OwnerNotFound =>
-                Problem(result.Error, statusCode: StatusCodes.Status404NotFound),
-            AllocateSubscriptionStatus.InvalidPeriod => BadRequest(new ValidationProblemDetails(
-                new Dictionary<string, string[]> { [nameof(request.EndAtUtc)] = [result.Error!] })),
-            AllocateSubscriptionStatus.BillingIntervalNotOffered => BadRequest(new ValidationProblemDetails(
-                new Dictionary<string, string[]> { [nameof(request.BillingInterval)] = [result.Error!] })),
-            AllocateSubscriptionStatus.PlanInactive or AllocateSubscriptionStatus.OwnerTenantMismatch =>
-                Problem(result.Error, statusCode: StatusCodes.Status422UnprocessableEntity),
-            _ => Problem(result.Error, statusCode: StatusCodes.Status409Conflict)
+            AllocateSubscriptionStatus.PlanNotFound =>
+                ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.SubscriptionPlanNotFound, result.Error),
+            AllocateSubscriptionStatus.OwnerNotFound =>
+                ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.BillingAccountOwnerNotFound, result.Error),
+            AllocateSubscriptionStatus.InvalidPeriod => ApiProblem.Validation(
+                HttpContext,
+                new Dictionary<string, string[]> { [nameof(request.EndAtUtc)] = [result.Error!] }),
+            AllocateSubscriptionStatus.BillingIntervalNotOffered => ApiProblem.Validation(
+                HttpContext,
+                new Dictionary<string, string[]> { [nameof(request.BillingInterval)] = [result.Error!] }),
+            AllocateSubscriptionStatus.PlanInactive =>
+                ApiProblem.UnprocessableEntity(HttpContext, SubscriptionErrorCodes.SubscriptionPlanInactive, result.Error),
+            AllocateSubscriptionStatus.OwnerTenantMismatch =>
+                ApiProblem.UnprocessableEntity(HttpContext, SubscriptionErrorCodes.OwnerTenantMismatch, result.Error),
+            AllocateSubscriptionStatus.IdempotencyKeyReused =>
+                ApiProblem.Conflict(HttpContext, SubscriptionErrorCodes.IdempotencyKeyReused, result.Error),
+            _ => ApiProblem.Conflict(HttpContext, SubscriptionErrorCodes.EntitlementConflict, result.Error)
         };
     }
 
@@ -169,7 +180,7 @@ public sealed class AdminSubscriptionsController(
         var validation = await adminSubscriptionCancellationValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await cancelSubscriptionImmediatelyHandler.HandleAsync(
@@ -178,8 +189,11 @@ public sealed class AdminSubscriptionsController(
         return result.Status switch
         {
             CancelSubscriptionImmediatelyStatus.Cancelled or CancelSubscriptionImmediatelyStatus.AlreadyCancelled => Ok(result.Subscription),
-            CancelSubscriptionImmediatelyStatus.NotFound => Problem(result.Error, statusCode: StatusCodes.Status404NotFound),
-            _ => Problem(result.Error, statusCode: StatusCodes.Status409Conflict)
+            CancelSubscriptionImmediatelyStatus.NotFound =>
+                ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.SubscriptionNotFound, result.Error),
+            CancelSubscriptionImmediatelyStatus.ConcurrencyConflict =>
+                ApiProblem.Conflict(HttpContext, SubscriptionErrorCodes.ConcurrencyConflict, result.Error),
+            _ => ApiProblem.Conflict(HttpContext, SubscriptionErrorCodes.InvalidSubscriptionState, result.Error)
         };
     }
 
@@ -200,7 +214,7 @@ public sealed class AdminSubscriptionsController(
         var validation = await adminSubscriptionCancellationValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await administrativelyCancelSubscriptionAtPeriodEndHandler.HandleAsync(
@@ -210,8 +224,11 @@ public sealed class AdminSubscriptionsController(
         {
             AdministrativelyCancelSubscriptionAtPeriodEndStatus.Scheduled or
                 AdministrativelyCancelSubscriptionAtPeriodEndStatus.AlreadyScheduled => Ok(result.Subscription),
-            AdministrativelyCancelSubscriptionAtPeriodEndStatus.NotFound => Problem(result.Error, statusCode: StatusCodes.Status404NotFound),
-            _ => Problem(result.Error, statusCode: StatusCodes.Status409Conflict)
+            AdministrativelyCancelSubscriptionAtPeriodEndStatus.NotFound =>
+                ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.SubscriptionNotFound, result.Error),
+            AdministrativelyCancelSubscriptionAtPeriodEndStatus.ConcurrencyConflict =>
+                ApiProblem.Conflict(HttpContext, SubscriptionErrorCodes.ConcurrencyConflict, result.Error),
+            _ => ApiProblem.Conflict(HttpContext, SubscriptionErrorCodes.InvalidSubscriptionState, result.Error)
         };
     }
 
@@ -232,7 +249,7 @@ public sealed class AdminSubscriptionsController(
         var validation = await retryPurchaseFulfillmentValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await retrySubscriptionPurchaseFulfillmentHandler.HandleAsync(
@@ -245,8 +262,11 @@ public sealed class AdminSubscriptionsController(
         return result.Status switch
         {
             RetrySubscriptionPurchaseFulfillmentStatus.Requested => Accepted(result),
-            RetrySubscriptionPurchaseFulfillmentStatus.NotFound => Problem(result.Error, statusCode: StatusCodes.Status404NotFound),
-            _ => Problem(result.Error, statusCode: StatusCodes.Status409Conflict)
+            RetrySubscriptionPurchaseFulfillmentStatus.NotFound =>
+                ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.SubscriptionNotFound, result.Error),
+            RetrySubscriptionPurchaseFulfillmentStatus.PaymentNotSucceeded =>
+                ApiProblem.Conflict(HttpContext, SubscriptionErrorCodes.PurchasePaymentNotSucceeded, result.Error),
+            _ => ApiProblem.Conflict(HttpContext, SubscriptionErrorCodes.PurchaseFulfillmentNotBlocked, result.Error)
         };
     }
 }
