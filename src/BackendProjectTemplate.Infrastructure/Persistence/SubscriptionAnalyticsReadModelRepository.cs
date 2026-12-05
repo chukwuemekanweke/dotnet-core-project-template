@@ -27,18 +27,10 @@ public sealed class SubscriptionAnalyticsReadModelRepository(AppReadDbContext db
         var active = ActiveAt(activities, boundaryUtc);
 
         var activeCount = await active.LongCountAsync(cancellationToken);
-        var newCount = await activities.LongCountAsync(
-            item => item.ActivatedAtUtc >= filter.FromUtc && item.ActivatedAtUtc < boundaryUtc,
-            cancellationToken);
+        var newCount = await NewIn(activities, filter).LongCountAsync(cancellationToken);
         var churnedCount = await Churned(activities, filter).LongCountAsync(cancellationToken);
-        var cancelAtPeriodEndCount = await active.LongCountAsync(
-            item => item.CancelAtPeriodEnd && item.CancellationRequestedAtUtc < boundaryUtc,
-            cancellationToken);
-        var pastDueCount = await active.LongCountAsync(
-            item => dbContext.SubscriptionPeriods
-                .Where(period => period.SubscriptionId == item.Id && period.CreatedAtUtc < boundaryUtc)
-                .Max(period => (DateTimeOffset?)period.PeriodEndUtc) < boundaryUtc,
-            cancellationToken);
+        var cancelAtPeriodEndCount = await CancellingAt(active, boundaryUtc).LongCountAsync(cancellationToken);
+        var pastDueCount = await PastDueAt(active, boundaryUtc).LongCountAsync(cancellationToken);
         var renewals = await TerminalRenewals(filter)
             .GroupBy(_ => 1)
             .Select(group => new
@@ -238,23 +230,186 @@ public sealed class SubscriptionAnalyticsReadModelRepository(AppReadDbContext db
 
     public async Task<IReadOnlyList<SubscriptionAnalyticsStatusRow>> GetStatusesAsync(
         SubscriptionAnalyticsFilter filter,
-        CancellationToken cancellationToken)
-    {
-        var subscriptionIds = ApplyFilters(dbContext.Subscriptions.AsNoTracking(), filter).Select(item => item.Id);
-        return await dbContext.SubscriptionStatusHistory.AsNoTracking()
-            .Where(history => subscriptionIds.Contains(history.SubscriptionId) &&
-                history.OccurredAtUtc <= filter.SnapshotUtc &&
-                history.Id == dbContext.SubscriptionStatusHistory
-                    .Where(candidate => candidate.SubscriptionId == history.SubscriptionId &&
-                        candidate.OccurredAtUtc <= filter.SnapshotUtc)
-                    .OrderByDescending(candidate => candidate.OccurredAtUtc)
-                    .ThenByDescending(candidate => candidate.Id)
-                    .Select(candidate => candidate.Id)
-                    .First())
+        CancellationToken cancellationToken) =>
+        await LatestStatusAt(filter)
             .GroupBy(history => history.NewStatus)
             .OrderBy(group => group.Key)
             .Select(group => new SubscriptionAnalyticsStatusRow(group.Key, group.LongCount()))
             .ToListAsync(cancellationToken);
+
+    public async Task<SubscriptionAnalyticsSubscriptionPage> ListSubscriptionsAsync(
+        SubscriptionAnalyticsSubscriptionListRequest request,
+        CancellationToken cancellationToken)
+    {
+        var filter = request.Filter;
+        var boundaryUtc = filter.ToExclusiveUtc;
+        var activities = Activities(filter);
+        var active = ActiveAt(activities, boundaryUtc);
+        var memberIds = request.Metric switch
+        {
+            SubscriptionAnalyticsMetric.Active => active.Select(item => item.Id),
+            SubscriptionAnalyticsMetric.New => NewIn(activities, filter).Select(item => item.Id),
+            SubscriptionAnalyticsMetric.Churned => Churned(activities, filter).Select(item => item.Id),
+            SubscriptionAnalyticsMetric.PastDue => PastDueAt(active, boundaryUtc).Select(item => item.Id),
+            SubscriptionAnalyticsMetric.CancelAtPeriodEnd => CancellingAt(active, boundaryUtc).Select(item => item.Id),
+            SubscriptionAnalyticsMetric.Status => LatestStatusAt(filter)
+                .Where(history => history.NewStatus == request.Status!.Value)
+                .Select(history => history.SubscriptionId),
+            _ => throw new ArgumentOutOfRangeException(nameof(request), request.Metric, "Unsupported analytics metric.")
+        };
+
+        var population = dbContext.Subscriptions.AsNoTracking().Where(item => memberIds.Contains(item.Id));
+        var totalCount = await population.LongCountAsync(cancellationToken);
+        if (request.CursorCreatedAtUtc.HasValue && request.CursorSubscriptionId.HasValue)
+        {
+            var cursorCreatedAtUtc = request.CursorCreatedAtUtc.Value;
+            var cursorSubscriptionId = request.CursorSubscriptionId.Value;
+            population = population.Where(item =>
+                item.CreatedAtUtc < cursorCreatedAtUtc ||
+                (item.CreatedAtUtc == cursorCreatedAtUtc && item.Id.CompareTo(cursorSubscriptionId) < 0));
+        }
+
+        var rows = await (
+                from subscription in population
+                join tenant in dbContext.Tenants.AsNoTracking().IgnoreQueryFilters()
+                    on subscription.TenantId equals tenant.Id
+                join account in dbContext.BillingAccounts.AsNoTracking().IgnoreQueryFilters()
+                    on subscription.BillingAccountId equals account.Id
+                join plan in dbContext.SubscriptionPlans.AsNoTracking().IgnoreQueryFilters()
+                    on subscription.PlanId equals plan.Id
+                join currency in dbContext.Currencies.AsNoTracking().IgnoreQueryFilters()
+                    on plan.CurrencyId equals currency.Id
+                from period in dbContext.SubscriptionPeriods.AsNoTracking()
+                    .Where(candidate => candidate.SubscriptionId == subscription.Id && candidate.CreatedAtUtc < boundaryUtc)
+                    .OrderByDescending(candidate => candidate.CreatedAtUtc)
+                    .ThenByDescending(candidate => candidate.PeriodStartUtc)
+                    .Take(1)
+                    .DefaultIfEmpty()
+                orderby subscription.CreatedAtUtc descending, subscription.Id descending
+                select new SubscriptionAnalyticsSubscriptionRow(
+                    subscription.Id,
+                    subscription.TenantId,
+                    tenant.Name,
+                    subscription.BillingAccountId,
+                    account.OwnerType,
+                    account.StakeholderId,
+                    account.DisplayName,
+                    subscription.PlanId,
+                    plan.Code,
+                    plan.Name,
+                    subscription.Status,
+                    plan.CurrencyId,
+                    currency.CurrencyCode,
+                    period == null ? null : (decimal?)period.Price,
+                    period == null ? null : (BillingInterval?)period.BillingInterval,
+                    period != null && period.ActivationSource == SubscriptionActivationSource.AdministrativeAllocation,
+                    subscription.CreatedAtUtc,
+                    subscription.EntitlementStartUtc,
+                    subscription.EntitlementEndUtc,
+                    subscription.CurrentPeriodEndUtc,
+                    subscription.NextBillingAtUtc,
+                    subscription.AutoRenew,
+                    subscription.CancelAtPeriodEnd,
+                    subscription.CancellationRequestedAtUtc,
+                    subscription.CancelledAtUtc,
+                    subscription.EndedAtUtc))
+            .Take(request.Limit + 1)
+            .ToListAsync(cancellationToken);
+
+        var hasMore = rows.Count > request.Limit;
+        if (hasMore)
+            rows.RemoveAt(rows.Count - 1);
+        return new SubscriptionAnalyticsSubscriptionPage(rows, hasMore, totalCount);
+    }
+
+    public async Task<SubscriptionAnalyticsRenewalPage> ListRenewalsAsync(
+        SubscriptionAnalyticsRenewalListRequest request,
+        CancellationToken cancellationToken)
+    {
+        var status = request.Outcome switch
+        {
+            SubscriptionAnalyticsRenewalOutcome.Successful => SubscriptionRenewalStatus.Fulfilled,
+            SubscriptionAnalyticsRenewalOutcome.Failed => SubscriptionRenewalStatus.Exhausted,
+            _ => throw new ArgumentOutOfRangeException(nameof(request), request.Outcome, "Unsupported renewal outcome.")
+        };
+        var population = TerminalRenewals(request.Filter).Where(item => item.Status == status);
+        var totalCount = await population.LongCountAsync(cancellationToken);
+        if (request.CursorCompletedAtUtc.HasValue && request.CursorRenewalId.HasValue)
+        {
+            var cursorCompletedAtUtc = request.CursorCompletedAtUtc.Value;
+            var cursorRenewalId = request.CursorRenewalId.Value;
+            population = population.Where(item =>
+                item.CompletedAtUtc < cursorCompletedAtUtc ||
+                (item.CompletedAtUtc == cursorCompletedAtUtc && item.Id.CompareTo(cursorRenewalId) < 0));
+        }
+
+        var attempts = dbContext.SubscriptionRenewalAttempts.AsNoTracking();
+        var rows = await (
+                from renewal in population
+                join subscription in dbContext.Subscriptions.AsNoTracking() on renewal.SubscriptionId equals subscription.Id
+                join tenant in dbContext.Tenants.AsNoTracking().IgnoreQueryFilters()
+                    on subscription.TenantId equals tenant.Id
+                join account in dbContext.BillingAccounts.AsNoTracking().IgnoreQueryFilters()
+                    on subscription.BillingAccountId equals account.Id
+                join plan in dbContext.SubscriptionPlans.AsNoTracking().IgnoreQueryFilters()
+                    on subscription.PlanId equals plan.Id
+                join currency in dbContext.Currencies.AsNoTracking().IgnoreQueryFilters()
+                    on renewal.CurrencyId equals currency.Id
+                orderby renewal.CompletedAtUtc descending, renewal.Id descending
+                select new SubscriptionAnalyticsRenewalRow(
+                    renewal.Id,
+                    renewal.SubscriptionId,
+                    subscription.TenantId,
+                    tenant.Name,
+                    account.OwnerType,
+                    account.StakeholderId,
+                    account.DisplayName,
+                    subscription.PlanId,
+                    plan.Code,
+                    plan.Name,
+                    renewal.ExpectedPrice,
+                    renewal.CurrencyId,
+                    currency.CurrencyCode,
+                    renewal.BillingInterval,
+                    renewal.Status,
+                    renewal.TargetPeriodStartUtc,
+                    renewal.TargetPeriodEndUtc,
+                    renewal.CompletedAtUtc!.Value,
+                    attempts.Count(attempt => attempt.RenewalId == renewal.Id),
+                    renewal.Status == SubscriptionRenewalStatus.Exhausted
+                        ? attempts
+                            .Where(attempt => attempt.RenewalId == renewal.Id &&
+                                attempt.Status == SubscriptionRenewalAttemptStatus.Failed)
+                            .OrderByDescending(attempt => attempt.AttemptNumber)
+                            .Select(attempt => attempt.FailureCode)
+                            .FirstOrDefault()
+                        : null,
+                    renewal.Status == SubscriptionRenewalStatus.Exhausted
+                        ? attempts
+                            .Where(attempt => attempt.RenewalId == renewal.Id &&
+                                attempt.Status == SubscriptionRenewalAttemptStatus.Failed)
+                            .OrderByDescending(attempt => attempt.AttemptNumber)
+                            .Select(attempt => attempt.FailureReason)
+                            .FirstOrDefault()
+                        : null,
+                    attempts
+                        .Where(attempt => attempt.RenewalId == renewal.Id && attempt.PaymentTransactionId != null)
+                        .OrderByDescending(attempt => attempt.AttemptNumber)
+                        .Select(attempt => attempt.PaymentTransactionId)
+                        .FirstOrDefault(),
+                    (from attempt in attempts
+                     join payment in dbContext.PaymentTransactions.AsNoTracking()
+                         on attempt.PaymentTransactionId equals payment.Id
+                     where attempt.RenewalId == renewal.Id
+                     orderby attempt.AttemptNumber descending
+                     select payment.MerchantReference).FirstOrDefault()))
+            .Take(request.Limit + 1)
+            .ToListAsync(cancellationToken);
+
+        var hasMore = rows.Count > request.Limit;
+        if (hasMore)
+            rows.RemoveAt(rows.Count - 1);
+        return new SubscriptionAnalyticsRenewalPage(rows, hasMore, totalCount);
     }
 
     /// <summary>
@@ -293,6 +448,48 @@ public sealed class SubscriptionAnalyticsReadModelRepository(AppReadDbContext db
         activities.Where(item =>
             item.ActivatedAtUtc < boundaryUtc &&
             (item.EndsAtUtc == null || item.EndsAtUtc >= boundaryUtc));
+
+    /// <summary>Activated inside the range: <c>[from, to)</c>.</summary>
+    private static IQueryable<SubscriptionActivity> NewIn(
+        IQueryable<SubscriptionActivity> activities,
+        SubscriptionAnalyticsFilter filter) =>
+        activities.Where(item => item.ActivatedAtUtc >= filter.FromUtc && item.ActivatedAtUtc < filter.ToExclusiveUtc);
+
+    /// <summary>Of <paramref name="active"/>, those whose cancellation had been requested before the boundary.</summary>
+    private static IQueryable<SubscriptionActivity> CancellingAt(
+        IQueryable<SubscriptionActivity> active,
+        DateTimeOffset boundaryUtc) =>
+        active.Where(item => item.CancelAtPeriodEnd && item.CancellationRequestedAtUtc < boundaryUtc);
+
+    /// <summary>
+    /// Of <paramref name="active"/>, those still entitled at the boundary although the latest period persisted
+    /// before it had already ended (renewal grace).
+    /// </summary>
+    private IQueryable<SubscriptionActivity> PastDueAt(
+        IQueryable<SubscriptionActivity> active,
+        DateTimeOffset boundaryUtc) =>
+        active.Where(item => dbContext.SubscriptionPeriods
+            .Where(period => period.SubscriptionId == item.Id && period.CreatedAtUtc < boundaryUtc)
+            .Max(period => (DateTimeOffset?)period.PeriodEndUtc) < boundaryUtc);
+
+    /// <summary>
+    /// The latest status transition at the snapshot of every filtered subscription that had one by then.
+    /// Cancellation at period end is a flag, not a status, so a cancelling subscription stays <c>Active</c>.
+    /// </summary>
+    private IQueryable<SubscriptionStatusHistory> LatestStatusAt(SubscriptionAnalyticsFilter filter)
+    {
+        var subscriptionIds = ApplyFilters(dbContext.Subscriptions.AsNoTracking(), filter).Select(item => item.Id);
+        return dbContext.SubscriptionStatusHistory.AsNoTracking()
+            .Where(history => subscriptionIds.Contains(history.SubscriptionId) &&
+                history.OccurredAtUtc <= filter.SnapshotUtc &&
+                history.Id == dbContext.SubscriptionStatusHistory
+                    .Where(candidate => candidate.SubscriptionId == history.SubscriptionId &&
+                        candidate.OccurredAtUtc <= filter.SnapshotUtc)
+                    .OrderByDescending(candidate => candidate.OccurredAtUtc)
+                    .ThenByDescending(candidate => candidate.Id)
+                    .Select(candidate => candidate.Id)
+                    .First());
+    }
 
     /// <summary>
     /// Subscriptions whose lifecycle ended inside the range, at their effective entitlement end, while no other

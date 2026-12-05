@@ -3,7 +3,8 @@
 CAF-BE-023 exposes five read-only, versioned endpoints below `/api/v1/admin/subscriptions/analytics`:
 `summary`, `timeline`, `renewals`, `plans` and `statuses`. All require the `subscriptions.analytics.read`
 permission (Administrator and Finance Officer). Anonymous requests return `401`, authenticated users
-without the permission `403`. The reports are cross-tenant; `tenantId` narrows a report but is not an
+without the permission `403`. CAF-FE-017 adds two record [drill-downs](#drill-downs), `subscriptions` and
+`renewal-records`, which also require `subscriptions.read`. The reports are cross-tenant; `tenantId` narrows a report but is not an
 authorization mechanism.
 
 ## Filters
@@ -231,6 +232,37 @@ statuses without subscriptions are omitted.
 
 `Active` here is the recorded status. It can differ slightly from `activeSubscriptions` for subscriptions
 whose entitlement just ended but whose expiry has not yet been processed.
+
+## Drill-downs
+
+The records behind a figure, for the admin dashboard's drill-down dialog. Both endpoints take the shared
+[filters](#filters) and require **both** `subscriptions.analytics.read` and `subscriptions.read`: aggregate
+access never grants access to individual subscriptions, and record access alone does not open analytics.
+Neither is cached.
+
+| Endpoint | Extra parameters |
+|---|---|
+| `GET subscriptions` | `metric` (`Active`, `New`, `Churned`, `PastDue`, `CancelAtPeriodEnd`, `Status`; required), `status` (a lifecycle status; required with and only with `metric=Status`), `cursor`, `limit` |
+| `GET renewal-records` | `outcome` (`Successful` or `Failed`; required), `cursor`, `limit` |
+
+`limit` is 1–100 (default 20); `cursor` is the opaque `nextCursor` of the previous page. Pages are ordered
+newest first (`subscriptions` by creation, `renewal-records` by completion) and include `totalCount`, the
+size of the whole population.
+
+**Reconciliation.** Membership is selected with the same predicates as the reports, in the same
+repository, so for identical filters `totalCount` equals the figure: `metric=Active` equals
+`activeSubscriptions` (and, with `planId`, that plan's `plans` count), `New`, `Churned`, `PastDue` and
+`CancelAtPeriodEnd` their summary counts, `Status` the `statuses` count, and `outcome` the successful or
+failed renewal count. A timeline bucket reconciles when `from`/`to` are the bucket's days clamped to the
+range (`[max(periodStart, from), periodEnd]`). Integration tests assert each of these equalities against
+the historical seed scenarios.
+
+Membership is historical; the row fields are not. A subscription row reports the period effective at the
+snapshot (`recurringPrice`, `billingInterval`, `isComplimentary` for administrative allocations), but its
+`status`, cancellation, `currentPeriodEndUtc` and `nextBillingAtUtc` are **current** values. A renewal
+record is one terminal renewal event (a subscription can appear more than once) with its attempt count,
+the last failed attempt's code and reason (`Failed` only) and the last attempt's payment transaction and
+merchant reference.
 
 ### Zero-data responses
 

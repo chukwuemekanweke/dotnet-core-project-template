@@ -145,7 +145,9 @@ excluded); do not widen it for historical analytics without a separate, explicit
 Administrative subscription analytics requires the dedicated `subscriptions.analytics.read` permission,
 granted only to Administrator and FinanceOfficer. Its five read-only endpoints are cross-tenant by design;
 tenant and owner filters narrow the report but never grant access, and authorization completes before any
-analytics cache lookup.
+analytics cache lookup. The record drill-downs (`subscriptions`, `renewal-records`) add
+`[Authorize(Policy = SubscriptionsRead)]` to the controller-level analytics policy, so they require both
+permissions: aggregate access never grants record access.
 
 Every mutation described above also requires its operation-specific step-up proof. The current stable
 operation catalog covers general/payment provider activation, subscription allocation, both
