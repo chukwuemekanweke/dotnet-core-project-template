@@ -10,6 +10,7 @@ using BackendProjectTemplate.Application.Authentication.Features.RenamePasskey;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.RateLimiting;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -149,9 +150,11 @@ public sealed class PasskeysController(
             CompletePasskeySignInStatus.ConsumedFlow => Problem(statusCode: StatusCodes.Status409Conflict,
                 title: "Passkey sign-in consumed", detail: "The passkey sign-in flow has already been used."),
             CompletePasskeySignInStatus.AccountLocked => Problem(statusCode: StatusCodes.Status423Locked,
-                title: "Account locked", detail: "The account is currently locked."),
+                title: "Account locked", detail: "The account is currently locked.",
+                extensions: ApiProblem.Code(AuthenticationErrorCodes.AccountLocked)),
             CompletePasskeySignInStatus.EmailNotVerified => Problem(statusCode: StatusCodes.Status403Forbidden,
-                title: "Email verification required", detail: "The account email must be verified before signing in."),
+                title: "Email verification required", detail: "The account email must be verified before signing in.",
+                extensions: ApiProblem.Code(AuthenticationErrorCodes.EmailVerificationRequired)),
             CompletePasskeySignInStatus.TenantMismatch => Problem(statusCode: StatusCodes.Status403Forbidden,
                 title: "Tenant mismatch", detail: "The passkey does not belong to this tenant."),
             _ => Problem(statusCode: StatusCodes.Status401Unauthorized,

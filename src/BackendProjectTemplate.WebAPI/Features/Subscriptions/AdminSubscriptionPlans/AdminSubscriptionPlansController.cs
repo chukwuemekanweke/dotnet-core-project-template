@@ -8,6 +8,7 @@ using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.StepUpMfa;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -75,8 +76,14 @@ public sealed class AdminSubscriptionPlansController(
         return result.Status switch
         {
             CreateSubscriptionPlanStatus.Created => Created(EndpointUrl.AdminSubscriptionPlans.PlanV1(result.Plan!.Id), result.Plan),
-            CreateSubscriptionPlanStatus.CodeConflict => Problem(result.Error, statusCode: StatusCodes.Status409Conflict),
-            CreateSubscriptionPlanStatus.CurrencyNotFound => Problem(result.Error, statusCode: StatusCodes.Status422UnprocessableEntity),
+            CreateSubscriptionPlanStatus.CodeConflict => Problem(
+                result.Error,
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: ApiProblem.Code(ApiErrorCodes.SubscriptionPlanCodeConflict)),
+            CreateSubscriptionPlanStatus.CurrencyNotFound => Problem(
+                result.Error,
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                extensions: ApiProblem.Code(ApiErrorCodes.CurrencyNotFound)),
             _ => BadRequest(new ValidationProblemDetails(new Dictionary<string, string[]> { ["plan"] = [result.Error!] }))
         };
     }

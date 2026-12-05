@@ -12,6 +12,7 @@ using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.RateLimiting;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -134,17 +135,20 @@ public sealed class SessionsController(
             SignInStatus.EmailNotVerified => Problem(
                 statusCode: StatusCodes.Status403Forbidden,
                 title: "Email not verified",
-                detail: "Verify the sign-up OTP before attempting to sign in."),
+                detail: "Verify the sign-up OTP before attempting to sign in.",
+                extensions: ApiProblem.Code(AuthenticationErrorCodes.EmailVerificationRequired)),
             SignInStatus.AccountLocked => Problem(
                 statusCode: StatusCodes.Status423Locked,
                 title: "Account locked",
                 detail: result.LockedUntilUtc.HasValue
                     ? $"The account is locked until {DateTimeFormatter.FormatHumanReadableUtc(result.LockedUntilUtc.Value, timeProvider.GetUtcNow())}."
-                    : "The account is currently locked."),
+                    : "The account is currently locked.",
+                extensions: ApiProblem.Code(AuthenticationErrorCodes.AccountLocked)),
             _ => Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
                 title: "Invalid credentials",
-                detail: "The supplied email or password is invalid.")
+                detail: "The supplied email or password is invalid.",
+                extensions: ApiProblem.Code(AuthenticationErrorCodes.InvalidCredentials))
         };
     }
 
@@ -313,17 +317,20 @@ public sealed class SessionsController(
             RefreshSessionStatus.EmailNotVerified => Problem(
                 statusCode: StatusCodes.Status403Forbidden,
                 title: "Email not verified",
-                detail: "The linked account email must be verified before attempting to refresh the session."),
+                detail: "The linked account email must be verified before attempting to refresh the session.",
+                extensions: ApiProblem.Code(AuthenticationErrorCodes.EmailVerificationRequired)),
             RefreshSessionStatus.AccountLocked => Problem(
                 statusCode: StatusCodes.Status423Locked,
                 title: "Account locked",
                 detail: result.LockedUntilUtc.HasValue
                     ? $"The account is locked until {DateTimeFormatter.FormatHumanReadableUtc(result.LockedUntilUtc.Value, timeProvider.GetUtcNow())}."
-                    : "The account is currently locked."),
+                    : "The account is currently locked.",
+                extensions: ApiProblem.Code(AuthenticationErrorCodes.AccountLocked)),
             _ => Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
                 title: "Invalid refresh token",
-                detail: "The supplied refresh token is invalid, expired, or no longer active.")
+                detail: "The supplied refresh token is invalid, expired, or no longer active.",
+                extensions: ApiProblem.Code(AuthenticationErrorCodes.InvalidRefreshToken))
         };
     }
 
