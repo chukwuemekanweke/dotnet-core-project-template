@@ -140,7 +140,13 @@ public abstract class SubscriptionAnalyticsIntegrationTestBase(ContainersFixture
         dbContext.Subscriptions.Add(subscription);
         dbContext.SubscriptionPurchases.Add(purchase);
 
-        if (lifecycle.Renewal != RenewalOutcome.None)
+        if (lifecycle.Renewal == RenewalOutcome.Pending)
+        {
+            // A scheduled renewal that has not been charged yet: current backlog, never a terminal outcome.
+            dbContext.SubscriptionRenewals.Add(
+                SubscriptionRenewal.Create(subscription, firstPeriod, firstPeriod.PeriodEndUtc.AddDays(-3)));
+        }
+        else if (lifecycle.Renewal != RenewalOutcome.None)
         {
             var boundary = firstPeriod.PeriodEndUtc;
             var authorization = RecurringPaymentAuthorization.Create(
@@ -241,7 +247,8 @@ public abstract class SubscriptionAnalyticsIntegrationTestBase(ContainersFixture
     {
         None = 1,
         RecoveredAfterFailure = 2,
-        Exhausted = 3
+        Exhausted = 3,
+        Pending = 4
     }
 
     protected sealed record PaidLifecycle(

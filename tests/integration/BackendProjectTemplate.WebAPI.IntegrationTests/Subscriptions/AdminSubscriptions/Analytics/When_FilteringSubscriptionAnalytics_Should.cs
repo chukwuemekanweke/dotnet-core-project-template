@@ -60,7 +60,8 @@ public sealed class When_FilteringSubscriptionAnalytics_Should(ContainersFixture
         using var json = JsonDocument.Parse(await raw.Content.ReadAsStringAsync());
         json.RootElement.GetProperty("from").GetString().ShouldBe($"{Today.AddDays(-30):yyyy-MM-dd}");
         json.RootElement.GetProperty("activeSubscriptions").GetInt64().ShouldBe(0);
-        json.RootElement.GetProperty("renewalSuccessRate").GetDecimal().ShouldBe(0m);
+        // No terminal renewal in the slice: the rate is an explicit JSON null, never an omitted property or 0.
+        json.RootElement.GetProperty("renewalSuccessRate").ValueKind.ShouldBe(JsonValueKind.Null);
         json.RootElement.GetProperty("revenues").GetArrayLength().ShouldBe(0);
         json.RootElement.TryGetProperty("snapshotAtUtc", out _).ShouldBeTrue();
     }

@@ -1,5 +1,4 @@
 using BackendProjectTemplate.Application.Subscriptions.Analytics;
-using BackendProjectTemplate.Domain.Common.Analytics;
 using BackendProjectTemplate.Domain.Subscriptions.ReadModels;
 using Microsoft.Extensions.Options;
 
@@ -27,9 +26,9 @@ public sealed class GetAdminSubscriptionAnalyticsRenewalsHandler(
                 row.FailedPaymentAttempts,
                 row.PendingRenewals,
                 row.AwaitingReconciliationRenewals,
-                AnalyticsMath.Percentage(
+                SubscriptionAnalyticsHandlerSupport.RenewalSuccessRate(
                     row.SuccessfulRenewals,
-                    row.SuccessfulRenewals + row.FailedRenewals));
+                    row.FailedRenewals));
         }, cancellationToken);
     }
 }

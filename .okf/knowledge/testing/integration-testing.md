@@ -54,4 +54,8 @@ endpoint/handler/background-service covering the most meaningful end-to-end path
   lifecycle methods at past instants, then backdate only `SubscriptionPeriod.CreatedAtUtc` with
   `ExecuteUpdateAsync`, because the audit interceptor stamps it with the current time while analytics treats
   it as the persistence instant. Never seed analytics state by writing mutable subscription columns directly.
+- Role mappings always combine several permissions, so a test that must prove one permission works on its
+  own (for example `tenants.read` without `subscriptions.allocate`) replaces `IUserPermissionService` with
+  `Infrastructure/GrantedPermissionService` through the factory `configureServices` hook (exposed by
+  `AdminSubscriptionIntegrationTestBase`). Active-session checks stay real; keep role-based tests alongside.
 - Consumer and Jobs integration tests currently validate health endpoints and don't create application records, so cleanup there is normally limited to response/host disposal.

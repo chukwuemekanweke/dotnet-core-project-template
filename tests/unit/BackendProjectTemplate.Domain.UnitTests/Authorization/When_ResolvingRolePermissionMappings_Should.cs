@@ -41,6 +41,22 @@ public sealed class When_ResolvingRolePermissionMappings_Should
             delegated.ShouldNotContain(ApplicationPermissions.Audit.Export);
         }
 
+        // Every role that reads subscription analytics can resolve tenants for the tenant filter; tenant lookup
+        // is never granted to roles without an administrative subscription use for it.
+        foreach (var role in ApplicationRoles.All)
+        {
+            var permissions = RolePermissionMappings.ForRole(role);
+            if (permissions.Contains(ApplicationPermissions.Subscriptions.AnalyticsRead))
+            {
+                permissions.ShouldContain(ApplicationPermissions.Tenants.Read, role);
+            }
+        }
+
+        finance.ShouldContain(ApplicationPermissions.Tenants.Read);
+        administrator.ShouldContain(ApplicationPermissions.Tenants.Read);
+        support.ShouldNotContain(ApplicationPermissions.Tenants.Read);
+        compliance.ShouldNotContain(ApplicationPermissions.Tenants.Read);
+
         var combined = RolePermissionMappings.ForRoles(
             [ApplicationRoles.ComplianceOfficer, ApplicationRoles.FinanceOfficer]);
         combined.ShouldContain(ApplicationPermissions.Kyc.Manage);

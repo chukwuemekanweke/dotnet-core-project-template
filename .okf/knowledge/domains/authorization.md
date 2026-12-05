@@ -56,7 +56,11 @@ in the four known roles; it never changes the role or permission catalogs.
 ## Evaluation
 
 Permission policies require authentication plus both `ActiveSessionRequirement` and
-`PermissionRequirement`. `IdentityUserPermissionService` resolves current server-side role membership
+`PermissionRequirement`. Compatibility policies listed in `PermissionPolicyNames.AnyPermissionPolicies`
+replace the latter with `AnyPermissionRequirement` (holds any one of an ordered permission list, evaluated by
+`AnyPermissionAuthorizationHandler` through `IUserPermissionService.HasAnyPermissionAsync` with the same
+fail-closed rules; every listed permission must be registered). Use one only to keep existing callers working
+while introducing a dedicated permission; satisfying it never implies any listed permission elsewhere. `IdentityUserPermissionService` resolves current server-side role membership
 on every authorized request and evaluates `RolePermissionMappings`; JWT permission or role claims are
 not authoritative. Access tokens still carry the user's Identity roles as `role` claims (resolved at
 issue and refresh) because the admin portal BFF gates sign-in and navigation on them; they can lag a
@@ -130,9 +134,13 @@ requires `subscriptions.plans.manage` (Administrator only). These endpoints are 
 the target tenant is an explicit input, and permission policies — not the caller's own tenant — gate
 access. Permissions are applied per action because one controller mixes permission levels.
 
-The administrative tenant directory (`GET /api/v1/admin/tenants`, BE-TENANT-01) exists to pick an allocation
-target, so it reuses `subscriptions.allocate` rather than a dedicated permission. It is read-only: active
-session plus permission, no step-up MFA. Do not introduce a separate tenant-lookup permission or role.
+The administrative tenant directory (`GET /api/v1/admin/tenants`) is used to pick an allocation target and the
+subscription analytics `tenantId` filter. It uses the `TenantDirectoryRead` compatibility policy: the dedicated
+`tenants.read` permission (Administrator, FinanceOfficer; every role holding `subscriptions.analytics.read` must
+also hold it) or the legacy `subscriptions.allocate`. `tenants.read` grants lookup only, never allocation or
+analytics, and `subscriptions.analytics.read` alone does not open the directory. It is read-only: active session
+plus policy, no step-up MFA. The directory stays platform-wide and allocation-eligible only (soft-deleted tenants
+excluded); do not widen it for historical analytics without a separate, explicitly read-only design.
 
 Administrative subscription analytics requires the dedicated `subscriptions.analytics.read` permission,
 granted only to Administrator and FinanceOfficer. Its five read-only endpoints are cross-tenant by design;

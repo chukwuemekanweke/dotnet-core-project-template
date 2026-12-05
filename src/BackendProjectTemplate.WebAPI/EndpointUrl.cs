@@ -92,6 +92,12 @@ public static class EndpointUrl
         public static readonly string V1 = ToV1(Route);
     }
 
+    public static class Currencies
+    {
+        public const string Route = $"api/{Versions.V1Route}/reference-data/currencies";
+        public static readonly string V1 = ToV1(Route);
+    }
+
     public static class Languages
     {
         public const string Route = $"api/{Versions.V1Route}/reference-data/languages";

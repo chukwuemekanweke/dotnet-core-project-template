@@ -6,11 +6,11 @@ using System.Net;
 namespace BackendProjectTemplate.WebAPI.IntegrationTests.Stakeholders.AdminTenants;
 
 [Collection(nameof(ContainersCollection))]
-public sealed class When_ListingAdminTenants_WithoutAllocatePermission_Should(ContainersFixture fixture)
+public sealed class When_ListingAdminTenants_WithoutTenantLookupPermission_Should(ContainersFixture fixture)
     : AdminSubscriptionIntegrationTestBase(fixture)
 {
     [Fact]
-    public async Task RejectCallersUntilTheyHoldSubscriptionsAllocateAndNeverRequireStepUpMfa()
+    public async Task RejectRolesWithoutTenantLookupAndNeverRequireStepUpMfa()
     {
         using (var anonymous = await Client.GetAsync(EndpointUrl.AdminTenants.V1))
         {
@@ -20,10 +20,15 @@ public sealed class When_ListingAdminTenants_WithoutAllocatePermission_Should(Co
         await AuthenticateAsync();
         (await StatusWithoutStepUpProofAsync()).ShouldBe(HttpStatusCode.Forbidden);
 
-        // SupportAgent holds subscriptions.read but not subscriptions.allocate.
+        // SupportAgent holds subscriptions.read and ComplianceOfficer users.read, but neither holds tenants.read
+        // or subscriptions.allocate.
         await GrantRoleAsync(ApplicationRoles.SupportAgent);
         (await StatusWithoutStepUpProofAsync()).ShouldBe(HttpStatusCode.Forbidden);
         await RevokeRoleAsync(ApplicationRoles.SupportAgent);
+
+        await GrantRoleAsync(ApplicationRoles.ComplianceOfficer);
+        (await StatusWithoutStepUpProofAsync()).ShouldBe(HttpStatusCode.Forbidden);
+        await RevokeRoleAsync(ApplicationRoles.ComplianceOfficer);
 
         await GrantRoleAsync(ApplicationRoles.FinanceOfficer);
         (await StatusWithoutStepUpProofAsync()).ShouldBe(HttpStatusCode.OK);

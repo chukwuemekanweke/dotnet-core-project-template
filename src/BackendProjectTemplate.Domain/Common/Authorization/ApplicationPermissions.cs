@@ -31,6 +31,11 @@ public static class ApplicationPermissions
         public const string ManagePlans = "subscriptions.plans.manage";
     }
 
+    public static class Tenants
+    {
+        public const string Read = "tenants.read";
+    }
+
     public static class Providers
     {
         public const string Manage = "providers.manage";
@@ -57,6 +62,7 @@ public static class ApplicationPermissions
         Subscriptions.Manage,
         Subscriptions.Allocate,
         Subscriptions.ManagePlans,
+        Tenants.Read,
         Providers.Manage,
         Audit.Read,
         Audit.Export
