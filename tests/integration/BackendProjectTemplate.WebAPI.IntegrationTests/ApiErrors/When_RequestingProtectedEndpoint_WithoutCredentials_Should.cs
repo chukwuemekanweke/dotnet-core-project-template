@@ -43,7 +43,7 @@ public sealed class When_RequestingProtectedEndpoint_WithoutCredentials_Should(C
             var problem = await _response.ShouldBeProblemAsync(HttpStatusCode.Unauthorized, "authentication_required");
             _response.Headers.WwwAuthenticate.ShouldContain(header => header.Scheme == "Bearer");
             problem.GetProperty("type").GetString().ShouldStartWith("https://tools.ietf.org/html/rfc9110");
-            problem.GetProperty("traceId").GetString().ShouldContain(W3CTraceId);
+            problem.GetProperty("traceId").GetString()!.ShouldContain(W3CTraceId);
         }
     }
 }
