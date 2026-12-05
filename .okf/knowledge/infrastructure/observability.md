@@ -41,6 +41,10 @@ only when `StakeholderId` is genuinely unavailable. See [[dotnet-style]].
 - For tail sampling to have something to key off, code paths that own an `Activity` and encounter a failure must mark it `ActivityStatusCode.Error` and record the exception — see
   `GlobalExceptionHandler` (WebAPI), `RabbitMqOutboxMessageDispatcher`, and `BaseMessageHandler` (Consumer) for the existing pattern. Any new top-level error boundary (a new global exception handler, a
   new base message-handler type) should follow the same pattern.
+- `GlobalExceptionHandler` marks only genuine server failures (500). Client cancellation (499, no body) and
+  `BadHttpRequestException` (its own 4xx status) are client conditions: they are logged at a lower level and
+  do not mark the `Activity` as errored. Problem responses carry `traceId` (W3C `Activity.Id`) and
+  `correlationId` (`HttpContext.TraceIdentifier`). See [[api-error-contract]].
 
 ## Constraint
 
