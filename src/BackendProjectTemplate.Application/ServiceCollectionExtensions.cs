@@ -78,6 +78,7 @@ using BackendProjectTemplate.Application.Stakeholders.Features.CompleteAvatarUpl
 using BackendProjectTemplate.Application.Stakeholders.Features.CreateAvatarUpload;
 using BackendProjectTemplate.Application.Stakeholders.Features.GetPreferences;
 using BackendProjectTemplate.Application.Stakeholders.Features.GetProfile;
+using BackendProjectTemplate.Application.Stakeholders.Features.ListAdminTenants;
 using BackendProjectTemplate.Application.Stakeholders.Features.UpdatePreferences;
 using BackendProjectTemplate.Application.Stakeholders.Features.UpdateProfile;
 using BackendProjectTemplate.Application.Subscriptions.Analytics;
@@ -175,6 +176,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<RequestPasswordResetHandler>();
         services.AddScoped<ProcessMailtrapDeliveryWebhookHandler>();
         services.AddScoped<GetProfileHandler>();
+        services.AddScoped<ListAdminTenantsHandler>();
         services.AddScoped<GetPreferencesHandler>();
         services.AddScoped<UpdatePreferencesHandler>();
         services.AddScoped<CreateAvatarUploadHandler>();

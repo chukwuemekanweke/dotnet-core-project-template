@@ -63,6 +63,7 @@ public static class ServiceCollectionExtensions
 
         services.AddScoped(typeof(IReadRepository<>), typeof(EfReadRepository<>));
         services.AddScoped<IStakeholderReadModelRepository, StakeholderReadModelRepository>();
+        services.AddScoped<ITenantDirectoryReadModelRepository, TenantDirectoryReadModelRepository>();
         services.AddScoped<IWalletTransactionReadModelRepository, WalletTransactionReadModelRepository>();
         services.AddScoped<IPaymentAdministrationReadModelRepository, PaymentAdministrationReadModelRepository>();
         services.AddScoped<IKycAdministrationReadModelRepository, KycAdministrationReadModelRepository>();

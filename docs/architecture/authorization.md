@@ -49,6 +49,13 @@ Role additions and removals therefore apply on the next authorized request, incl
 with an already-issued access token. Existing session revocation and expiry remain independently
 enforced. Tenant and resource checks are not replaced by an administrative permission.
 
+All administrators are platform operators with global tenant scope: an administrator's own tenant never
+restricts which tenant an authorized administrative action targets, and there are no tenant-scoped
+administrators. Administrative endpoints take the target tenant as an explicit input, still validate that
+any stakeholder or resource belongs to it, and record the acting administrator's tenant separately from the
+affected tenant in the audit log. The tenant directory (`GET /admin/tenants`, see
+[admin-tenant-directory-api.md](admin-tenant-directory-api.md)) is how admin tools pick that target.
+
 Privileged state-changing actions additionally carry `[RequireStepUpMfa(<operation>)]`. This resource
 filter runs after normal authentication, active-session, and permission authorization and before MVC
 model binding or the business handler. It requires an enrolled authenticator and atomically consumes
@@ -67,6 +74,7 @@ Current protected operations are:
 | Admin subscription list and detail (`GET /admin/subscriptions[/{id}]`) | `subscriptions.read` |
 | Admin plan catalog including inactive plans (`GET /admin/subscription-plans`) | `subscriptions.read` |
 | Subscription allocation (`POST /admin/subscriptions/allocations`) | `subscriptions.allocate` |
+| Tenant directory for allocation (`GET /admin/tenants`) | `subscriptions.allocate` |
 | Immediate / period-end cancellation, blocked-purchase fulfillment retry | `subscriptions.manage` |
 | Plan create, update, activation/deactivation | `subscriptions.plans.manage` |
 | Admin user list, detail, and role reads | `users.read` |

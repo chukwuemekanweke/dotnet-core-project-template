@@ -215,6 +215,12 @@ public static class EndpointUrl
         public static string DetailV1(Guid userId) => $"{V1}/{userId}";
     }
 
+    public static class AdminTenants
+    {
+        public const string Route = $"api/{Versions.V1Route}/admin/tenants";
+        public static readonly string V1 = ToV1(Route);
+    }
+
     public static class AdminAuditLogs
     {
         public const string Route = $"api/{Versions.V1Route}/admin/audit-logs";

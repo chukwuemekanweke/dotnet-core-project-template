@@ -24,6 +24,10 @@ code_refs:
     - src/BackendProjectTemplate.DatabaseMigrator/Scripts/PostDeploy/0002.subscription-plans.postdeploy.sql
     - src/BackendProjectTemplate.Infrastructure/Persistence/SubscriptionLifecyclePersistence.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/SubscriptionAdministrationReadModelRepository.cs
+    - src/BackendProjectTemplate.Infrastructure/Persistence/TenantDirectoryReadModelRepository.cs
+    - src/BackendProjectTemplate.Domain/Stakeholders/ReadModels/*TenantDirectory*
+    - src/BackendProjectTemplate.Application/Stakeholders/Features/ListAdminTenants/**
+    - src/BackendProjectTemplate.WebAPI/Features/Stakeholders/AdminTenants/**
     - src/BackendProjectTemplate.Infrastructure/Persistence/SubscriptionAnalyticsReadModelRepository.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/Interceptors/SubscriptionConflictTranslationInterceptor.cs
     - src/BackendProjectTemplate.Infrastructure/Migrations/*_ImplementAdminSubscriptionManagement.cs
@@ -41,6 +45,9 @@ code_refs:
     - tests/unit/BackendProjectTemplate.Consumer.UnitTests/Subscriptions/**
     - tests/unit/BackendProjectTemplate.WebAPI.UnitTests/Features/Subscriptions/**
     - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/Subscriptions/**
+    - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/Stakeholders/AdminTenants/**
+    - tests/unit/BackendProjectTemplate.Application.UnitTests/Stakeholders/ListAdminTenants/**
+    - tests/unit/BackendProjectTemplate.WebAPI.UnitTests/Features/Stakeholders/AdminTenants/**
 governance: context
 ---
 ## Boundary
@@ -174,6 +181,19 @@ renewal, and record a period whose price is a nominal plan snapshot, not money c
 window defaults to the chosen billing interval's calendar period from the start. `billingInterval` is optional
 on allocation only when the plan offers a single interval; a multi-interval plan requires it (400 otherwise); an explicit `EndAtUtc` must be
 later than the start; a start more than five minutes in the past is rejected.
+
+The target tenant may be any eligible tenant, including the acting administrator's own: administrators have
+global tenant scope and allocation never compares the actor's tenant with the target. A tenant is eligible
+when it exists and is not soft-deleted (the resolver's `TenantByIdSpecification` read under the global
+soft-delete filter); a missing or deleted tenant returns 404 `OwnerNotFound`, and a stakeholder from another
+tenant returns 422 `OwnerTenantMismatch`.
+
+Admin tools choose the tenant from the read-only tenant directory `GET /api/v1/admin/tenants`
+(`subscriptions.allocate`, no step-up MFA). `TenantDirectoryReadModelRepository` projects only `Id` and `Name`
+from the read context with the same soft-delete eligibility, applies a trimmed, LIKE-escaped `ILIKE`
+"contains" search, and pages with an opaque `(Name, Id)` keyset cursor (`TenantDirectoryCursor`, separate
+from the `(CreatedAtUtc, Id)` `CursorPagination` helper) ordered by `Name` then `Id`, so duplicate names page
+without gaps or repeats. Limit 1-100 (default 20), search at most 200 characters; invalid input is 400.
 
 `SubscriptionAllocation` is the immutable audit record (business `AllocationSource`: AdminAllocation,
 Promotion, Migration, Trial — distinct from the technical `SubscriptionActivationSource`), holding the

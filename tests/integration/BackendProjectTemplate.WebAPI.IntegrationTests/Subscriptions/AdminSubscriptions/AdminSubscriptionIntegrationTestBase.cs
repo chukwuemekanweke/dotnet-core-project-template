@@ -119,7 +119,7 @@ public abstract class AdminSubscriptionIntegrationTestBase(ContainersFixture fix
 
         await dbContext.SaveChangesAsync();
 
-        await dbContext.Tenants.Where(item => _tenantIds.Contains(item.Id)).ExecuteDeleteAsync();
+        await dbContext.Tenants.IgnoreQueryFilters().Where(item => _tenantIds.Contains(item.Id)).ExecuteDeleteAsync();
         await DisposeClientAsync();
     }
 
@@ -203,6 +203,39 @@ public abstract class AdminSubscriptionIntegrationTestBase(ContainersFixture fix
     {
         using var scope = CreateScope();
         return scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+    }
+
+    /// <summary>
+    /// Adds a tenant that is removed during cleanup; a deleted tenant is soft-deleted through the normal
+    /// persistence path, so it stays in the table but is no longer eligible for administrative targeting.
+    /// </summary>
+    protected async Task<Guid> AddTenantAsync(string name, bool deleted = false)
+    {
+        using var scope = CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var tenant = Tenant.Create(Guid.CreateVersion7(), name, $"admin-sub-{Guid.CreateVersion7():N}");
+        _tenantIds.Add(tenant.Id);
+        dbContext.Tenants.Add(tenant);
+        await dbContext.SaveChangesAsync();
+        if (deleted)
+        {
+            dbContext.Tenants.Remove(tenant);
+            await dbContext.SaveChangesAsync();
+        }
+
+        return tenant.Id;
+    }
+
+    /// <summary>
+    /// Returns a client carrying the current bearer token and tenant header but never attaching a step-up MFA
+    /// proof, so tests can show which endpoints do or do not require one.
+    /// </summary>
+    protected HttpClient CreateClientWithoutStepUpProof()
+    {
+        var client = CreateRawClient();
+        client.DefaultRequestHeaders.Authorization = Client.DefaultRequestHeaders.Authorization;
+        client.DefaultRequestHeaders.Add("X-Tenant-Id", AdminTenantId.ToString());
+        return client;
     }
 
     protected void TrackPaymentProviderForCleanup(Guid paymentProviderId) =>
