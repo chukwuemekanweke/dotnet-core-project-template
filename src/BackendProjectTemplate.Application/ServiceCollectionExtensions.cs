@@ -97,6 +97,8 @@ using BackendProjectTemplate.Application.Subscriptions.Features.GetBillingHistor
 using BackendProjectTemplate.Application.Subscriptions.Features.GetCurrentSubscription;
 using BackendProjectTemplate.Application.Subscriptions.Features.GetSubscriptionDetail;
 using BackendProjectTemplate.Application.Subscriptions.Features.GetSubscriptionPurchaseStatus;
+using BackendProjectTemplate.Application.Subscriptions.Features.ListAdminSubscriptionAnalyticsRenewals;
+using BackendProjectTemplate.Application.Subscriptions.Features.ListAdminSubscriptionAnalyticsSubscriptions;
 using BackendProjectTemplate.Application.Subscriptions.Features.ListAdminSubscriptionPlans;
 using BackendProjectTemplate.Application.Subscriptions.Features.ListEligiblePaymentProviders;
 using BackendProjectTemplate.Application.Subscriptions.Features.ListSubscriptionPlans;
@@ -218,6 +220,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<GetAdminSubscriptionAnalyticsRenewalsHandler>();
         services.AddScoped<GetAdminSubscriptionAnalyticsPlansHandler>();
         services.AddScoped<GetAdminSubscriptionAnalyticsStatusesHandler>();
+        services.AddScoped<ListAdminSubscriptionAnalyticsSubscriptionsHandler>();
+        services.AddScoped<ListAdminSubscriptionAnalyticsRenewalsHandler>();
         services.AddScoped<CancelSubscriptionAtPeriodEndHandler>();
         services.AddScoped<AllocateSubscriptionHandler>();
         services.AddScoped<ListSubscriptionsHandler>();

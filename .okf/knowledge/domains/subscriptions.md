@@ -232,7 +232,12 @@ allocation, cancellation, trial expiry); see the notifications concept for the e
 ## Access
 
 Administrative subscription analytics is exposed as five independent read-only endpoints under
-`/api/v1/admin/subscriptions/analytics`: `summary`, `timeline`, `renewals`, `plans` and `statuses`.
+`/api/v1/admin/subscriptions/analytics`: `summary`, `timeline`, `renewals`, `plans` and `statuses`, plus two
+uncached record drill-downs, `subscriptions` (`metric`, `status`) and `renewal-records` (`outcome`), with
+`(timestamp, id)` cursor paging and `totalCount`. Drill-downs must select members with the same named
+predicates as the counts (`NewIn`, `CancellingAt`, `PastDueAt`, `LatestStatusAt`, `ActiveAt`, churn and
+`TerminalRenewals` in `SubscriptionAnalyticsReadModelRepository`) so `totalCount` equals the figure; change a
+metric definition there, once, and keep the reconciliation integration tests passing.
 The inclusive UTC `DateOnly` range is converted to a half-open database range; summary state is sampled
 at the final instant of the selected end date and timeline state at each bucket's capped final instant.
 Filters support plan, BillingAccount owner type, tenant and currency (the plan's immutable currency, so

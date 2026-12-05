@@ -212,6 +212,8 @@ public static class EndpointUrl
         public static readonly string RenewalsV1 = $"{V1}/renewals";
         public static readonly string PlansV1 = $"{V1}/plans";
         public static readonly string StatusesV1 = $"{V1}/statuses";
+        public static readonly string SubscriptionsV1 = $"{V1}/subscriptions";
+        public static readonly string RenewalRecordsV1 = $"{V1}/renewal-records";
     }
 
     public static class AdminUsers
