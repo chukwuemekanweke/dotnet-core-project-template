@@ -186,7 +186,9 @@ Proof lifetime is fixed at two minutes under `Authentication:StepUpMfa`; `Replay
 minutes. Startup rejects a different proof lifetime or a replay window outside 30 seconds to 5 minutes.
 Stable failures include `mfa_enrollment_required`, `mfa_verification_required`,
 `mfa_verification_failed`, `mfa_proof_expired`, `mfa_proof_invalid`, `mfa_proof_consumed`,
-`mfa_operation_mismatch`, and `mfa_verification_rate_limited`.
+`mfa_operation_mismatch`, and `mfa_verification_rate_limited`. They are returned as `code` in the standard problem body described in `api-error-contract.md`;
+unauthenticated and unauthorized requests get `authentication_required`, `invalid_access_token`,
+`session_inactive` or `forbidden`, with `WWW-Authenticate` kept on 401.
 
 Authorization consumes the proof before MVC request validation. If validation or business execution
 then fails, the proof remains consumed and the client must verify again before retrying. A lost success

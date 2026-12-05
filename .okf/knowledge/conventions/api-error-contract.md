@@ -1,7 +1,7 @@
 ---
 type: convention
-title: API Error Contract (Problem Details, Stable Codes)
-description: Every WebAPI error is an RFC 9457 problem with a stable snake_case code, traceId and correlationId, applied centrally; how to add codes and which paths are covered
+title: API Error Contract (Explicit ApiProblem Builder, Stable Codes)
+description: Every WebAPI error is an RFC 9457 problem built explicitly through ApiProblem with a stable snake_case code, correlationId, flowId and W3C traceId; no response mutation; where codes live and which paths are excluded
 resource: okf://knowledge/conventions/api-error-contract
 tags:
     - constraint
@@ -12,16 +12,21 @@ tags:
 governance: constraint
 code_refs:
     - src/BackendProjectTemplate.WebAPI/Infrastructure/ApiErrors/**
+    - src/BackendProjectTemplate.WebAPI/Infrastructure/RequestIdentifiers.cs
     - src/BackendProjectTemplate.WebAPI/Infrastructure/AuthenticationErrorCodes.cs
-    - src/BackendProjectTemplate.WebAPI/Infrastructure/AuthenticationProblemDetails.cs
     - src/BackendProjectTemplate.WebAPI/Infrastructure/GlobalExceptionHandler.cs
     - src/BackendProjectTemplate.WebAPI/Infrastructure/CurrentActorMiddleware.cs
     - src/BackendProjectTemplate.WebAPI/Infrastructure/RateLimiting/ServiceCollectionExtensions.cs
+    - src/BackendProjectTemplate.WebAPI/Infrastructure/StepUpMfa/RequireStepUpMfaAttribute.cs
+    - src/BackendProjectTemplate.WebAPI/Features/**/*ErrorCodes.cs
     - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/ApiErrors/**
     - tests/unit/BackendProjectTemplate.WebAPI.UnitTests/Infrastructure/ApiErrors/**
+    - tests/unit/BackendProjectTemplate.WebAPI.UnitTests/Infrastructure/RequestIdentifiers/**
 sources:
     - kind: file
-      path: src/BackendProjectTemplate.WebAPI/Infrastructure/ApiErrors/ApiProblemDetailsEnricher.cs
+      path: src/BackendProjectTemplate.WebAPI/Infrastructure/ApiErrors/ApiProblem.cs
+    - kind: file
+      path: src/BackendProjectTemplate.WebAPI/Infrastructure/RequestIdentifiers.cs
     - kind: file
       path: src/BackendProjectTemplate.WebAPI/Infrastructure/ApiErrors/ApiErrorCodes.cs
 generated:
@@ -31,63 +36,77 @@ status: stable
 ---
 ## Contract
 
-Every WebAPI error body is `application/problem+json` with `status`, `title`, a stable lower snake_case
-`code`, `traceId` and `correlationId`. `type` is filled from ASP.NET Core's `ApiBehaviorOptions.ClientErrorMapping`
-(RFC 9110 section links) and left absent otherwise. Never publish a project documentation URL as `type`.
-Validation problems keep their `errors` dictionary unchanged and use `validation_failed`.
+Every WebAPI error body is `application/problem+json` with `status` (always equal to the HTTP status),
+`title`, a stable lower snake_case `code`, `correlationId`, `flowId`, and `traceId` when a trace is active.
+`type` comes from `ApiBehaviorOptions.ClientErrorMapping` (RFC 9110 links) and is otherwise absent; never
+publish a project documentation URL as `type`. Validation problems are 400 `validation_failed` with `errors`.
 
-- `traceId` = `Activity.Current?.Id ?? HttpContext.TraceIdentifier` (ASP.NET Core default, W3C trace id).
-- `correlationId` = `HttpContext.TraceIdentifier`, the same value `CurrentActorMiddleware` stores as
-  `ICurrentActor.CorrelationId` (audit rows, outbox messages).
-- HTTP status stays authoritative; `code` distinguishes actionable reasons. Clients branch on `code`, then
-  status, never on `title`/`detail` text.
+- `traceId` = `Activity.Current.TraceId.ToHexString()` (32 hex) when `Activity.Current` is W3C; omitted
+  otherwise. Never `Activity.Id`/`traceparent`, never a fallback value.
+- `correlationId` = `HttpContext.TraceIdentifier` (`RequestIdentifiers.CorrelationId`), the value
+  `CurrentActorMiddleware` stores on `ICurrentActor` and audit rows/outbox messages persist.
+- `flowId` = `RequestIdentifiers.FlowId`: the `X-Flow-Id` header when it is one value of at most 128
+  characters of `[A-Za-z0-9._:-]`, otherwise a generated UUIDv7 (`N` format); resolved once per request and
+  cached in `HttpContext.Items`. Returned in the `X-Flow-Id` response header (set in `OnStarting`, so it
+  survives the exception handler clearing headers).
 
-## Where it is applied (do not bypass)
+## Construction (do not bypass)
 
-`AddApiProblemDetails()` in `Infrastructure/ApiErrors/ServiceCollectionExtensions.cs` wires everything:
+- Build every error explicitly with `ApiProblem` (`Infrastructure/ApiErrors/ApiProblem.cs`). Controllers
+  return `ApiProblem.BadRequest/Unauthorized/Forbidden/NotFound/Conflict/UnprocessableEntity/TooManyRequests/
+  InternalServerError/ServiceUnavailable(HttpContext, code, detail, title)`, `ApiProblem.Validation(HttpContext,
+  errors)` or `ApiProblem.Status(HttpContext, status, code, ..., extensions)`. Middleware/handlers use
+  `ApiProblem.Create(...)` + `ApiProblem.WriteAsync(...)`. A code is mandatory; the builder throws for a
+  status below 400 or a blank code.
+- Never use `Problem()`, `ValidationProblem()`, `NotFound()`, `BadRequest("...")`, `Unauthorized()` or
+  `ProblemDetailsFactory` for errors. MVC client-error mapping is off (`SuppressMapClientErrors`).
+- Do not reintroduce response mutation: no `CustomizeProblemDetails`, result filters or enrichers that
+  rewrite problems after construction, and do not write problems through `IProblemDetailsService` (its
+  default writer adds its own `traceId`). `AddProblemDetails()` stays registered only because
+  `UseExceptionHandler()` requires it.
+- Framework boundaries call the builder directly: `InvalidModelStateResponseFactory`
+  (`AddApiProblemDetails`), `ProblemDetailsAuthorizationResultHandler` (runs the default challenge/forbid
+  first, keeps `WWW-Authenticate`), `RequireStepUpMfaAttribute`, the rate limiter `OnRejected` (keeps
+  `Retry-After`), `CurrentActorMiddleware` (tenant check), `GlobalExceptionHandler`, and
+  `UseApiStatusCodePages()` for empty error responses (404 unmatched route, 405 keeping `Allow`, 415).
+- `GlobalExceptionHandler` writes 500 `internal_error`; `BadHttpRequestException` keeps its 4xx status with
+  the generic code. Client aborts are handled by the framework (499) before `IExceptionHandler` runs.
+- The tenant check runs only when the matched endpoint has `ControllerActionDescriptor` metadata, so routing
+  404/405 are never masked as `tenant_header_required`.
 
-- `ApiProblemDetailsEnricher.Customize` is the `CustomizeProblemDetails` hook. On `IProblemDetailsService`
-  writes (the response status is already >= 400) it applies the full contract. On MVC `ProblemDetailsFactory`
-  calls (the action is still running, the response is still 200) it applies only status/type/title, because
-  `ControllerBase.Problem(extensions: ...)` calls `Extensions.Add` after the factory returns and a
-  pre-added `code` would throw a duplicate-key exception (500).
-- `ProblemDetailsResultFilter` (`IAlwaysRunResultFilter`) completes every MVC `ObjectResult` whose value is
-  `ProblemDetails`, including manually constructed `ValidationProblemDetails`, `AuthenticationProblemDetails`
-  results and resource-filter short-circuits (step-up MFA).
-- `ProblemDetailsAuthorizationResultHandler` delegates to the framework `AuthorizationMiddlewareResultHandler`
-  first (status and `WWW-Authenticate` unchanged), then writes `authentication_required`,
-  `invalid_access_token` (an `Authorization: Bearer` header was sent), `session_inactive` (403 with a failed
-  `ActiveSessionRequirement`) or `forbidden`.
-- `GlobalExceptionHandler` writes `internal_error`; `BadHttpRequestException` keeps its 4xx status; client
-  cancellation (`OperationCanceledException` with `RequestAborted` cancelled) returns 499 with no body and
-  is not marked as an error.
+## Codes
 
-## Rules
+- Generic codes only in `ApiErrorCodes` (`ForStatus` is used only by status code pages and
+  `BadHttpRequestException`). Feature codes live next to the feature: `SubscriptionErrorCodes`,
+  `PaymentErrorCodes`, `ProviderErrorCodes`, `KycErrorCodes`, `StakeholderErrorCodes`, `CurrencyErrorCodes`,
+  `AuditErrorCodes`, `AdminUserErrorCodes`. Authentication/session codes stay in `AuthenticationErrorCodes`.
+- Published codes are contract: never rename or repurpose one. Add a code only for an explicit domain/result
+  status, never derived from message text, and add it to the catalog in
+  `docs/architecture/api-error-contract.md`.
+- `detail` is fixed safe text: no exception messages, stack traces, SQL, tokens or PII. Email confirmation
+  collapses failures into `email_confirmation_failed` (anti-enumeration).
 
-- Never overwrite an existing `code`. Values in `AuthenticationErrorCodes` are published contract: do not
-  rename or repurpose them.
-- Add a specific code only for an explicit domain/result status. Put it in `ApiErrorCodes` (or
-  `AuthenticationErrorCodes` for auth flows), attach it with
-  `Problem(..., extensions: ApiProblem.Code(ApiErrorCodes.X))` or `AuthenticationProblemDetails.Create`, and
-  document it in the code catalog. Never derive codes from message text.
-- New controllers using `Problem(...)`, `ValidationProblemDetails`, `NotFound()`, and similar results get the
-  contract automatically. Do not add per-controller error wrappers.
-- Do not put exception messages, stack traces, SQL, tokens or PII in `detail`.
-- Webhook receivers, downloads, redirects and success bodies are intentionally not problem responses.
-- Known gaps: plain-string 4xx bodies (`NotFound("...")`, `Conflict("...")`, `BadRequest("...")`) in
-  profile, provider, payment-provider, wallet-transaction and KYC controllers, and routing-level 404/405,
-  are not problem responses yet.
+## Exclusions
+
+Provider webhook receivers (Credo, Bachs, Mailtrap, KYCAID) keep plain-text 400/401 bodies and declare them
+with `[ProducesResponseType<string>(..., "text/plain")]`; SafeHaven has no custom error body. Success
+bodies, downloads, redirects, health/metrics/OpenAPI/Scalar, HEAD and client-aborted requests are not
+problem responses. Note: `/api/v1/webhooks/kycaid` is not in the tenant-check exclusion list (pre-existing).
 
 ## OpenAPI
 
-`ApiProblemDetailsOpenApiDocumentTransformer` publishes the `ApiProblemDetails` schema and adds it as the
-`default` `application/problem+json` response on every non-webhook operation.
+`ApiProblemDetailsOpenApiDocumentTransformer` publishes `ApiProblemDetails` (required: status, title, code,
+correlationId, flowId) and rewrites every 4xx/5xx response of non-webhook operations to
+`application/problem+json` with it, plus a `default` response.
 
 ## Tests
 
-Integration tests in `tests/integration/.../ApiErrors/` assert the serialized contract through real HTTP via
-`ProblemResponseAssertions.ShouldBeProblemAsync`. The 500 path uses the test-only `ApiErrorsTestController`,
-added as an application part by that scenario only. It is never part of production code.
+Unit tests cover the builder (`Infrastructure/ApiErrors/`), identifiers (`Infrastructure/RequestIdentifiers/`),
+the tenant middleware and controller results via `ProblemResultAssertions.ShouldBeProblem` /
+`ShouldBeValidationProblem`; construct controllers with `.WithHttpContext()`. Integration tests in
+`tests/integration/.../ApiErrors/` assert the serialized contract through real HTTP with
+`ProblemResponseAssertions.ShouldBeProblemAsync` (32-hex `traceId`, `flowId` matching `X-Flow-Id`). The 500
+path uses the test-only `ApiErrorsTestController`, added as an application part by that scenario only.
 
-See [[observability]] for the Activity error-marking rule, and [[authentication]] and [[authorization]] for
-the flows that emit authentication codes.
+See [[observability]] for identifier propagation and Activity error marking, and [[authentication]] and
+[[authorization]] for the flows that emit authentication codes.

@@ -9,7 +9,8 @@
 - Added isolated KeyPerFile production configuration and fail-closed secret validation for all four .NET hosts.
 - Added DEVOPS-007 key manifests and a standalone production Compose contract.
 - Added a startup guard that fails Production hosts when a configuration provider is registered after KeyPerFile.
-- Added a standardized API error contract: every WebAPI problem response carries a stable `code`, `traceId` and `correlationId`, documented in `docs/architecture/api-error-contract.md` and as the OpenAPI `ApiProblemDetails` default response.
+- Added a standardized API error contract: every WebAPI problem response is built explicitly through `ApiProblem` and carries a stable `code`, `correlationId`, `flowId` and, when a trace is active, `traceId`. It is documented in `docs/architecture/api-error-contract.md` and as the OpenAPI `ApiProblemDetails` schema on every non-webhook error response.
+- Added feature error codes for subscriptions, payments, providers, KYC, profiles, audit export, admin users and account resources, and problem bodies for unmatched routes (404), method mismatches (405) and unsupported media types (415).
 - Added problem bodies to authorization challenge/forbid responses (`authentication_required`, `invalid_access_token`, `session_inactive`, `forbidden`) while keeping `WWW-Authenticate`.
 
 ### Changed
@@ -22,4 +23,12 @@
 - Made integration tests fail instead of skipping when Docker is unavailable.
 - Required production secrets to be resolved from the KeyPerFile provider itself, so trailing newlines and DEVOPS-007 metadata files are handled consistently.
 - Gave password sign-in, session refresh and passkey sign-in failures the existing authentication codes, and added `invalid_refresh_token`, `tenant_header_required`, `subscription_plan_code_conflict` and `currency_not_found`.
-- Unified the 500 problem `traceId` with the W3C trace id used elsewhere (the request id is now `correlationId`), returned `BadHttpRequestException` as its 4xx status, and ended client-cancelled requests with 499 instead of logging a server error.
+- Breaking: problem `traceId` is now the 32-character W3C trace id (`Activity.TraceId`) instead of the full `Activity.Id`, and is omitted when no trace is active. The request id is in `correlationId`.
+- Breaking: profile, provider, payment-provider, wallet-transaction and KYC endpoints return problems instead of plain JSON strings, and many 404/409/422 responses now carry a specific code instead of `not_found`, `conflict` or `unprocessable_entity`.
+- Returned `BadHttpRequestException` as its own 4xx status and left client-aborted requests to ASP.NET Core (499, not logged as a server error).
+- Validated incoming `X-Flow-Id` (at most 128 characters of `A-Za-z0-9._:-`), returned `X-Flow-Id` on every response including 500s, and tagged WebAPI request spans with `correlation_id` and `flow.id`.
+- Stopped the tenant header check from masking 404 and 405 responses: it now only runs for matched controller actions.
+
+### Removed
+
+- Removed the implicit problem enrichment (`CustomizeProblemDetails`, `ApiProblemDetailsEnricher`, `ProblemDetailsResultFilter` and `AuthenticationProblemDetails`).
