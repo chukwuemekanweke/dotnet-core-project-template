@@ -29,12 +29,14 @@ code_refs:
     - src/BackendProjectTemplate.WebAPI/Features/Kyc/AdminKyc/**
     - src/BackendProjectTemplate.WebAPI/Features/Subscriptions/AdminSubscriptions/AdminSubscriptionsController.cs
     - src/BackendProjectTemplate.WebAPI/Features/Subscriptions/AdminSubscriptionPlans/AdminSubscriptionPlansController.cs
+    - src/BackendProjectTemplate.WebAPI/Features/Stakeholders/AdminTenants/**
     - src/BackendProjectTemplate.WebAPI/Features/Authentication/Security/StepUpMfaController.cs
     - src/BackendProjectTemplate.WebAPI/Infrastructure/StepUpMfa/**
     - src/BackendProjectTemplate.WebAPI/Features/Auditing/AdminAuditLogs/AdminAuditLogsController.cs
     - tests/unit/BackendProjectTemplate.Domain.UnitTests/Authorization/**
     - tests/unit/BackendProjectTemplate.Infrastructure.UnitTests/Authorization/**
     - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/Authorization/**
+    - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/Stakeholders/AdminTenants/**
     - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/Authentication/Security/StepUpMfa/**
 sources:
     - kind: file
@@ -61,6 +63,12 @@ issue and refresh) because the admin portal BFF gates sign-in and navigation on 
 role change by up to one access-token lifetime, so never use them for server-side authorization. Role additions/removals converge on the next request with no permission cache.
 Unknown permissions, deleted/missing users, and dependency failures fail closed. Resource and tenant
 authorization still applies independently.
+
+All administrators are platform operators with global tenant scope. There are no tenant-scoped
+administrators: an administrator's own `TenantId` never restricts the target of an authorized administrative
+action, so never add an actor-tenant-equals-target-tenant check to admin endpoints. Target tenants are explicit
+inputs; ownership checks (for example a stakeholder belonging to the target tenant) still apply, and audit
+records keep the actor's tenant and the affected tenant separate (see [[administrative-audit]]).
 
 Privileged administrative mutations additionally use `RequireStepUpMfa` with a stable operation from
 `StepUpMfaOperations`. The resource filter runs after the existing authorization policies and before
@@ -121,6 +129,10 @@ retries require `subscriptions.manage` (Administrator, FinanceOfficer); plan cre
 requires `subscriptions.plans.manage` (Administrator only). These endpoints are cross-tenant by design:
 the target tenant is an explicit input, and permission policies — not the caller's own tenant — gate
 access. Permissions are applied per action because one controller mixes permission levels.
+
+The administrative tenant directory (`GET /api/v1/admin/tenants`, BE-TENANT-01) exists to pick an allocation
+target, so it reuses `subscriptions.allocate` rather than a dedicated permission. It is read-only: active
+session plus permission, no step-up MFA. Do not introduce a separate tenant-lookup permission or role.
 
 Administrative subscription analytics requires the dedicated `subscriptions.analytics.read` permission,
 granted only to Administrator and FinanceOfficer. Its five read-only endpoints are cross-tenant by design;
