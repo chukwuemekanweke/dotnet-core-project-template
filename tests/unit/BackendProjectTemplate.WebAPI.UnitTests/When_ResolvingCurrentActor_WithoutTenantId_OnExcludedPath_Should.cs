@@ -18,6 +18,7 @@ public sealed class When_ResolvingCurrentActor_WithoutTenantId_OnExcludedPath_Sh
     [InlineData("/api/v1/payments/webhooks/credo")]
     [InlineData("/api/v1/payments/webhooks/safehaven")]
     [InlineData("/api/v1/email-notifications/webhooks/mailtrap")]
+    [InlineData("/api/v1/webhooks/kycaid")]
     public async Task AllowRequest(string path)
     {
         var currentActorAccessor = Substitute.For<ICurrentActorAccessor>();

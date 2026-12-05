@@ -28,6 +28,7 @@
 - Returned `BadHttpRequestException` as its own 4xx status and left client-aborted requests to ASP.NET Core (499, not logged as a server error).
 - Validated incoming `X-Flow-Id` (at most 128 characters of `A-Za-z0-9._:-`), returned `X-Flow-Id` on every response including 500s, and tagged WebAPI request spans with `correlation_id` and `flow.id`.
 - Stopped the tenant header check from masking 404 and 405 responses: it now only runs for matched controller actions.
+- Fixed KYCAID webhook callbacks being rejected with `tenant_header_required`: `/api/v1/webhooks/kycaid` is now exempt from the tenant header check like the other provider webhooks.
 
 ### Removed
 

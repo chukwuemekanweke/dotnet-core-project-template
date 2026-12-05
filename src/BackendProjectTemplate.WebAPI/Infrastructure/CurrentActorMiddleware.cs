@@ -71,6 +71,7 @@ public sealed class CurrentActorMiddleware(RequestDelegate next)
             || path.StartsWithSegments("/scalar")
             || path == "/"
             || path.StartsWithSegments("/api/v1/payments/webhooks")
+            || path.StartsWithSegments("/api/v1/webhooks")
             || path.StartsWithSegments("/api/v1/email-notifications/webhooks");
     }
 
