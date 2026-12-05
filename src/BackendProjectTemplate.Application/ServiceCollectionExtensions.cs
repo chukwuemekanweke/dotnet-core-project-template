@@ -73,6 +73,7 @@ using BackendProjectTemplate.Application.Payments.Features.ProcessSafeHavenWebho
 using BackendProjectTemplate.Application.Payments.Features.ReconcilePayments;
 using BackendProjectTemplate.Application.Providers.Features.ActivateProvider;
 using BackendProjectTemplate.Application.ReferenceData.Features.GetCountries;
+using BackendProjectTemplate.Application.ReferenceData.Features.GetCurrencies;
 using BackendProjectTemplate.Application.ReferenceData.Features.GetLanguages;
 using BackendProjectTemplate.Application.Stakeholders.Features.CompleteAvatarUpload;
 using BackendProjectTemplate.Application.Stakeholders.Features.CreateAvatarUpload;
@@ -186,6 +187,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ActivatePaymentProviderHandler>();
         services.AddScoped<ListPaymentProvidersHandler>();
         services.AddScoped<GetCountriesHandler>();
+        services.AddScoped<GetCurrenciesHandler>();
         services.AddScoped<GetLanguagesHandler>();
         services.AddScoped<InitiatePaymentHandler>();
         services.AddScoped<PaymentInitiationService>();
