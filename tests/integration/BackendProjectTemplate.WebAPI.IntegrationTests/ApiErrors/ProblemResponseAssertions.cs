@@ -21,8 +21,11 @@ internal static class ProblemResponseAssertions
         root.GetProperty("status").GetInt32().ShouldBe((int)expectedStatus);
         root.GetProperty("code").GetString().ShouldBe(expectedCode);
         root.GetProperty("title").GetString().ShouldNotBeNullOrWhiteSpace();
-        root.GetProperty("traceId").GetString().ShouldNotBeNullOrWhiteSpace();
+        root.GetProperty("traceId").GetString()!.ShouldMatch("^[0-9a-f]{32}$");
         root.GetProperty("correlationId").GetString().ShouldNotBeNullOrWhiteSpace();
+        var flowId = root.GetProperty("flowId").GetString();
+        flowId.ShouldNotBeNullOrWhiteSpace();
+        response.Headers.GetValues("X-Flow-Id").ShouldBe([flowId]);
         body.ShouldNotContain("Exception", Case.Sensitive);
         body.ShouldNotContain("   at ", Case.Sensitive);
 

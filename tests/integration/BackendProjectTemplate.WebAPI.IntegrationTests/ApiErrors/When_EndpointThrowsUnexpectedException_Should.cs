@@ -34,13 +34,16 @@ public sealed class When_EndpointThrowsUnexpectedException_Should(ContainersFixt
 
         async Task WhenTheEndpointThrows()
         {
-            _response = await Client.GetAsync(ApiErrorsTestController.UnexpectedFailureV1);
+            using var request = new HttpRequestMessage(HttpMethod.Get, ApiErrorsTestController.UnexpectedFailureV1);
+            request.Headers.Add("X-Flow-Id", "incident-flow-1");
+            _response = await Client.SendAsync(request);
         }
 
         async Task ThenAnInternalErrorProblemIsReturned()
         {
             _response.ShouldNotBeNull();
             var problem = await _response.ShouldBeProblemAsync(HttpStatusCode.InternalServerError, "internal_error");
+            problem.GetProperty("flowId").GetString().ShouldBe("incident-flow-1");
             problem.GetProperty("title").GetString().ShouldBe("Request failed");
             problem.GetProperty("detail").GetString()
                 .ShouldBe("An unexpected error occurred while processing your request. Please try again later.");

@@ -9,13 +9,13 @@ public sealed class When_GettingAdminSubscription_WithUnknownId_Should(Container
     : AdminSubscriptionIntegrationTestBase(fixture)
 {
     [Fact]
-    public async Task ReturnTheMappedClientErrorAsANotFoundProblem()
+    public async Task ReturnASubscriptionNotFoundProblem()
     {
         await AuthenticateAsync();
         await GrantRoleAsync(ApplicationRoles.Administrator);
 
         using var response = await Client.GetAsync(EndpointUrl.AdminSubscriptions.DetailV1(Guid.CreateVersion7()));
 
-        await response.ShouldBeProblemAsync(HttpStatusCode.NotFound, "not_found");
+        await response.ShouldBeProblemAsync(HttpStatusCode.NotFound, "subscription_not_found");
     }
 }
