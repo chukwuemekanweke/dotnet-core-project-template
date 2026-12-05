@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 
@@ -60,24 +60,19 @@ public static class ServiceCollectionExtensions
                     context.HttpContext.Response.Headers.RetryAfter = Math.Ceiling(retryAfter.Value.TotalSeconds).ToString("F0");
                 }
 
-                var problemDetailsService = context.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>();
-                await problemDetailsService.WriteAsync(new ProblemDetailsContext
-                {
-                    HttpContext = context.HttpContext,
-                    ProblemDetails = new ProblemDetails
-                    {
-                        Status = StatusCodes.Status429TooManyRequests,
-                        Title = "Too many requests",
-                        Detail = "Too many requests were sent in a short period. Please wait and try again.",
-                        Extensions =
-                        {
-                            ["code"] = context.HttpContext.GetEndpoint()?.Metadata
-                                .GetMetadata<StepUpMfaVerificationEndpointAttribute>() is not null
-                                ? AuthenticationErrorCodes.MfaVerificationRateLimited
-                                : AuthenticationErrorCodes.RateLimited
-                        }
-                    }
-                });
+                var code = context.HttpContext.GetEndpoint()?.Metadata
+                    .GetMetadata<StepUpMfaVerificationEndpointAttribute>() is not null
+                    ? AuthenticationErrorCodes.MfaVerificationRateLimited
+                    : AuthenticationErrorCodes.RateLimited;
+
+                await ApiProblem.WriteAsync(
+                    context.HttpContext,
+                    ApiProblem.Create(
+                        context.HttpContext,
+                        StatusCodes.Status429TooManyRequests,
+                        code,
+                        "Too many requests were sent in a short period. Please wait and try again.",
+                        "Too many requests"));
             };
         });
 

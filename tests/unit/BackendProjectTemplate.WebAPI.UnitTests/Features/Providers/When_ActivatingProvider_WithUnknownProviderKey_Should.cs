@@ -4,8 +4,6 @@ using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Providers.Entities;
 using BackendProjectTemplate.WebAPI.Features.Providers;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Providers;
 
@@ -29,12 +27,11 @@ public sealed class When_ActivatingProvider_WithUnknownProviderKey_Should
         var sut = new ProvidersController(
             new ActivateProviderHandler(repository, Substitute.For<IAdministrativeAuditRecorder>(), unitOfWork),
             new ActivateProviderValidator(),
-            currentActor);
+            currentActor).WithHttpContext();
 
         var result = await sut.ActivateProvider(request, CancellationToken.None);
 
-        var objectResult = result.ShouldBeOfType<NotFoundObjectResult>();
-        objectResult.StatusCode.ShouldBe(StatusCodes.Status404NotFound);
+        result.ShouldBeProblem(StatusCodes.Status404NotFound, "provider_not_found");
     }
 }
 

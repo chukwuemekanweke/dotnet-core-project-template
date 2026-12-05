@@ -1,6 +1,5 @@
 using BackendProjectTemplate.WebAPI.Features.Subscriptions.AdminSubscriptions;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
+using Microsoft.AspNetCore.Http;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Subscriptions.AdminSubscriptions.Detail;
 
@@ -13,6 +12,6 @@ public sealed class When_GettingSubscriptionDetail_WithUnknownSubscription_Shoul
 
         var result = await context.CreateSubscriptionsController().Get(Guid.CreateVersion7(), new GetSubscriptionDetailRequest(), CancellationToken.None);
 
-        result.Result.ShouldBeOfType<NotFoundResult>();
+        result.Result.ShouldBeProblem(StatusCodes.Status404NotFound, "subscription_not_found");
     }
 }

@@ -7,6 +7,7 @@ using BackendProjectTemplate.Application.Authentication.Features.VerifyTwoFactor
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -40,7 +41,7 @@ public sealed class TwoFactorController(
             cancellationToken);
         return result.Status == GetTwoFactorStatusStatus.Success
             ? Ok(new TwoFactorStatusResponse(result.Enabled, result.RecoveryCodesRemaining))
-            : Unauthorized();
+            : ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
     }
 
     [HttpPost("two-factor/setup")]
@@ -52,13 +53,14 @@ public sealed class TwoFactorController(
         return result.Status switch
         {
             SetupTwoFactorStatus.Success => Ok(new TwoFactorSetupResponse(result.SharedKey!, result.AuthenticatorUri!)),
-            SetupTwoFactorStatus.AlreadyEnabled => Conflict(new ProblemDetails
-            {
-                Status = StatusCodes.Status409Conflict,
-                Title = "Two-factor authentication already enabled"
-            }),
-            SetupTwoFactorStatus.NotAuthenticated => Unauthorized(),
-            _ => Problem(statusCode: StatusCodes.Status500InternalServerError,
+            SetupTwoFactorStatus.AlreadyEnabled => ApiProblem.Conflict(
+                HttpContext,
+                AuthenticationErrorCodes.TwoFactorAlreadyEnabled,
+                title: "Two-factor authentication already enabled"),
+            SetupTwoFactorStatus.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            _ => ApiProblem.InternalServerError(
+                HttpContext,
+                ApiErrorCodes.InternalError,
                 title: "Unable to set up two-factor authentication")
         };
     }
@@ -70,25 +72,30 @@ public sealed class TwoFactorController(
     {
         var validation = await enrollmentValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         if (!TryGetCurrentSessionId(out var currentSessionId))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
 
         var result = await enrollmentHandler.HandleAsync(
             new VerifyTwoFactorEnrollmentCommand(
                 request.Code,
                 currentSessionId,
-                HttpContext?.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-                HttpContext?.Request.Headers.UserAgent.ToString() ?? string.Empty,
+                HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                HttpContext.Request.Headers.UserAgent.ToString() ?? string.Empty,
                 ActorContext.FromCurrentActor(currentActor)),
             cancellationToken);
         return result.Status switch
         {
             VerifyTwoFactorEnrollmentStatus.Success => Ok(new RecoveryCodesResponse(result.RecoveryCodes!)),
             VerifyTwoFactorEnrollmentStatus.InvalidCode => InvalidTwoFactorCode(),
-            VerifyTwoFactorEnrollmentStatus.AlreadyEnabled => Conflict(),
-            VerifyTwoFactorEnrollmentStatus.NotAuthenticated => Unauthorized(),
-            _ => Problem(statusCode: StatusCodes.Status500InternalServerError,
+            VerifyTwoFactorEnrollmentStatus.AlreadyEnabled => ApiProblem.Conflict(
+                HttpContext,
+                AuthenticationErrorCodes.TwoFactorAlreadyEnabled,
+                title: "Two-factor authentication already enabled"),
+            VerifyTwoFactorEnrollmentStatus.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            _ => ApiProblem.InternalServerError(
+                HttpContext,
+                ApiErrorCodes.InternalError,
                 title: "Unable to enable two-factor authentication")
         };
     }
@@ -100,25 +107,30 @@ public sealed class TwoFactorController(
     {
         var validation = await proofValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         if (!TryGetCurrentSessionId(out var currentSessionId))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         var result = await recoveryCodesHandler.HandleAsync(
             new RegenerateTwoFactorRecoveryCodesCommand(
                 ParseMethod(request.VerificationMethod),
                 request.Code,
                 currentSessionId,
-                HttpContext?.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-                HttpContext?.Request.Headers.UserAgent.ToString() ?? string.Empty,
+                HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                HttpContext.Request.Headers.UserAgent.ToString() ?? string.Empty,
                 ActorContext.FromCurrentActor(currentActor)),
             cancellationToken);
         return result.Status switch
         {
             RegenerateTwoFactorRecoveryCodesStatus.Success => Ok(new RecoveryCodesResponse(result.RecoveryCodes!)),
             RegenerateTwoFactorRecoveryCodesStatus.InvalidProof => InvalidTwoFactorCode(),
-            RegenerateTwoFactorRecoveryCodesStatus.NotEnabled => Conflict(),
-            RegenerateTwoFactorRecoveryCodesStatus.NotAuthenticated => Unauthorized(),
-            _ => Problem(statusCode: StatusCodes.Status500InternalServerError,
+            RegenerateTwoFactorRecoveryCodesStatus.NotEnabled => ApiProblem.Conflict(
+                HttpContext,
+                AuthenticationErrorCodes.TwoFactorNotEnabled,
+                title: "Two-factor authentication not enabled"),
+            RegenerateTwoFactorRecoveryCodesStatus.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            _ => ApiProblem.InternalServerError(
+                HttpContext,
+                ApiErrorCodes.InternalError,
                 title: "Unable to regenerate recovery codes")
         };
     }
@@ -130,25 +142,30 @@ public sealed class TwoFactorController(
     {
         var validation = await proofValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         if (!TryGetCurrentSessionId(out var currentSessionId))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         var result = await disableHandler.HandleAsync(
             new DisableTwoFactorCommand(
                 ParseMethod(request.VerificationMethod),
                 request.Code,
                 currentSessionId,
-                HttpContext?.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-                HttpContext?.Request.Headers.UserAgent.ToString() ?? string.Empty,
+                HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                HttpContext.Request.Headers.UserAgent.ToString() ?? string.Empty,
                 ActorContext.FromCurrentActor(currentActor)),
             cancellationToken);
         return result switch
         {
             DisableTwoFactorResult.Success => NoContent(),
             DisableTwoFactorResult.InvalidProof => InvalidTwoFactorCode(),
-            DisableTwoFactorResult.NotEnabled => Conflict(),
-            DisableTwoFactorResult.NotAuthenticated => Unauthorized(),
-            _ => Problem(statusCode: StatusCodes.Status500InternalServerError,
+            DisableTwoFactorResult.NotEnabled => ApiProblem.Conflict(
+                HttpContext,
+                AuthenticationErrorCodes.TwoFactorNotEnabled,
+                title: "Two-factor authentication not enabled"),
+            DisableTwoFactorResult.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            _ => ApiProblem.InternalServerError(
+                HttpContext,
+                ApiErrorCodes.InternalError,
                 title: "Unable to disable two-factor authentication")
         };
     }
@@ -158,12 +175,13 @@ public sealed class TwoFactorController(
             ? TwoFactorVerificationMethod.Authenticator
             : TwoFactorVerificationMethod.RecoveryCode;
 
-    private static ObjectResult InvalidTwoFactorCode() =>
-        AuthenticationProblemDetails.Create(
+    private ObjectResult InvalidTwoFactorCode() =>
+        ApiProblem.Status(
+            HttpContext,
             StatusCodes.Status401Unauthorized,
             AuthenticationErrorCodes.InvalidTwoFactorCode,
-            "Invalid two-factor code",
-            "The supplied two-factor code is invalid.");
+            "The supplied two-factor code is invalid.",
+            "Invalid two-factor code");
 
     private bool TryGetCurrentSessionId(out Guid sessionId) =>
         Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sid)?.Value ??

@@ -72,7 +72,9 @@ public sealed class WhenUnhandledExceptionIsThrown_Should(ContainersFixture fixt
             payload.Title.ShouldBe("Request failed");
             payload.Detail.ShouldBe("An unexpected error occurred while processing your request. Please try again later.");
             payload.Status.ShouldBe(StatusCodes.Status500InternalServerError);
-            payload.Extensions.ContainsKey("traceId").ShouldBeTrue();
+            payload.Extensions["code"]!.ToString().ShouldBe("internal_error");
+            payload.Extensions["traceId"]!.ToString()!.ShouldMatch("^[0-9a-f]{32}$");
+            payload.Extensions.ContainsKey("flowId").ShouldBeTrue();
 
             return Task.CompletedTask;
         }

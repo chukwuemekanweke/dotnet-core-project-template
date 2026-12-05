@@ -9,5 +9,5 @@ internal sealed class AdminTenantsControllerTestContext
     public ITenantDirectoryReadModelRepository Repository { get; } = Substitute.For<ITenantDirectoryReadModelRepository>();
 
     public AdminTenantsController CreateController() =>
-        new(new ListAdminTenantsValidator(), new ListAdminTenantsHandler(Repository));
+        new AdminTenantsController(new ListAdminTenantsValidator(), new ListAdminTenantsHandler(Repository)).WithHttpContext();
 }

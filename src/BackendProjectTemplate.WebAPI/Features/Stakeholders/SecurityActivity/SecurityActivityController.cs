@@ -3,6 +3,7 @@ using BackendProjectTemplate.Application.Authentication.Features.GetSecurityActi
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -29,13 +30,13 @@ public sealed class SecurityActivityController(
         var validationResult = await validator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         if (!Guid.TryParse(currentActor.ActorId, out _) ||
             !currentActor.TenantId.HasValue || currentActor.TenantId.Value == Guid.Empty)
         {
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         }
 
         var result = await handler.HandleAsync(
@@ -46,7 +47,7 @@ public sealed class SecurityActivityController(
             cancellationToken);
 
         return result.Status == GetSecurityActivityHistoryStatus.NotAuthenticated
-            ? Unauthorized()
+            ? ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.")
             : Ok(new SecurityActivityHistoryResponse(result.Activities, result.NextCursor));
     }
 }

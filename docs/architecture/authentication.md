@@ -81,3 +81,12 @@ Configuration is under `Authentication:StepUpMfa`:
 
 See `authorization.md` for the endpoint payload, canonicalization contract, proof header, endpoint
 coverage, errors, and retry behavior.
+
+## Errors
+
+Authentication and session failures use the standard problem body and the codes in
+`AuthenticationErrorCodes`. Existing code values and statuses are unchanged; account-resource failures
+such as `user_not_found`, `session_not_found`, `passkey_not_found`, `email_already_registered`,
+`invalid_otp` and `incorrect_current_password` now have their own codes too. Email confirmation returns
+`email_confirmation_failed` for every failure, so the response does not reveal whether an account exists.
+The full catalog is in `api-error-contract.md`.

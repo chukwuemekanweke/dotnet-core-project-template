@@ -25,7 +25,7 @@ public sealed class When_ChangingPassword_WithValidRequest_Should
         context.IdentityService.FindByIdAsync(user.Id).Returns(user);
         context.IdentityService.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword)
             .Returns(IdentityResult.Success);
-        var sut = new PasswordsController(context.CreateChangePasswordHandler(), validator, context.CurrentActor);
+        var sut = new PasswordsController(context.CreateChangePasswordHandler(), validator, context.CurrentActor).WithHttpContext();
 
         var result = await sut.Change(request, CancellationToken.None);
 

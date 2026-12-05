@@ -16,9 +16,9 @@ public sealed class WhenResolvingCurrentActorForAuthenticatedStakeholder_Should
         var stakeholderId = Guid.CreateVersion7();
         var currentActorAccessor = new FakeCurrentActorAccessor();
         var stakeholderRepository = new FakeStakeholderReadModelRepository();
-        var problemDetailsService = Substitute.For<IProblemDetailsService>();
         var httpContext = new DefaultHttpContext();
         httpContext.TraceIdentifier = Guid.CreateVersion7().ToString("N");
+        httpContext.Request.Headers["X-Flow-Id"] = "profile-flow-1";
         httpContext.Request.Headers["X-Tenant-Id"] = Guid.CreateVersion7().ToString();
         httpContext.User = new ClaimsPrincipal(
             new ClaimsIdentity(
@@ -35,9 +35,11 @@ public sealed class WhenResolvingCurrentActorForAuthenticatedStakeholder_Should
             return Task.CompletedTask;
         });
 
-        await sut.InvokeAsync(httpContext, currentActorAccessor, stakeholderRepository, problemDetailsService);
+        await sut.InvokeAsync(httpContext, currentActorAccessor, stakeholderRepository, CurrentActorMiddlewareTestContext.CreateTelemetryContext());
 
         currentActorAccessor.ActorId.ShouldBe(stakeholderId.ToString());
+        currentActorAccessor.CorrelationId.ShouldBe(httpContext.TraceIdentifier);
+        currentActorAccessor.FlowId.ShouldBe("profile-flow-1");
         nextWasCalled.ShouldBeTrue();
         stakeholderRepository.Calls.ShouldBe(0);
     }

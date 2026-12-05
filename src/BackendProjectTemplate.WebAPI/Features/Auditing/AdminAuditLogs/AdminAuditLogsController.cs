@@ -4,6 +4,7 @@ using BackendProjectTemplate.Application.Auditing.Features.ListAdministrativeAud
 using BackendProjectTemplate.Domain.Auditing.ReadModels;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Globalization;
@@ -42,7 +43,7 @@ public sealed class AdminAuditLogsController(
         var validation = await listValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         return Ok(await listHandler.HandleAsync(
@@ -68,7 +69,7 @@ public sealed class AdminAuditLogsController(
         var validation = await exportValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await exportHandler.HandleAsync(
@@ -76,7 +77,7 @@ public sealed class AdminAuditLogsController(
             cancellationToken);
         if (result.Status == ExportAdministrativeAuditsStatus.TooManyRecords)
         {
-            return Problem(result.Error, statusCode: StatusCodes.Status422UnprocessableEntity);
+            return ApiProblem.UnprocessableEntity(HttpContext, AuditErrorCodes.AuditExportTooLarge, result.Error);
         }
 
         var fileName = string.Create(

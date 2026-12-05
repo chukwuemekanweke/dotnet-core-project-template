@@ -19,7 +19,7 @@ public sealed class CredoWebhooksController(ProcessCredoWebhookHandler handler) 
 
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<string>(StatusCodes.Status401Unauthorized, "text/plain")]
     public async Task<IActionResult> Handle([FromBody] CredoWebhookRequest request, CancellationToken cancellationToken)
     {
         var result = await handler.HandleAsync(

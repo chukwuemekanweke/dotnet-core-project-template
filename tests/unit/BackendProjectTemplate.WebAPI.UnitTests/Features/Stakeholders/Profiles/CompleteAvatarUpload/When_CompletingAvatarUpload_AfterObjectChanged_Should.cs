@@ -3,8 +3,7 @@ using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Storage;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
+using Microsoft.AspNetCore.Http;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Stakeholders.Profiles.CompleteAvatarUpload;
 
@@ -57,6 +56,6 @@ public sealed class When_CompletingAvatarUpload_AfterObjectChanged_Should
 
         var result = await sut.CompleteAvatarUpload(uploadId, CancellationToken.None);
 
-        result.Result.ShouldBeOfType<ConflictObjectResult>();
+        result.Result.ShouldBeProblem(StatusCodes.Status409Conflict, "avatar_upload_changed");
     }
 }

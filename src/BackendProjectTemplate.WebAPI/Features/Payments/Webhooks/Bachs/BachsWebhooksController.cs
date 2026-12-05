@@ -18,7 +18,7 @@ public sealed class BachsWebhooksController(ProcessBachsWebhookHandler handler) 
 
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<string>(StatusCodes.Status400BadRequest, "text/plain")]
     public async Task<IActionResult> Handle(CancellationToken cancellationToken)
     {
         await using var buffer = new MemoryStream();

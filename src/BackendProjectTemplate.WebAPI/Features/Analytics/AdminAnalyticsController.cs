@@ -4,6 +4,7 @@ using BackendProjectTemplate.Domain.Common.Analytics;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.WebAPI.Features.Subscriptions;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -29,7 +30,7 @@ public sealed class AdminAnalyticsController(
         var validation = await registrationValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         return Ok(await registrationHandler.HandleAsync(
@@ -50,7 +51,7 @@ public sealed class AdminAnalyticsController(
         var validation = await activeUserValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         return Ok(await activeUserHandler.HandleAsync(

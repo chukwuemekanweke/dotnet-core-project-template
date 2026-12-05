@@ -5,6 +5,7 @@ using BackendProjectTemplate.Contracts.Payments;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.WebAPI.Features.Subscriptions;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -32,7 +33,7 @@ public sealed class AdminPaymentsController(
         var validation = await listValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         return Ok(await listHandler.HandleAsync(
@@ -65,19 +66,22 @@ public sealed class AdminPaymentsController(
     {
         if (id == Guid.Empty)
         {
-            return BadRequest(new ValidationProblemDetails(
-                new Dictionary<string, string[]> { [nameof(id)] = ["Payment transaction id must not be empty."] }));
+            return ApiProblem.Validation(
+                HttpContext,
+                new Dictionary<string, string[]> { [nameof(id)] = ["Payment transaction id must not be empty."] });
         }
 
         var validation = await detailValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await detailHandler.HandleAsync(
             new GetAdminPaymentDetailCommand(id, request.WebhookHistoryLimit),
             cancellationToken);
-        return result is null ? NotFound() : Ok(result);
+        return result is null
+            ? ApiProblem.NotFound(HttpContext, PaymentErrorCodes.PaymentNotFound, "The payment transaction was not found.")
+            : Ok(result);
     }
 }

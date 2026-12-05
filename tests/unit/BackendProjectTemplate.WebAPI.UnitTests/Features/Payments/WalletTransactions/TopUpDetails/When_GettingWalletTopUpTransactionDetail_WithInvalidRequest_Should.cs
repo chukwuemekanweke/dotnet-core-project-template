@@ -1,6 +1,4 @@
 using BackendProjectTemplate.WebAPI.Features.Payments.WalletTransactions;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Payments.WalletTransactions.TopUpDetails;
 
@@ -15,10 +13,10 @@ public sealed class When_GettingWalletTopUpTransactionDetail_WithInvalidRequest_
             new GetStakeholderWalletTransactionsValidator(),
             context.CreateGetStakeholderWalletTopUpTransactionDetailHandler(),
             new GetStakeholderWalletTopUpTransactionDetailValidator(),
-            context.CurrentActor);
+            context.CurrentActor).WithHttpContext();
 
         var result = await sut.GetTopUpDetail(new GetStakeholderWalletTopUpTransactionDetailRequest(Guid.Empty), CancellationToken.None);
 
-        result.Result.ShouldBeOfType<BadRequestObjectResult>();
+        result.Result.ShouldBeValidationProblem();
     }
 }

@@ -1,6 +1,5 @@
 using BackendProjectTemplate.Domain.Authentication.Entities;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
+using Microsoft.AspNetCore.Http;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Authentication.Sessions;
 
@@ -20,7 +19,7 @@ public sealed class When_DeletingSession_WithAnotherStakeholdersSession_Should
 
         var result = await controller.DeleteSession(session.Id, CancellationToken.None);
 
-        result.ShouldBeOfType<NotFoundResult>();
+        result.ShouldBeProblem(StatusCodes.Status404NotFound, "session_not_found");
         await context.SessionService.DidNotReceive().RevokeAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>());
     }
 }

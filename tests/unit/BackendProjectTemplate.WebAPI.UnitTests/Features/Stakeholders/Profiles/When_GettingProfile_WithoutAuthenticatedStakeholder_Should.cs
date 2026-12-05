@@ -3,7 +3,7 @@ using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using BackendProjectTemplate.WebAPI.Features.Stakeholders.Profiles;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Shouldly;
 
@@ -23,7 +23,7 @@ public sealed class When_GettingProfile_WithoutAuthenticatedStakeholder_Should
 
         var result = await sut.GetProfile(CancellationToken.None);
 
-        result.Result.ShouldBeOfType<UnauthorizedResult>();
+        result.Result.ShouldBeProblem(StatusCodes.Status401Unauthorized, "authentication_required");
         var errorWasLogged = logger.ReceivedCalls().Any(call =>
         {
             var arguments = call.GetArguments();

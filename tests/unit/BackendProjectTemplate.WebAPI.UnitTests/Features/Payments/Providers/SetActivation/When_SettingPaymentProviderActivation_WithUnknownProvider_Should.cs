@@ -1,7 +1,5 @@
 using BackendProjectTemplate.WebAPI.Features.Payments.Providers;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Payments.Providers.SetActivation;
 
@@ -15,7 +13,6 @@ public sealed class When_SettingPaymentProviderActivation_WithUnknownProvider_Sh
 
         var result = await sut.SetActivation(Guid.CreateVersion7(), new SetPaymentProviderActivationRequest(true), CancellationToken.None);
 
-        var notFound = result.ShouldBeOfType<NotFoundObjectResult>();
-        notFound.StatusCode.ShouldBe(StatusCodes.Status404NotFound);
+        result.ShouldBeProblem(StatusCodes.Status404NotFound, "payment_provider_not_found");
     }
 }

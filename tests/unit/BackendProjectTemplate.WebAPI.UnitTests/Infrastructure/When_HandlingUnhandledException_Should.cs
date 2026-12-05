@@ -12,9 +12,9 @@ public sealed class When_HandlingUnhandledException_Should
     public async Task MarkTheActiveSpanAsErrorAndRecordTheException()
     {
         var logger = Substitute.For<ILogger<GlobalExceptionHandler>>();
-        var problemDetailsService = Substitute.For<IProblemDetailsService>();
-        var handler = new GlobalExceptionHandler(logger, problemDetailsService);
+        var handler = new GlobalExceptionHandler(logger);
         var httpContext = new DefaultHttpContext();
+        httpContext.Response.Body = new MemoryStream();
         var exception = new InvalidOperationException("Sensitive internal failure detail.");
 
         using var listener = new ActivityListener

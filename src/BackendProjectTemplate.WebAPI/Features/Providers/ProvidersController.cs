@@ -4,6 +4,7 @@ using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.StepUpMfa;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -33,7 +34,7 @@ public sealed class ProvidersController(
         var validationResult = await validator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         _ = Enum.TryParse(request.ProviderType, true, out Domain.Providers.Entities.ProviderType providerType);
@@ -48,7 +49,10 @@ public sealed class ProvidersController(
 
         return result.Status switch
         {
-            ActivateProviderStatus.ProviderNotFound => NotFound(result.Error ?? "Provider not found."),
+            ActivateProviderStatus.ProviderNotFound => ApiProblem.NotFound(
+                HttpContext,
+                ProviderErrorCodes.ProviderNotFound,
+                result.Error ?? "Provider not found."),
             _ => NoContent()
         };
     }

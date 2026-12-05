@@ -6,6 +6,7 @@ using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.WebAPI.Features.Subscriptions.Subscriptions;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -40,13 +41,15 @@ public sealed class SubscriptionPlansController(
         var validation = await ownerValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         _ = Enum.TryParse<BillingAccountOwnerType>(request.BillingAccountOwnerType, true, out var ownerType);
         var result = await paymentProvidersHandler.HandleAsync(
             new ListEligiblePaymentProvidersCommand(id, ownerType, ActorContext.FromCurrentActor(currentActor)),
             cancellationToken);
-        return result is null ? NotFound() : Ok(result);
+        return result is null
+            ? ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.SubscriptionPlanNotFound, "The subscription plan was not found.")
+            : Ok(result);
     }
 }

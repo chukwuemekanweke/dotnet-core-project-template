@@ -3,6 +3,8 @@ using BackendProjectTemplate.Application.Kyc.Features.GetCurrentVerification;
 using BackendProjectTemplate.Application.Kyc.Features.StartVerification;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
+using BackendProjectTemplate.WebAPI.Features.Stakeholders;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -30,11 +32,18 @@ public sealed class KycController(
         return result.Status switch
         {
             StartKycVerificationStatus.Success => Ok(result.Verification),
-            StartKycVerificationStatus.NotAuthenticated => Unauthorized(),
-            StartKycVerificationStatus.StakeholderNotFound => NotFound(),
-            StartKycVerificationStatus.AlreadyVerified => Conflict("The stakeholder is already verified."),
-            StartKycVerificationStatus.IncompleteProfile => BadRequest(result.Error),
-            _ => StatusCode(StatusCodes.Status503ServiceUnavailable, "The verification provider is temporarily unavailable.")
+            StartKycVerificationStatus.NotAuthenticated =>
+                ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            StartKycVerificationStatus.StakeholderNotFound =>
+                ApiProblem.NotFound(HttpContext, StakeholderErrorCodes.StakeholderNotFound, "The stakeholder was not found."),
+            StartKycVerificationStatus.AlreadyVerified =>
+                ApiProblem.Conflict(HttpContext, KycErrorCodes.KycAlreadyVerified, "The stakeholder is already verified."),
+            StartKycVerificationStatus.IncompleteProfile =>
+                ApiProblem.BadRequest(HttpContext, KycErrorCodes.KycProfileIncomplete, result.Error),
+            _ => ApiProblem.ServiceUnavailable(
+                HttpContext,
+                KycErrorCodes.KycProviderUnavailable,
+                "The verification provider is temporarily unavailable.")
         };
     }
 
@@ -44,6 +53,8 @@ public sealed class KycController(
     public async Task<ActionResult<GetCurrentKycVerificationResponse>> Get(CancellationToken cancellationToken)
     {
         var result = await getHandler.HandleAsync(new(ActorContext.FromCurrentActor(currentActor)), cancellationToken);
-        return result.IsAuthenticated ? Ok(result.Verification) : Unauthorized();
+        return result.IsAuthenticated
+            ? Ok(result.Verification)
+            : ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
     }
 }

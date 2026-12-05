@@ -8,6 +8,7 @@ using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.StepUpMfa;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -36,7 +37,7 @@ public sealed class AdminUsersController(
         var validation = await listValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         return Ok(await listHandler.HandleAsync(new ListAdminUsersQuery(
@@ -51,7 +52,9 @@ public sealed class AdminUsersController(
         CancellationToken cancellationToken)
     {
         var detail = await detailHandler.HandleAsync(new GetAdminUserDetailQuery(userId), cancellationToken);
-        return detail is null ? NotFound() : Ok(detail);
+        return detail is null
+            ? ApiProblem.NotFound(HttpContext, AuthenticationErrorCodes.UserNotFound, "The user was not found.")
+            : Ok(detail);
     }
 
     [HttpPost("{userId:guid}/lock")]
@@ -81,12 +84,12 @@ public sealed class AdminUsersController(
         var validation = await mutationValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         if (!AdminUserControllerSupport.TryGetActorUserId(User, out var actorUserId))
         {
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         }
 
         var actorContext = AdminUserControllerSupport.ActorContext(currentActor);

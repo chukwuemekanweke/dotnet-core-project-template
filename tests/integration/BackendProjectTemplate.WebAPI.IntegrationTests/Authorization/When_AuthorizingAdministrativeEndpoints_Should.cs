@@ -9,6 +9,7 @@ using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.WebAPI.Features.Authentication.Sessions;
 using BackendProjectTemplate.WebAPI.Features.Payments.Providers;
 using BackendProjectTemplate.WebAPI.Features.Providers;
+using BackendProjectTemplate.WebAPI.IntegrationTests.ApiErrors;
 using BackendProjectTemplate.WebAPI.IntegrationTests.Infrastructure;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +17,6 @@ using Shouldly;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text.Json;
 
 namespace BackendProjectTemplate.WebAPI.IntegrationTests.Authorization;
 
@@ -125,11 +125,7 @@ public sealed class When_AuthorizingAdministrativeEndpoints_Should(ContainersFix
         using var enrollmentRequired = await rawClient.PutAsJsonAsync(
             $"{EndpointUrl.Providers.V1}/active",
             new ActivateProviderRequest("Email", $"missing-{Guid.CreateVersion7():N}"));
-        enrollmentRequired.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        using (var problem = JsonDocument.Parse(await enrollmentRequired.Content.ReadAsStringAsync()))
-        {
-            problem.RootElement.GetProperty("code").GetString().ShouldBe("mfa_enrollment_required");
-        }
+        await enrollmentRequired.ShouldBeProblemAsync(HttpStatusCode.Forbidden, "mfa_enrollment_required");
 
         using (var scope = CreateScope())
         {
@@ -142,11 +138,7 @@ public sealed class When_AuthorizingAdministrativeEndpoints_Should(ContainersFix
         using var proofRequired = await rawClient.PutAsJsonAsync(
             $"{EndpointUrl.Providers.V1}/active",
             new ActivateProviderRequest("Email", $"missing-{Guid.CreateVersion7():N}"));
-        proofRequired.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        using (var problem = JsonDocument.Parse(await proofRequired.Content.ReadAsStringAsync()))
-        {
-            problem.RootElement.GetProperty("code").GetString().ShouldBe("mfa_verification_required");
-        }
+        await proofRequired.ShouldBeProblemAsync(HttpStatusCode.Forbidden, "mfa_verification_required");
     }
 
     private async Task AssertRoleAsync(

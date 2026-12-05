@@ -15,6 +15,8 @@ code_refs:
     - src/BackendProjectTemplate.Domain/Common/Observability/**
     - src/BackendProjectTemplate.Jobs/Observability/**
     - src/BackendProjectTemplate.WebAPI/Infrastructure/GlobalExceptionHandler.cs
+    - src/BackendProjectTemplate.WebAPI/Infrastructure/RequestIdentifiers.cs
+    - src/BackendProjectTemplate.WebAPI/Infrastructure/CurrentActorMiddleware.cs
     - src/BackendProjectTemplate.Consumer/BaseMessageHandler.cs
     - src/BackendProjectTemplate.Infrastructure/Messaging/RabbitMqOutboxMessageDispatcher.cs
     - observability/otel-collector/**
@@ -22,7 +24,7 @@ sources:
     - kind: file
       path: src/BackendProjectTemplate.Infrastructure/Observability/CustomTelemetryContext.cs
 generated:
-    at: "2026-09-23T00:00:00Z"
+    at: "2026-12-05T00:00:00Z"
     by: human
 status: stable
 ---
@@ -41,6 +43,18 @@ only when `StakeholderId` is genuinely unavailable. See [[dotnet-style]].
 - For tail sampling to have something to key off, code paths that own an `Activity` and encounter a failure must mark it `ActivityStatusCode.Error` and record the exception — see
   `GlobalExceptionHandler` (WebAPI), `RabbitMqOutboxMessageDispatcher`, and `BaseMessageHandler` (Consumer) for the existing pattern. Any new top-level error boundary (a new global exception handler, a
   new base message-handler type) should follow the same pattern.
+- `GlobalExceptionHandler` marks only genuine server failures (500). `BadHttpRequestException` (its own 4xx
+  status) is a client condition: logged at a lower level, `Activity` not errored. Client aborts (499) are
+  handled by the framework before `IExceptionHandler` and are not errors.
+- Request identifiers come from `WebAPI/Infrastructure/RequestIdentifiers.cs` and stay distinct: `traceId`
+  = `Activity.TraceId` (32 hex, omitted without an active W3C trace; never `Activity.Id`), `correlation_id` =
+  `HttpContext.TraceIdentifier` (ICurrentActor, audit rows, `OutboxMessage.CorrelationId`, RabbitMQ
+  `correlation-id`), `flow.id` = validated `X-Flow-Id` (at most 128 chars of `[A-Za-z0-9._:-]`, single value) or a
+  generated UUIDv7, cached per request and echoed in the `X-Flow-Id` response header.
+  `CurrentActorMiddleware` tags the WebAPI request span with `correlation_id` and `flow.id` through
+  `ICustomTelemetryContext`, matching the Consumer. `OutboxWriter` storing `Activity.Current?.Id` as the
+  parent for the publish span is intentional (trace parenting, not the response `traceId`). See
+  [[api-error-contract]].
 
 ## Constraint
 

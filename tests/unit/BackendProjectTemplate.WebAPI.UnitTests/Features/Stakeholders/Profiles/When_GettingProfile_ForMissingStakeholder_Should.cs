@@ -3,8 +3,7 @@ using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using BackendProjectTemplate.WebAPI.Features.Stakeholders.Profiles;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
+using Microsoft.AspNetCore.Http;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Stakeholders.Profiles;
 
@@ -25,7 +24,7 @@ public sealed class When_GettingProfile_ForMissingStakeholder_Should
 
         var result = await sut.GetProfile(CancellationToken.None);
 
-        result.Result.ShouldBeOfType<NotFoundResult>();
+        result.Result.ShouldBeProblem(StatusCodes.Status404NotFound, "stakeholder_not_found");
     }
 
     private static ProfilesController CreateController(

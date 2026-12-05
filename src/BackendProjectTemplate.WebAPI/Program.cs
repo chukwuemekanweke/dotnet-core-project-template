@@ -15,6 +15,7 @@ using BackendProjectTemplate.WebAPI;
 using BackendProjectTemplate.WebAPI.Features.Authentication.Registrations;
 using BackendProjectTemplate.WebAPI.Infrastructure;
 using BackendProjectTemplate.WebAPI.Infrastructure.ApiDocumentation;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.CrossOrigin;
 using BackendProjectTemplate.WebAPI.Infrastructure.ForwardedHeaders;
 using BackendProjectTemplate.WebAPI.Infrastructure.RateLimiting;
@@ -43,10 +44,9 @@ builder.Services
         options.GroupNameFormat = "'v'V";
         options.SubstituteApiVersionInUrl = true;
     });
-builder.Services.AddProblemDetails();
+builder.Services.AddApiProblemDetails();
 builder.Services.AddSingleton<StepUpMfaOperationRegistry>();
 builder.Services.AddSingleton<StepUpMfaRequestCanonicalizer>();
-builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddHealthChecks();
 builder.Services.AddApiDocumentation();
 builder.Services.Configure<BackendProjectTemplate.Application.Payments.Analytics.PaymentAnalyticsOptions>(
@@ -79,6 +79,7 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseMiddleware<ClientIpAddressNormalizationMiddleware>();
 app.UseExceptionHandler();
+app.UseApiStatusCodePages();
 app.UseHttpsRedirection();
 app.UseCors();
 app.UseAuthentication();

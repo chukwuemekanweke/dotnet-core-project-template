@@ -4,6 +4,7 @@ using BackendProjectTemplate.Application.Authentication.Features.GoogleSignIn;
 using BackendProjectTemplate.Application.Authentication.Features.LinkGoogleAccount;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.RateLimiting;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
@@ -30,7 +31,7 @@ public sealed class GoogleLinksController(
         var validation = await validator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await handler.HandleAsync(
@@ -51,29 +52,50 @@ public sealed class GoogleLinksController(
                 result.Tokens.RefreshToken.Value,
                 result.Tokens.RefreshToken.ExpiresAtUtc,
                 "Bearer")),
-            LinkGoogleAccountStatus.InvalidCredentials => AuthenticationProblemDetails.Create(
-                StatusCodes.Status401Unauthorized, AuthenticationErrorCodes.InvalidCredentials,
-                "Invalid credentials", "The supplied password is invalid."),
-            LinkGoogleAccountStatus.AccountLocked => AuthenticationProblemDetails.Create(
-                StatusCodes.Status423Locked, AuthenticationErrorCodes.AccountLocked, "Account locked",
+            LinkGoogleAccountStatus.InvalidCredentials => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status401Unauthorized,
+                AuthenticationErrorCodes.InvalidCredentials,
+                "The supplied password is invalid.",
+                "Invalid credentials"),
+            LinkGoogleAccountStatus.AccountLocked => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status423Locked,
+                AuthenticationErrorCodes.AccountLocked,
                 result.LockedUntilUtc.HasValue
                     ? $"The account is locked until {result.LockedUntilUtc.Value:O}."
-                    : "The account is currently locked."),
-            LinkGoogleAccountStatus.EmailVerificationRequired => AuthenticationProblemDetails.Create(
-                StatusCodes.Status403Forbidden, AuthenticationErrorCodes.EmailVerificationRequired,
-                "Email verification required", "Confirm the account email before signing in."),
-            LinkGoogleAccountStatus.GoogleFlowExpired => AuthenticationProblemDetails.Create(
-                StatusCodes.Status410Gone, AuthenticationErrorCodes.GoogleFlowExpired,
-                "Google flow expired", "The Google authentication flow has expired."),
-            LinkGoogleAccountStatus.GoogleFlowConsumed => AuthenticationProblemDetails.Create(
-                StatusCodes.Status409Conflict, AuthenticationErrorCodes.GoogleFlowConsumed,
-                "Google flow consumed", "The Google authentication flow has already been used."),
-            LinkGoogleAccountStatus.GoogleAccountAlreadyLinked => AuthenticationProblemDetails.Create(
-                StatusCodes.Status409Conflict, AuthenticationErrorCodes.GoogleAccountAlreadyLinked,
-                "Google account already linked", "The Google account is linked to another user."),
-            _ => AuthenticationProblemDetails.Create(
-                StatusCodes.Status400BadRequest, AuthenticationErrorCodes.GoogleFlowInvalid,
-                "Invalid Google flow", "The Google authentication flow is invalid.")
+                    : "The account is currently locked.",
+                "Account locked"),
+            LinkGoogleAccountStatus.EmailVerificationRequired => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status403Forbidden,
+                AuthenticationErrorCodes.EmailVerificationRequired,
+                "Confirm the account email before signing in.",
+                "Email verification required"),
+            LinkGoogleAccountStatus.GoogleFlowExpired => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status410Gone,
+                AuthenticationErrorCodes.GoogleFlowExpired,
+                "The Google authentication flow has expired.",
+                "Google flow expired"),
+            LinkGoogleAccountStatus.GoogleFlowConsumed => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status409Conflict,
+                AuthenticationErrorCodes.GoogleFlowConsumed,
+                "The Google authentication flow has already been used.",
+                "Google flow consumed"),
+            LinkGoogleAccountStatus.GoogleAccountAlreadyLinked => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status409Conflict,
+                AuthenticationErrorCodes.GoogleAccountAlreadyLinked,
+                "The Google account is linked to another user.",
+                "Google account already linked"),
+            _ => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status400BadRequest,
+                AuthenticationErrorCodes.GoogleFlowInvalid,
+                "The Google authentication flow is invalid.",
+                "Invalid Google flow")
         };
     }
 }
