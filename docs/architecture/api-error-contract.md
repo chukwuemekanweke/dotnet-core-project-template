@@ -170,7 +170,9 @@ These failures happen outside controller code. Each boundary builds the problem 
 | Unhandled exception | 500 `internal_error` |
 
 The tenant check only runs once routing has matched a controller action, so an unknown route or a wrong
-method is reported as 404 or 405, not as a missing tenant.
+method is reported as 404 or 405, not as a missing tenant. Provider webhook routes (`/api/v1/payments/webhooks/*`,
+`/api/v1/email-notifications/webhooks/*` and `/api/v1/webhooks/kycaid`) are exempt, because providers do not
+send `X-Tenant-Id`.
 
 ## What is not a problem response
 
@@ -201,6 +203,9 @@ The three identifiers are separate on purpose:
 - `flowId` is a business journey that can span several requests. It is resolved once per request, validated,
   stored on `ICurrentActor`, written to audit rows and command/event payloads, tagged as `flow.id` on the
   request span, and returned in `X-Flow-Id`.
+
+An integration test pins the request id and checks that the problem `correlationId`, the audit row and the
+outbox messages of the same request all carry it, together with the flow id.
 
 ## How it is implemented
 

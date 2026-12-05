@@ -91,7 +91,9 @@ publish a project documentation URL as `type`. Validation problems are 400 `vali
 Provider webhook receivers (Credo, Bachs, Mailtrap, KYCAID) keep plain-text 400/401 bodies and declare them
 with `[ProducesResponseType<string>(..., "text/plain")]`; SafeHaven has no custom error body. Success
 bodies, downloads, redirects, health/metrics/OpenAPI/Scalar, HEAD and client-aborted requests are not
-problem responses. Note: `/api/v1/webhooks/kycaid` is not in the tenant-check exclusion list (pre-existing).
+problem responses. Webhook routes (`/api/v1/payments/webhooks`, `/api/v1/email-notifications/webhooks`,
+`/api/v1/webhooks`) are excluded from the tenant check because providers never send `X-Tenant-Id`; a new
+webhook route must be covered by that list.
 
 ## OpenAPI
 
@@ -107,6 +109,9 @@ the tenant middleware and controller results via `ProblemResultAssertions.Should
 `tests/integration/.../ApiErrors/` assert the serialized contract through real HTTP with
 `ProblemResponseAssertions.ShouldBeProblemAsync` (32-hex `traceId`, `flowId` matching `X-Flow-Id`). The 500
 path uses the test-only `ApiErrorsTestController`, added as an application part by that scenario only.
+`When_CorrelatingRequest_AcrossAuditAndOutbox_Should` pins the request id with the test-only
+`FixedRequestIdStartupFilter` and proves the problem `correlationId`, audit rows and outbox messages share it
+(and the flow id).
 
 See [[observability]] for identifier propagation and Activity error marking, and [[authentication]] and
 [[authorization]] for the flows that emit authentication codes.
