@@ -275,10 +275,8 @@ deltas and rolls days into buckets in memory, so it is bounded by the range (≤
 history or queries per bucket. Revenue is never rounded per subscription or before ARR; JSON carries the
 full `decimal` and display rounding (with the currency's `minorUnitExponent`) is the client's job.
 `CurrencyMinorUnits.TryFormat` stays whole-minor-unit only for transactional money and is not an analytics
-formatter. Endpoint-specific cache keys include every effective filter and
-`SubscriptionAnalyticsCache.MetricContractVersion` (currently `v2`); bump it whenever a cached response shape
-or metric definition changes. Keys also use short TTLs, Redis-failure fallback and keyed single-flight
-coordination.
+formatter. Endpoint-specific cache keys include every effective filter and use short TTLs,
+Redis-failure fallback and keyed single-flight coordination.
 Each Application query handler owns its endpoint's repository orchestration, calculations and response
 mapping; only cache execution plus consistent date/filter and revenue normalization mechanics are shared,
 so handlers remain complete vertical slices rather than pass-through wrappers around an analytics facade.

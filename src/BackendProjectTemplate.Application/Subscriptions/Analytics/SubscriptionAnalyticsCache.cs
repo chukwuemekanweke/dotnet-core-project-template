@@ -13,13 +13,6 @@ public sealed class SubscriptionAnalyticsCache(
     IJsonCache cache,
     ILogger<SubscriptionAnalyticsCache> logger)
 {
-    /// <summary>
-    /// Metric/response contract version embedded in every cache key. Bump it whenever a cached response shape
-    /// or metric definition changes so entries written by older instances are never served under the new
-    /// contract. v2: renewal success rates became nullable (null instead of 0 without terminal renewals).
-    /// </summary>
-    internal const string MetricContractVersion = "v2";
-
     private static readonly AsyncKeyedLock SingleFlight = new();
 
     public async Task<T> GetOrCreateAsync<T>(
@@ -81,6 +74,6 @@ public sealed class SubscriptionAnalyticsCache(
             filter.CurrencyId?.ToString("D") ?? "-",
             "UTC");
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
-        return $"subscriptions:analytics:{MetricContractVersion}:{endpoint}:{hash}";
+        return $"subscriptions:analytics:v1:{endpoint}:{hash}";
     }
 }

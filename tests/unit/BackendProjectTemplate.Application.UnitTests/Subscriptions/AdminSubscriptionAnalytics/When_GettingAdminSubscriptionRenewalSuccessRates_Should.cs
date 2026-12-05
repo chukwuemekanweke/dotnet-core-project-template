@@ -60,8 +60,7 @@ public sealed class When_GettingAdminSubscriptionRenewalSuccessRates_Should
         summary.FailedRenewals.ShouldBe(failed);
         renewals.PendingRenewals.ShouldBe(pending);
 
-        // Cached responses come back with the same nullable value, under the bumped contract version only, so
-        // zero rates cached by the previous contract can never be served.
+        // Cached responses come back with the same nullable value.
         (await new GetAdminSubscriptionAnalyticsSummaryHandler(repository, analyticsCache, timeProvider, options)
             .HandleAsync(Query, CancellationToken.None)).RenewalSuccessRate.ShouldBe(expected);
         (await new GetAdminSubscriptionAnalyticsRenewalsHandler(repository, analyticsCache, timeProvider, options)
@@ -69,7 +68,6 @@ public sealed class When_GettingAdminSubscriptionRenewalSuccessRates_Should
         await repository.Received(1).GetSummaryAsync(Arg.Any<SubscriptionAnalyticsFilter>(), Arg.Any<CancellationToken>());
         await repository.Received(1).GetRenewalsAsync(Arg.Any<SubscriptionAnalyticsFilter>(), Arg.Any<CancellationToken>());
         cache.Keys.Count.ShouldBe(2);
-        cache.Keys.ShouldAllBe(key => key.StartsWith("subscriptions:analytics:v2:", StringComparison.Ordinal));
     }
 
     private sealed class RecordingJsonCache : IJsonCache

@@ -12,7 +12,7 @@
 
 ### Changed
 
-- Breaking: subscription analytics `summary.renewalSuccessRate` and `renewals.successRate` are now `null` instead of `0` when there are no terminal renewals; the analytics cache version moved to `v2`.
+- Breaking: subscription analytics `summary.renewalSuccessRate` and `renewals.successRate` are now `null` instead of `0` when there are no terminal renewals.
 - The admin tenant directory now accepts `tenants.read` or, for existing allocation callers, `subscriptions.allocate`.
 - Restricted the template JWT signing key to Development and removed runtime GitHub credentials from local Compose services.
 - Ran every local Compose host in the non-Production `Container` environment, with an overridable dev-only JWT key for WebAPI.

@@ -297,8 +297,7 @@ success rate. Clients must:
   (`parseFloat(String(value))` gives `NaN`);
 - keep treating `0` as a real result (all terminal renewals exhausted).
 
-The metric cache version was bumped to `v2`, so no instance serves a `0` cached under the previous contract
-after deployment. Other fields and metrics are unchanged.
+Other fields and metrics are unchanged.
 
 ## Querying and caching
 
@@ -307,8 +306,7 @@ Summary, timeline and plans share one activity projection in
 PostgreSQL per UTC day (at most 366 rows per query), with a fixed number of no-tracking queries per
 request; nothing materializes the full subscription history. Responses are cached per endpoint for 2
 (summary), 5 (timeline) and 3 (breakdowns) minutes. The cache key includes every effective filter, the
-interval and a metric-definition version (`SubscriptionAnalyticsCache.MetricContractVersion`, currently `v2`),
-which must be bumped whenever a cached response shape or metric definition changes. Cache failures fall back to PostgreSQL. Ranges ending today
+interval and a metric-definition version. Cache failures fall back to PostgreSQL. Ranges ending today
 therefore lag by at most one TTL.
 
 ## Limitations
