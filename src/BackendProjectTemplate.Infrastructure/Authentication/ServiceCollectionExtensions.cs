@@ -178,6 +178,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IConfigureOptions<JwtBearerOptions>, ConfigureJwtBearerOptions>();
         services.AddScoped<IAuthorizationHandler, ActiveSessionAuthorizationHandler>();
         services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, AnyPermissionAuthorizationHandler>();
 
         services
             .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -200,6 +201,17 @@ public static class ServiceCollectionExtensions
                         .AddRequirements(
                             new ActiveSessionRequirement(),
                             new PermissionRequirement(permission)));
+            }
+
+            foreach (var (policyName, permissions) in PermissionPolicyNames.AnyPermissionPolicies)
+            {
+                options.AddPolicy(
+                    policyName,
+                    policy => policy
+                        .RequireAuthenticatedUser()
+                        .AddRequirements(
+                            new ActiveSessionRequirement(),
+                            new AnyPermissionRequirement(permissions)));
             }
         });
 

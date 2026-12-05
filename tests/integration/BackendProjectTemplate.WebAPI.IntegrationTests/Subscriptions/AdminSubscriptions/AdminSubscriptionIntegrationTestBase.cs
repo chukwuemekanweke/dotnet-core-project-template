@@ -26,8 +26,10 @@ namespace BackendProjectTemplate.WebAPI.IntegrationTests.Subscriptions.AdminSubs
 /// Seeds an administrator (in its own tenant), a target tenant with a stakeholder, a stakeholder in an
 /// unrelated tenant, a currency and an active plan, then removes every record those tenants own.
 /// </summary>
-public abstract class AdminSubscriptionIntegrationTestBase(ContainersFixture fixture)
-    : WebApiIntegrationTestBase(fixture), IAsyncLifetime
+public abstract class AdminSubscriptionIntegrationTestBase(
+    ContainersFixture fixture,
+    Action<IServiceCollection>? configureServices = null)
+    : WebApiIntegrationTestBase(fixture, configureServices: configureServices), IAsyncLifetime
 {
     protected const string Password = "P@ssw0rd123!";
 

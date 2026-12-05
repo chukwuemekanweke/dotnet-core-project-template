@@ -25,7 +25,8 @@ public static class RolePermissionMappings
                 ApplicationPermissions.Subscriptions.Read,
                 ApplicationPermissions.Subscriptions.AnalyticsRead,
                 ApplicationPermissions.Subscriptions.Manage,
-                ApplicationPermissions.Subscriptions.Allocate
+                ApplicationPermissions.Subscriptions.Allocate,
+                ApplicationPermissions.Tenants.Read
             }
         };
 
