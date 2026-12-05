@@ -6,12 +6,19 @@ namespace BackendProjectTemplate.Infrastructure.Authorization;
 
 public sealed class IdentityUserPermissionService(UserManager<AppUser> userManager) : IUserPermissionService
 {
-    public async Task<bool> HasPermissionAsync(
+    public Task<bool> HasPermissionAsync(
         Guid userId,
         string permission,
+        CancellationToken cancellationToken) =>
+        HasAnyPermissionAsync(userId, [permission], cancellationToken);
+
+    public async Task<bool> HasAnyPermissionAsync(
+        Guid userId,
+        IReadOnlyCollection<string> permissions,
         CancellationToken cancellationToken)
     {
-        if (!ApplicationPermissions.All.Contains(permission))
+        var registered = permissions.Where(ApplicationPermissions.All.Contains).ToArray();
+        if (registered.Length == 0)
         {
             return false;
         }
@@ -26,6 +33,7 @@ public sealed class IdentityUserPermissionService(UserManager<AppUser> userManag
         var roles = await userManager.GetRolesAsync(user);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return RolePermissionMappings.ForRoles(roles).Contains(permission);
+        var granted = RolePermissionMappings.ForRoles(roles);
+        return registered.Any(granted.Contains);
     }
 }

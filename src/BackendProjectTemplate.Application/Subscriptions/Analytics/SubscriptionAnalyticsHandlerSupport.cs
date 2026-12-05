@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Domain.Common.Analytics;
 using BackendProjectTemplate.Domain.Subscriptions;
 using BackendProjectTemplate.Domain.Subscriptions.ReadModels;
 
@@ -23,6 +24,19 @@ internal static class SubscriptionAnalyticsHandlerSupport
             query.OwnerType,
             query.TenantId,
             query.CurrencyId), from, to);
+    }
+
+    /// <summary>
+    /// Terminal renewal success rate: <c>Fulfilled</c> renewals over <c>Fulfilled + Exhausted</c>, using the
+    /// shared two-decimal percentage rounding. Returns <see langword="null"/> when there is no terminal
+    /// renewal, because an empty denominator is "no data", not a 0% success rate.
+    /// </summary>
+    public static decimal? RenewalSuccessRate(long successfulRenewals, long failedRenewals)
+    {
+        var terminalRenewals = successfulRenewals + failedRenewals;
+        return terminalRenewals == 0
+            ? null
+            : AnalyticsMath.Percentage(successfulRenewals, terminalRenewals);
     }
 
     public static IReadOnlyList<SubscriptionAnalyticsRevenueResponse> MapRevenues(
