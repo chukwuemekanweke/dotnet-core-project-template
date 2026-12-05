@@ -54,7 +54,7 @@ public sealed class When_GettingAdminSubscriptionAnalytics_Should
     }
 
     [Fact]
-    public async Task ReturnZeroRateWhenThereAreNoTerminalRenewals()
+    public async Task ReturnNullRateWhenThereAreNoTerminalRenewals()
     {
         var repository = Substitute.For<ISubscriptionAnalyticsReadModelRepository>();
         repository.GetRenewalsAsync(Arg.Any<SubscriptionAnalyticsFilter>(), Arg.Any<CancellationToken>())
@@ -65,7 +65,7 @@ public sealed class When_GettingAdminSubscriptionAnalytics_Should
             new SubscriptionAnalyticsQuery(null, null, null, null, null, null),
             CancellationToken.None);
 
-        result.SuccessRate.ShouldBe(0m);
+        result.SuccessRate.ShouldBeNull();
         result.FailedPaymentAttempts.ShouldBe(2);
         result.PendingRenewals.ShouldBe(3);
     }
