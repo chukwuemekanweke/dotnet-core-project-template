@@ -29,6 +29,16 @@ A subscription is denominated in its plan's currency, which never changes, so `c
 same subscriptions for every endpoint and never leaks revenue from other currencies. Unknown but
 well-formed identifiers are valid filters that simply match nothing (zero-valued response).
 
+Filter pickers resolve their options from shared lookups rather than from report results, so a currency or
+tenant with no current revenue can still be selected:
+
+- **Currencies:** `GET /api/v1/reference-data/currencies` (signed-in users with an active session) lists
+  every currency the platform recognizes, including deactivated ones, with `currencyId`, `currencyCode`,
+  `name`, `minorUnitExponent` and `isActive`. See [Currency directory](#currency-directory).
+- **Tenants:** `GET /api/v1/admin/tenants` (`tenants.read`, which every analytics role holds). See
+  [admin-tenant-directory-api.md](admin-tenant-directory-api.md). Soft-deleted tenants are not listed there,
+  although their history remains in the reports.
+
 ## Metric definitions
 
 Every metric is reconstructed from durable history, so a later cancellation, expiry, renewal or plan
@@ -50,9 +60,14 @@ repricing never changes what a past date reports.
 - **Successful renewals** (period). Distinct renewals that reached `Fulfilled` inside the range.
 - **Failed renewals** (period). Distinct renewals that reached `Exhausted` (every retry failed) inside the
   range. A declined attempt that a later retry recovers is **not** a failed renewal.
-- **Renewal success rate** (period). `successful / (successful + failed) * 100`, rounded to two
-  decimals; `0` when there are no terminal renewals. Pending, charging, retrying, awaiting-authorization,
-  awaiting-reconciliation, cancelled and `FulfillmentBlocked` renewals are excluded from the denominator.
+- **Renewal success rate** (period, `summary.renewalSuccessRate` and `renewals.successRate`).
+  `successful / (successful + failed) * 100`, rounded to two decimals with the shared `AnalyticsMath`
+  rounding (banker's rounding at the midpoint, e.g. `3.125` becomes `3.12`). It is **`null`** when there
+  are no terminal renewals in the range, because there is nothing to measure; a genuine `0` means at least
+  one renewal was exhausted and none was fulfilled, and `100` means every terminal renewal was fulfilled.
+  Pending, charging, retrying, awaiting-authorization, awaiting-reconciliation, cancelled and
+  `FulfillmentBlocked` renewals are excluded from the denominator, so a slice with only pending renewals
+  is also `null`.
 - **Failed payment attempts** (period, `renewals` only). Individual declined renewal charges, counted per
   attempt.
 - **Pending / awaiting-reconciliation renewals** (`renewals` only). The **current** operational backlog
@@ -94,6 +109,7 @@ summary value for the same filters.
   only billing intervals the domain defines; there is no quarterly interval. ARR is always MRR × 12.
 - Amounts are decimal minor currency units (the same units as plan prices and payments) and are not
   rounded, so yearly prices can produce fractional MRR (`1000 / 12 = 83.3333…`). Round only for display.
+  See [Monetary precision](#monetary-precision).
 
 ### Currency isolation
 
@@ -102,6 +118,32 @@ array with one entry per currency (`currencyId`, `currencyCode`, `mrr`, `arr`), 
 `currencyCode`. The summary lists currencies with active paid revenue at the snapshot. Every timeline
 bucket lists every currency that appears anywhere in that timeline, with `0` where it had no revenue, so
 chart series stay aligned.
+
+### Monetary precision
+
+- Prices are summed per currency and billing interval in PostgreSQL, then normalized once with
+  `SubscriptionRevenueMath`. Nothing is rounded per subscription, per bucket or before ARR is derived, so
+  two 1 000 annual subscriptions report `2000 / 12 = 166.666…`, not `2 × 83.33`.
+- ARR is always the unrounded MRR × 12, and the final timeline bucket equals the summary value for value.
+- Values stay in **minor units** of their currency. Convert to major units with that currency's
+  `minorUnitExponent` from the currency directory (`mrr / 10^exponent`): `2` for NGN or USD, `0` for
+  zero-decimal currencies such as XOF or XAF, where minor and major units are the same. If the exponent is
+  `null` the platform has no authoritative value for that code: show the minor-unit amount with its code or
+  hide it, and never assume `2`.
+- Fractional minor units are a reporting artefact of normalization, never money that was charged.
+  Ledger, payment and plan amounts remain whole minor units, and `CurrencyMinorUnits.TryFormat` (used for
+  transactional emails) deliberately refuses fractional amounts; do not reuse it for analytics display.
+- JSON numbers carry the full `decimal` precision (up to 28–29 significant digits, so `1001 / 12`
+  serializes as `83.41666…` with about 26 decimal places). JavaScript parses them as IEEE-754 doubles,
+  which keep about 15–17 significant digits. That is ample for display rounding of realistic amounts, but parsed values should be
+  treated as display data: do not re-aggregate them across currencies or expect exact equality after
+  arithmetic. There is no decimal-string wire format.
+
+## Currency directory
+
+Report currency pickers use `GET /api/v1/reference-data/currencies`; see
+[currency-directory-api.md](currency-directory-api.md) for its contract, the recognized-versus-enabled
+decision and the `minorUnitExponent` rules.
 
 ## Endpoints and responses
 
@@ -199,9 +241,12 @@ An empty slice is a `200` with zero values, never a `404`:
   "from": "2026-11-01", "to": "2026-11-30", "snapshotAtUtc": "2026-11-30T23:59:59.9999999+00:00",
   "activeSubscriptions": 0, "newSubscriptions": 0, "churnedSubscriptions": 0, "pastDueSubscriptions": 0,
   "cancelAtPeriodEndSubscriptions": 0, "successfulRenewals": 0, "failedRenewals": 0,
-  "renewalSuccessRate": 0, "revenues": []
+  "renewalSuccessRate": null, "revenues": []
 }
 ```
+
+The `renewals` endpoint likewise returns `"successRate": null` with zero counts. The rate property is always
+present; it is `null`, not omitted.
 
 The timeline still returns every bucket with zero counts and `"revenues": []`; `plans` returns
 `{ "plans": [] }` and `statuses` returns `{ "statuses": [] }`.
@@ -210,6 +255,7 @@ The timeline still returns every bucket with zero counts and `"revenues": []`; `
 
 ```ts
 type Revenue = { currencyId: string; currencyCode: string; mrr: number; arr: number };
+type Currency = { currencyId: string; currencyCode: string; name: string; minorUnitExponent: number | null; isActive: boolean };
 
 const params = new URLSearchParams({ from: "2026-11-01", to: "2026-11-30", ownerType: "Tenant" });
 const [summary, timeline] = await Promise.all([
@@ -218,10 +264,16 @@ const [summary, timeline] = await Promise.all([
 ]);
 
 // KPI cards: one MRR/ARR card per currency; never add amounts of different currencies.
+const currencies: Currency[] = await adminFetch(`/api/v1/reference-data/currencies`);
+const exponentOf = (id: string) => currencies.find((c) => c.currencyId === id)?.minorUnitExponent ?? null;
 const mrrCards = summary.revenues.map((r: Revenue) => ({
   label: `MRR (${r.currencyCode})`,
-  value: formatMinorUnits(r.mrr, r.currencyCode), // convert minor units and round only here
+  // Convert minor units with the authoritative exponent and round only here; null exponent: never assume 2.
+  value: formatMinorUnits(r.mrr, r.currencyCode, exponentOf(r.currencyId)),
 }));
+
+// Renewal success rate is null when there were no terminal renewals: show a placeholder, not 0%.
+const renewalRate = summary.renewalSuccessRate === null ? "No terminal renewals" : `${summary.renewalSuccessRate}%`;
 
 // Charts: one series per currency; every bucket carries every currency of the timeline.
 const labels = timeline.buckets.map((b) => b.periodStart);
@@ -234,6 +286,20 @@ const mrrSeries = (code: string) =>
 Use `snapshotAtUtc` to label snapshot cards ("as of 30 Nov 2026"). Present new, churned and renewal
 counts as "during the range".
 
+### Contract change: nullable renewal success rates
+
+`summary.renewalSuccessRate` and `renewals.successRate` changed from `number` to `number | null`. Older
+responses sent `0` when no renewal had a terminal outcome, which was indistinguishable from a real 0%
+success rate. Clients must:
+
+- type both fields as `number | null` and check `=== null` before formatting;
+- avoid coercions that turn `null` into `0`, such as `Number(value)`, `+value` or `value || 0`
+  (`parseFloat(String(value))` gives `NaN`);
+- keep treating `0` as a real result (all terminal renewals exhausted).
+
+The metric cache version was bumped to `v2`, so no instance serves a `0` cached under the previous contract
+after deployment. Other fields and metrics are unchanged.
+
 ## Querying and caching
 
 Summary, timeline and plans share one activity projection in
@@ -241,7 +307,8 @@ Summary, timeline and plans share one activity projection in
 PostgreSQL per UTC day (at most 366 rows per query), with a fixed number of no-tracking queries per
 request; nothing materializes the full subscription history. Responses are cached per endpoint for 2
 (summary), 5 (timeline) and 3 (breakdowns) minutes. The cache key includes every effective filter, the
-interval and a metric-definition version. Cache failures fall back to PostgreSQL. Ranges ending today
+interval and a metric-definition version (`SubscriptionAnalyticsCache.MetricContractVersion`, currently `v2`),
+which must be bumped whenever a cached response shape or metric definition changes. Cache failures fall back to PostgreSQL. Ranges ending today
 therefore lag by at most one TTL.
 
 ## Limitations

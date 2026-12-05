@@ -20,7 +20,9 @@ source-controlled mapping:
 | `payments.manage` | Yes | No | No | Yes |
 | `subscriptions.read` | Yes | No | Yes | Yes |
 | `subscriptions.manage` | Yes | No | No | Yes |
+| `subscriptions.analytics.read` | Yes | No | No | Yes |
 | `subscriptions.allocate` | Yes | No | No | Yes |
+| `tenants.read` | Yes | No | No | Yes |
 | `subscriptions.plans.manage` | Yes | No | No | No |
 | `providers.manage` | Yes | No | No | No |
 | `audit.read` | Yes | No | No | No |
@@ -41,7 +43,12 @@ example:
 ```
 
 Every registered permission policy requires authentication, `ActiveSessionRequirement`, and a
-`PermissionRequirement`. The permission handler resolves the JWT subject to the current `AppUser`,
+`PermissionRequirement`. A small number of compatibility policies are listed in
+`PermissionPolicyNames.AnyPermissionPolicies`; they use an `AnyPermissionRequirement` that succeeds when
+the user holds any one of an ordered list of permissions, with the same active-session check and fail-closed
+evaluation. `PermissionPolicyNames.TenantDirectoryRead` is the only one today: it accepts `tenants.read`
+or, for existing allocation callers, `subscriptions.allocate`. Satisfying it never implies the other
+permission. The permission handler resolves the JWT subject to the current `AppUser`,
 loads current Identity role membership, and evaluates the static mapping. It does not trust JWT role
 or permission claims. Unknown permissions, missing/deleted users, and dependency failures deny access.
 
@@ -74,7 +81,7 @@ Current protected operations are:
 | Admin subscription list and detail (`GET /admin/subscriptions[/{id}]`) | `subscriptions.read` |
 | Admin plan catalog including inactive plans (`GET /admin/subscription-plans`) | `subscriptions.read` |
 | Subscription allocation (`POST /admin/subscriptions/allocations`) | `subscriptions.allocate` |
-| Tenant directory for allocation (`GET /admin/tenants`) | `subscriptions.allocate` |
+| Tenant directory for allocation and analytics filters (`GET /admin/tenants`) | `tenants.read` or `subscriptions.allocate` (`TenantDirectoryRead`) |
 | Immediate / period-end cancellation, blocked-purchase fulfillment retry | `subscriptions.manage` |
 | Plan create, update, activation/deactivation | `subscriptions.plans.manage` |
 | Admin user list, detail, and role reads | `users.read` |

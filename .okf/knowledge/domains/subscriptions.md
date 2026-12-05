@@ -189,7 +189,7 @@ soft-delete filter); a missing or deleted tenant returns 404 `OwnerNotFound`, an
 tenant returns 422 `OwnerTenantMismatch`.
 
 Admin tools choose the tenant from the read-only tenant directory `GET /api/v1/admin/tenants`
-(`subscriptions.allocate`, no step-up MFA). `TenantDirectoryReadModelRepository` projects only `Id` and `Name`
+(`tenants.read` or legacy `subscriptions.allocate`, see [[authorization]]; no step-up MFA). `TenantDirectoryReadModelRepository` projects only `Id` and `Name`
 from the read context with the same soft-delete eligibility, applies a trimmed, LIKE-escaped `ILIKE`
 "contains" search, and pages with an opaque `(Name, Id)` keyset cursor (`TenantDirectoryCursor`, separate
 from the `(CreatedAtUtc, Id)` `CursorPagination` helper) ordered by `Name` then `Id`, so duplicate names page
@@ -256,6 +256,10 @@ by the snapshot had already ended (renewal grace).
 Successful and failed renewal KPIs count distinct terminal `Fulfilled` and `Exhausted` renewals by their
 completion timestamps. `FulfillmentBlocked`, pending, charging, retrying and awaiting-reconciliation states
 do not enter the terminal success-rate denominator; failed payment attempts are reported separately.
+`summary.renewalSuccessRate` and `renewals.successRate` are `decimal?`: `null` (serialized as explicit JSON
+null) when there is no terminal renewal, otherwise `AnalyticsMath.Percentage` (two decimals, to-even midpoint)
+via `SubscriptionAnalyticsHandlerSupport.RenewalSuccessRate`. Do not change `AnalyticsMath` itself for this:
+payment analytics still uses its zero-safe `0`.
 Pending and awaiting-reconciliation counts are the current backlog, not range-dependent.
 
 MRR uses, per active subscription, the single paid `SubscriptionPeriod` snapshot effective at the instant:
@@ -268,8 +272,13 @@ minor-currency units without intermediate rounding, and revenue is always groupe
 conversion. Summary, timeline and plans share the activity projection so they reconcile (final bucket ==
 summary). The timeline aggregates every series in PostgreSQL per UTC day as baseline + daily start/end
 deltas and rolls days into buckets in memory, so it is bounded by the range (≤ 366 days) and never loads
-history or queries per bucket. Endpoint-specific cache keys include every effective filter and use short TTLs,
-Redis-failure fallback and keyed single-flight coordination.
+history or queries per bucket. Revenue is never rounded per subscription or before ARR; JSON carries the
+full `decimal` and display rounding (with the currency's `minorUnitExponent`) is the client's job.
+`CurrencyMinorUnits.TryFormat` stays whole-minor-unit only for transactional money and is not an analytics
+formatter. Endpoint-specific cache keys include every effective filter and
+`SubscriptionAnalyticsCache.MetricContractVersion` (currently `v2`); bump it whenever a cached response shape
+or metric definition changes. Keys also use short TTLs, Redis-failure fallback and keyed single-flight
+coordination.
 Each Application query handler owns its endpoint's repository orchestration, calculations and response
 mapping; only cache execution plus consistent date/filter and revenue normalization mechanics are shared,
 so handlers remain complete vertical slices rather than pass-through wrappers around an analytics facade.
