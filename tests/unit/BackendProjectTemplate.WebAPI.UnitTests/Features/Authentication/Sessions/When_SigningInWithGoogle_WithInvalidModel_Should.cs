@@ -1,8 +1,6 @@
 using BackendProjectTemplate.WebAPI.Features.Authentication.Sessions;
 using FluentValidation;
 using FluentValidation.Results;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Authentication.Sessions;
 
@@ -32,10 +30,10 @@ public sealed class When_SigningInWithGoogle_WithInvalidModel_Should
             context.CurrentActor,
             context.CreateListSessionsHandler(),
             context.CreateRevokeSessionHandler(),
-            context.CreateRevokeOtherSessionsHandler());
+            context.CreateRevokeOtherSessionsHandler()).WithHttpContext();
 
         var result = await sut.HandleGoogle(request, CancellationToken.None);
 
-        result.Result.ShouldBeOfType<BadRequestObjectResult>();
+        result.Result.ShouldBeValidationProblem();
     }
 }

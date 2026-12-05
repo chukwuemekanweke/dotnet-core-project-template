@@ -3,6 +3,7 @@ using BackendProjectTemplate.Application.Authentication.Features.ChangePassword;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -30,7 +31,7 @@ public sealed class PasswordsController(
         var validationResult = await validator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var result = await handler.HandleAsync(
@@ -38,23 +39,26 @@ public sealed class PasswordsController(
                 request.CurrentPassword,
                 request.NewPassword,
                 request.ConfirmNewPassword,
-                HttpContext?.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-                HttpContext?.Request.Headers.UserAgent.ToString() ?? string.Empty,
+                HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                HttpContext.Request.Headers.UserAgent.ToString() ?? string.Empty,
                 ActorContext.FromCurrentActor(currentActor)),
             cancellationToken);
 
         return result.Status switch
         {
             ChangePasswordStatus.Success => NoContent(),
-            ChangePasswordStatus.NotAuthenticated => Unauthorized(),
-            ChangePasswordStatus.UserNotFound => NotFound(),
-            ChangePasswordStatus.IncorrectCurrentPassword => Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Current password is incorrect",
-                detail: "Current password is incorrect"),
-            _ => BadRequest(new ValidationProblemDetails(
-                new Dictionary<string, string[]>(
-                    result.ValidationErrors ?? new Dictionary<string, string[]>())))
+            ChangePasswordStatus.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            ChangePasswordStatus.UserNotFound =>
+                ApiProblem.NotFound(HttpContext, AuthenticationErrorCodes.UserNotFound, "The user was not found."),
+            ChangePasswordStatus.IncorrectCurrentPassword => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status400BadRequest,
+                AuthenticationErrorCodes.IncorrectCurrentPassword,
+                "Current password is incorrect",
+                "Current password is incorrect"),
+            _ => ApiProblem.Validation(
+                HttpContext,
+                new Dictionary<string, string[]>(result.ValidationErrors ?? new Dictionary<string, string[]>()))
         };
     }
 }

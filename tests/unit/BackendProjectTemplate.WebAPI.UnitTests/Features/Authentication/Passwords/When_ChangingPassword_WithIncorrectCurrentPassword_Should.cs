@@ -4,7 +4,6 @@ using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Mvc;
 using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Authentication.Passwords;
@@ -43,12 +42,10 @@ public sealed class When_ChangingPassword_WithIncorrectCurrentPassword_Should
                 Code = nameof(IdentityErrorDescriber.PasswordMismatch),
                 Description = "Incorrect password."
             }));
-        var sut = new PasswordsController(context.CreateChangePasswordHandler(), validator, context.CurrentActor);
+        var sut = new PasswordsController(context.CreateChangePasswordHandler(), validator, context.CurrentActor).WithHttpContext();
 
         var result = await sut.Change(request, CancellationToken.None);
 
-        var problem = result.ShouldBeOfType<ObjectResult>();
-        problem.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
-        problem.Value.ShouldBeOfType<ProblemDetails>().Detail.ShouldBe("Current password is incorrect");
+        result.ShouldBeProblem(StatusCodes.Status400BadRequest, "incorrect_current_password").Detail.ShouldBe("Current password is incorrect");
     }
 }

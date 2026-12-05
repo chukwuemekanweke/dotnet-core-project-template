@@ -6,25 +6,24 @@ namespace BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the single API problem pipeline: <see cref="IProblemDetailsService"/> customization (exception
-    /// handler, middleware, rate limiter, MVC <c>Problem()</c>, client-error mapping and automatic model-state
-    /// validation), the MVC result filter for directly serialized problem objects, problem bodies for
-    /// authorization challenges and forbids, and the global exception handler.
+    /// Registers the framework error boundaries that build their responses with <see cref="ApiProblem"/>:
+    /// automatic model validation, authorization challenge/forbid and the global exception handler.
+    /// MVC client-error mapping is switched off so the framework never generates its own problem bodies; empty
+    /// error responses are completed by <see cref="ApplicationBuilderExtensions.UseApiStatusCodePages"/>.
     /// </summary>
     public static IServiceCollection AddApiProblemDetails(this IServiceCollection services)
     {
-        services.AddSingleton<ApiProblemDetailsEnricher>();
-        services.AddProblemDetails(options =>
+        services.Configure<ApiBehaviorOptions>(options =>
         {
-            options.CustomizeProblemDetails = context =>
-                context.HttpContext.RequestServices
-                    .GetRequiredService<ApiProblemDetailsEnricher>()
-                    .Customize(context);
+            options.SuppressMapClientErrors = true;
+            options.InvalidModelStateResponseFactory = context =>
+                ApiProblem.Validation(context.HttpContext, new ValidationProblemDetails(context.ModelState).Errors);
         });
-        services.AddSingleton<ProblemDetailsResultFilter>();
-        services.Configure<MvcOptions>(options => options.Filters.AddService<ProblemDetailsResultFilter>());
-        services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemDetailsAuthorizationResultHandler>();
+
+        // UseExceptionHandler() requires IProblemDetailsService to be registered; GlobalExceptionHandler writes the body.
+        services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemDetailsAuthorizationResultHandler>();
 
         return services;
     }

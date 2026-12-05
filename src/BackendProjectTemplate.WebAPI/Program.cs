@@ -79,6 +79,7 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseMiddleware<ClientIpAddressNormalizationMiddleware>();
 app.UseExceptionHandler();
+app.UseApiStatusCodePages();
 app.UseHttpsRedirection();
 app.UseCors();
 app.UseAuthentication();

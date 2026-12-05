@@ -7,7 +7,6 @@ using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Mvc;
 using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Authentication.Registrations;
@@ -57,14 +56,11 @@ public sealed class When_HandlingGoogleRegistration_WithNonAuthoritativeEmail_Sh
             context.CreateGoogleSignUpHandler(),
             validator,
             googleValidator,
-            context.CurrentActor);
+            context.CurrentActor).WithHttpContext();
 
         var result = await sut.HandleGoogle(request, CancellationToken.None);
 
-        var objectResult = result.Result.ShouldBeOfType<ObjectResult>();
-        objectResult.StatusCode.ShouldBe(StatusCodes.Status403Forbidden);
-        var problem = objectResult.Value.ShouldBeOfType<ProblemDetails>();
-        problem.Extensions["code"].ShouldBe(AuthenticationErrorCodes.EmailVerificationRequired);
+        var problem = result.Result.ShouldBeProblem(StatusCodes.Status403Forbidden, AuthenticationErrorCodes.EmailVerificationRequired);
         problem.Extensions["email"].ShouldBe(email);
         problem.Extensions["retryAtUtc"].ShouldBe(
             context.Clock.GetUtcNow().Add(AuthenticationOtpDefaults.EmailConfirmationLifetime));

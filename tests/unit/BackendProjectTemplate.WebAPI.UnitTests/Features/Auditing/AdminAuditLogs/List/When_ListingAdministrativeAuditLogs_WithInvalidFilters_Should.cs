@@ -1,5 +1,4 @@
 using BackendProjectTemplate.WebAPI.Features.Auditing.AdminAuditLogs;
-using Microsoft.AspNetCore.Mvc;
 using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Auditing.AdminAuditLogs.List;
@@ -24,8 +23,7 @@ public sealed class When_ListingAdministrativeAuditLogs_WithInvalidFilters_Shoul
 
         var result = await context.CreateController().List(request, CancellationToken.None);
 
-        var badRequest = result.Result.ShouldBeOfType<BadRequestObjectResult>();
-        var problem = badRequest.Value.ShouldBeOfType<ValidationProblemDetails>();
+        var problem = result.Result.ShouldBeValidationProblem();
         problem.Errors.Keys.ShouldBe(
             ["Search", "Action", "ActorUserId", "TargetType", "TenantId", "CorrelationId", "ToUtc", "Page", "PageSize"],
             ignoreOrder: true);

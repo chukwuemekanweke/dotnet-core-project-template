@@ -3,6 +3,7 @@ using BackendProjectTemplate.Application.Authentication.Features.CompletePasswor
 using BackendProjectTemplate.Application.Authentication.Features.RequestPasswordReset;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.RateLimiting;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
@@ -34,17 +35,19 @@ public sealed class PasswordResetsController(
         var validationResult = await validator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var result = await handler.HandleAsync(new RequestPasswordResetCommand(request.Email, ActorContext.FromAnonymousActor(currentActor)), cancellationToken);
 
         return result.Status switch
         {
-            RequestPasswordResetStatus.UserNotFound => Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Email not found",
-                detail: "No account could be found for the supplied email address."),
+            RequestPasswordResetStatus.UserNotFound => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status404NotFound,
+                AuthenticationErrorCodes.EmailNotFound,
+                "No account could be found for the supplied email address.",
+                "Email not found"),
             _ => Accepted((string?)null, new RequestPasswordResetResponse(
                 "If the account is eligible, a password reset OTP will be sent shortly."))
         };
@@ -61,7 +64,7 @@ public sealed class PasswordResetsController(
         var validationResult = await completePasswordResetValidator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validationResult.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validationResult.ToValidationDictionary());
         }
 
         var result = await completePasswordResetHandler.HandleAsync(
@@ -71,26 +74,30 @@ public sealed class PasswordResetsController(
                 request.Password,
                 request.ConfirmPassword,
                 ActorContext.FromAnonymousActor(currentActor),
-                HttpContext?.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-                HttpContext?.Request.Headers.UserAgent.ToString() ?? string.Empty),
+                HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                HttpContext.Request.Headers.UserAgent.ToString() ?? string.Empty),
             cancellationToken);
 
         return result.Status switch
         {
             CompletePasswordResetStatus.Success => Ok(new CompletePasswordResetResponse(
                 "Password reset successful. You can now sign in with the new password.")),
-            CompletePasswordResetStatus.UserNotFound => Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Email not found",
-                detail: "No account could be found for the supplied email address."),
-            CompletePasswordResetStatus.ValidationFailed => BadRequest(
-                new ValidationProblemDetails(
-                    (result.ValidationErrors ?? new Dictionary<string, string[]>())
-                    .ToDictionary(entry => entry.Key, entry => entry.Value))),
-            _ => Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Invalid OTP",
-                detail: "The OTP is invalid, expired, or has already been consumed.")
+            CompletePasswordResetStatus.UserNotFound => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status404NotFound,
+                AuthenticationErrorCodes.EmailNotFound,
+                "No account could be found for the supplied email address.",
+                "Email not found"),
+            CompletePasswordResetStatus.ValidationFailed => ApiProblem.Validation(
+                HttpContext,
+                (result.ValidationErrors ?? new Dictionary<string, string[]>())
+                .ToDictionary(entry => entry.Key, entry => entry.Value)),
+            _ => ApiProblem.Status(
+                HttpContext,
+                StatusCodes.Status400BadRequest,
+                AuthenticationErrorCodes.InvalidOtp,
+                "The OTP is invalid, expired, or has already been consumed.",
+                "Invalid OTP")
         };
     }
 }

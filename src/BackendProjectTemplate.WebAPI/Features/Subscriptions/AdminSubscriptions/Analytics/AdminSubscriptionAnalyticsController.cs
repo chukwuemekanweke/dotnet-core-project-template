@@ -9,6 +9,7 @@ using BackendProjectTemplate.Domain.Common.Analytics;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -42,7 +43,7 @@ public sealed class AdminSubscriptionAnalyticsController(
     {
         var validation = await timelineValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
 
         return Ok(await timelineHandler.HandleAsync(
             ToQuery(request),
@@ -78,7 +79,7 @@ public sealed class AdminSubscriptionAnalyticsController(
     {
         var validation = await validator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
 
         return Ok(await handler(ToQuery(request), cancellationToken));
     }

@@ -25,4 +25,23 @@ public static class AuthenticationErrorCodes
     public const string MfaProofConsumed = "mfa_proof_consumed";
     public const string MfaOperationMismatch = "mfa_operation_mismatch";
     public const string MfaVerificationRateLimited = "mfa_verification_rate_limited";
+    public const string InvalidAccessToken = "invalid_access_token";
+    public const string SessionInactive = "session_inactive";
+    public const string UserNotFound = "user_not_found";
+    public const string SessionNotFound = "session_not_found";
+    public const string EmailNotFound = "email_not_found";
+    public const string EmailAlreadyRegistered = "email_already_registered";
+    public const string CountryMismatch = "country_mismatch";
+    public const string EmailConfirmationFailed = "email_confirmation_failed";
+    public const string InvalidOtp = "invalid_otp";
+    public const string IncorrectCurrentPassword = "incorrect_current_password";
+    public const string TwoFactorAlreadyEnabled = "two_factor_already_enabled";
+    public const string TwoFactorNotEnabled = "two_factor_not_enabled";
+    public const string PasskeyFlowExpired = "passkey_flow_expired";
+    public const string PasskeyFlowConsumed = "passkey_flow_consumed";
+    public const string PasskeyAlreadyRegistered = "passkey_already_registered";
+    public const string InvalidPasskeyRegistration = "invalid_passkey_registration";
+    public const string InvalidPasskey = "invalid_passkey";
+    public const string PasskeyTenantMismatch = "passkey_tenant_mismatch";
+    public const string PasskeyNotFound = "passkey_not_found";
 }

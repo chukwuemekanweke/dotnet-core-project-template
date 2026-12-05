@@ -19,8 +19,8 @@ public sealed class MailtrapWebhooksController(
 
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<string>(StatusCodes.Status400BadRequest, "text/plain")]
+    [ProducesResponseType<string>(StatusCodes.Status401Unauthorized, "text/plain")]
     public async Task<IActionResult> Handle(CancellationToken cancellationToken)
     {
         var rawPayloadBytes = await ReadRawPayloadAsync(cancellationToken);

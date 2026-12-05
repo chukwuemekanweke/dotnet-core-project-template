@@ -5,6 +5,7 @@ using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.StepUpMfa;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -52,7 +53,7 @@ public sealed class PaymentProvidersController(
         var validation = await activationValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await handler.HandleAsync(
@@ -65,7 +66,10 @@ public sealed class PaymentProvidersController(
 
         return result.Status switch
         {
-            ActivatePaymentProviderStatus.ProviderNotFound => NotFound(result.Error ?? "Payment provider not found."),
+            ActivatePaymentProviderStatus.ProviderNotFound => ApiProblem.NotFound(
+                HttpContext,
+                PaymentErrorCodes.PaymentProviderNotFound,
+                result.Error ?? "Payment provider not found."),
             _ => NoContent()
         };
     }

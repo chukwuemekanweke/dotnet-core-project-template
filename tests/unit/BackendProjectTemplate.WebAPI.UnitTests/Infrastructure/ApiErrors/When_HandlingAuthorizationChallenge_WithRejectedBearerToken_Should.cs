@@ -1,3 +1,4 @@
+using BackendProjectTemplate.WebAPI.Infrastructure;
 using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http;
@@ -10,18 +11,16 @@ public sealed class When_HandlingAuthorizationChallenge_WithRejectedBearerToken_
     [Fact]
     public async Task WriteAnInvalidAccessTokenProblem()
     {
-        var problemDetailsService = Substitute.For<IProblemDetailsService>();
-        var handler = new ProblemDetailsAuthorizationResultHandler(problemDetailsService);
+        var handler = new ProblemDetailsAuthorizationResultHandler();
         var httpContext = ApiErrorsTestContext.CreateAuthorizationHttpContext();
         httpContext.Request.Headers.Authorization = "Bearer expired.token.value";
 
         await handler.HandleAsync(_ => Task.CompletedTask, httpContext, ApiErrorsTestContext.CreatePolicy(), PolicyAuthorizationResult.Challenge());
 
         httpContext.Response.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
-        var problem = ApiErrorsTestContext.CapturedProblem(problemDetailsService);
-        problem.ShouldNotBeNull();
-        problem.Extensions["code"].ShouldBe(ApiErrorCodes.InvalidAccessToken);
-        problem.Detail.ShouldNotBeNull();
-        problem.Detail.ShouldNotContain("expired.token.value");
+        var problem = ApiErrorsTestContext.ReadProblem(httpContext);
+        problem.GetProperty("code").GetString().ShouldBe(AuthenticationErrorCodes.InvalidAccessToken);
+        problem.GetProperty("detail").GetString().ShouldNotBeNull().ShouldNotContain("expired.token.value");
+        httpContext.Response.Headers.WWWAuthenticate.ToString().ShouldBe("Bearer");
     }
 }

@@ -3,6 +3,7 @@ using BackendProjectTemplate.Application.Authentication.Features.VerifyStepUpMfa
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.RateLimiting;
 using BackendProjectTemplate.WebAPI.Infrastructure.StepUpMfa;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -37,10 +38,10 @@ public sealed class StepUpMfaController(
         [FromBody] StepUpMfaVerificationRequest request,
         CancellationToken cancellationToken)
     {
-        if (!TryValidateRequest(request, out var validationProblem))
-            return BadRequest(validationProblem);
+        if (!TryValidateRequest(request, out var validationErrors))
+            return ApiProblem.Validation(HttpContext, validationErrors);
         if (!TryGetCurrentSessionId(out var sessionId))
-            return Unauthorized();
+            return ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required.");
         if (!canonicalizer.TryCreateFingerprint(
                 request.Operation,
                 request.IntendedRequest.Method,
@@ -49,11 +50,11 @@ public sealed class StepUpMfaController(
                 request.IntendedRequest.Body,
                 out var fingerprint))
         {
-            return BadRequest(AuthenticationProblemDetails.Create(
-                StatusCodes.Status400BadRequest,
+            return ApiProblem.BadRequest(
+                HttpContext,
                 AuthenticationErrorCodes.MfaOperationMismatch,
-                "Invalid step-up MFA operation",
-                "The intended request does not match the registered operation.").Value);
+                "The intended request does not match the registered operation.",
+                "Invalid step-up MFA operation");
         }
 
         var result = await handler.HandleAsync(
@@ -71,38 +72,44 @@ public sealed class StepUpMfaController(
             VerifyStepUpMfaStatus.Success => Ok(new StepUpMfaVerificationResponse(
                 result.AuthorizationToken!,
                 result.ExpiresAtUtc!.Value)),
-            VerifyStepUpMfaStatus.NotAuthenticated => Unauthorized(),
-            VerifyStepUpMfaStatus.EnrollmentRequired => AuthenticationProblemDetails.Create(
+            VerifyStepUpMfaStatus.NotAuthenticated => ApiProblem.Unauthorized(HttpContext, ApiErrorCodes.AuthenticationRequired, "Authentication is required."),
+            VerifyStepUpMfaStatus.EnrollmentRequired => ApiProblem.Status(
+                HttpContext,
                 StatusCodes.Status403Forbidden,
                 AuthenticationErrorCodes.MfaEnrollmentRequired,
-                "MFA enrollment required",
-                "Enroll an authenticator before performing privileged operations."),
-            VerifyStepUpMfaStatus.AccountLocked => AuthenticationProblemDetails.Create(
+                "Enroll an authenticator before performing privileged operations.",
+                "MFA enrollment required"),
+            VerifyStepUpMfaStatus.AccountLocked => ApiProblem.Status(
+                HttpContext,
                 StatusCodes.Status403Forbidden,
                 AuthenticationErrorCodes.AccountLocked,
-                "Account locked",
                 "Too many unsuccessful verification attempts.",
+                "Account locked",
                 new Dictionary<string, object?> { ["retryAtUtc"] = result.LockedUntilUtc }),
-            VerifyStepUpMfaStatus.InvalidCode or VerifyStepUpMfaStatus.CodeReplayed => AuthenticationProblemDetails.Create(
+            VerifyStepUpMfaStatus.InvalidCode or VerifyStepUpMfaStatus.CodeReplayed => ApiProblem.Status(
+                HttpContext,
                 StatusCodes.Status401Unauthorized,
                 AuthenticationErrorCodes.MfaVerificationFailed,
-                "MFA verification failed",
-                "The authenticator code is invalid or has already been used."),
-            VerifyStepUpMfaStatus.InvalidMethod or VerifyStepUpMfaStatus.InvalidOperation => AuthenticationProblemDetails.Create(
+                "The authenticator code is invalid or has already been used.",
+                "MFA verification failed"),
+            VerifyStepUpMfaStatus.InvalidMethod or VerifyStepUpMfaStatus.InvalidOperation => ApiProblem.Status(
+                HttpContext,
                 StatusCodes.Status400BadRequest,
                 AuthenticationErrorCodes.MfaVerificationFailed,
-                "MFA verification failed",
-                "Only authenticator verification for a registered operation is supported."),
-            _ => Problem(statusCode: StatusCodes.Status500InternalServerError,
+                "Only authenticator verification for a registered operation is supported.",
+                "MFA verification failed"),
+            _ => ApiProblem.InternalServerError(
+                HttpContext,
+                ApiErrorCodes.InternalError,
                 title: "Unable to complete step-up MFA verification")
         };
     }
 
     private static bool TryValidateRequest(
         StepUpMfaVerificationRequest? request,
-        out ValidationProblemDetails problem)
+        out Dictionary<string, string[]> errors)
     {
-        var errors = new Dictionary<string, string[]>();
+        errors = new Dictionary<string, string[]>();
         if (request is null)
             errors["request"] = ["A request body is required."];
         else
@@ -125,7 +132,6 @@ public sealed class StepUpMfaController(
             }
         }
 
-        problem = new ValidationProblemDetails(errors);
         return errors.Count == 0;
     }
 

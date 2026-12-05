@@ -1,13 +1,15 @@
 using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
 
 namespace BackendProjectTemplate.WebAPI.Infrastructure;
 
-public sealed class GlobalExceptionHandler(
-    ILogger<GlobalExceptionHandler> logger,
-    IProblemDetailsService problemDetailsService) : IExceptionHandler
+/// <summary>
+/// Last-resort error boundary. Client aborts never reach this handler: ASP.NET Core's exception handler middleware
+/// already turns an <see cref="OperationCanceledException"/>/<see cref="IOException"/> on an aborted request into
+/// a bodiless 499 before calling <see cref="IExceptionHandler"/> implementations.
+/// </summary>
+public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
@@ -24,26 +26,18 @@ public sealed class GlobalExceptionHandler(
             return false;
         }
 
-        if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
-        {
-            // The client went away; nobody is listening for a body and this is not a server failure.
-            logger.LogInformation("Request to {Path} was cancelled by the client", httpContext.Request.Path);
-            httpContext.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
-
-            return true;
-        }
-
         if (exception is BadHttpRequestException badRequest)
         {
             // Kestrel/body-reading failures (malformed framing, oversized body) are client errors, not 500s.
             logger.LogWarning(exception, "Rejected unreadable request to {Path}", httpContext.Request.Path);
-            await WriteProblemAsync(
+            await ApiProblem.WriteAsync(
                 httpContext,
-                exception,
-                badRequest.StatusCode,
-                ApiErrorCodes.ForStatus(badRequest.StatusCode),
-                "Request could not be read",
-                "The request could not be read. Check the request format and try again.");
+                ApiProblem.Create(
+                    httpContext,
+                    badRequest.StatusCode,
+                    ApiErrorCodes.ForStatus(badRequest.StatusCode),
+                    "The request could not be read. Check the request format and try again.",
+                    "Request could not be read"));
 
             return true;
         }
@@ -53,41 +47,16 @@ public sealed class GlobalExceptionHandler(
         Activity.Current?.SetStatus(ActivityStatusCode.Error, exception.Message);
         Activity.Current?.AddException(exception);
 
-        await WriteProblemAsync(
+        // The exception is logged and recorded on the trace only; it is never serialized into the body.
+        await ApiProblem.WriteAsync(
             httpContext,
-            exception,
-            StatusCodes.Status500InternalServerError,
-            ApiErrorCodes.InternalError,
-            "Request failed",
-            "An unexpected error occurred while processing your request. Please try again later.");
+            ApiProblem.Create(
+                httpContext,
+                StatusCodes.Status500InternalServerError,
+                ApiErrorCodes.InternalError,
+                "An unexpected error occurred while processing your request. Please try again later.",
+                "Request failed"));
 
         return true;
-    }
-
-    private async Task WriteProblemAsync(
-        HttpContext httpContext,
-        Exception exception,
-        int statusCode,
-        string code,
-        string title,
-        string detail)
-    {
-        httpContext.Response.StatusCode = statusCode;
-        var problemDetails = new ProblemDetails
-        {
-            Status = statusCode,
-            Title = title,
-            Detail = detail
-        };
-        problemDetails.Extensions[ApiProblemDetailsEnricher.CodeExtension] = code;
-
-        // The exception travels in the context for diagnostics only; it is never serialized into the body.
-        await problemDetailsService.WriteAsync(
-            new ProblemDetailsContext
-            {
-                HttpContext = httpContext,
-                ProblemDetails = problemDetails,
-                Exception = exception
-            });
     }
 }

@@ -41,7 +41,7 @@ public sealed class When_HandlingRegistration_WithValidRequest_Should
             context.CreateGoogleSignUpHandler(),
             validator,
             googleValidator,
-            context.CurrentActor);
+            context.CurrentActor).WithHttpContext();
 
         var result = await sut.Handle(request, CancellationToken.None);
 

@@ -7,6 +7,7 @@ using BackendProjectTemplate.Application.Subscriptions.Features.UpdateSubscripti
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Common.Authorization;
+using BackendProjectTemplate.WebAPI.Features.ReferenceData;
 using BackendProjectTemplate.WebAPI.Infrastructure;
 using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using BackendProjectTemplate.WebAPI.Infrastructure.StepUpMfa;
@@ -58,7 +59,7 @@ public sealed class AdminSubscriptionPlansController(
         var validation = await createSubscriptionPlanValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await createSubscriptionPlanHandler.HandleAsync(
@@ -76,15 +77,11 @@ public sealed class AdminSubscriptionPlansController(
         return result.Status switch
         {
             CreateSubscriptionPlanStatus.Created => Created(EndpointUrl.AdminSubscriptionPlans.PlanV1(result.Plan!.Id), result.Plan),
-            CreateSubscriptionPlanStatus.CodeConflict => Problem(
-                result.Error,
-                statusCode: StatusCodes.Status409Conflict,
-                extensions: ApiProblem.Code(ApiErrorCodes.SubscriptionPlanCodeConflict)),
-            CreateSubscriptionPlanStatus.CurrencyNotFound => Problem(
-                result.Error,
-                statusCode: StatusCodes.Status422UnprocessableEntity,
-                extensions: ApiProblem.Code(ApiErrorCodes.CurrencyNotFound)),
-            _ => BadRequest(new ValidationProblemDetails(new Dictionary<string, string[]> { ["plan"] = [result.Error!] }))
+            CreateSubscriptionPlanStatus.CodeConflict =>
+                ApiProblem.Conflict(HttpContext, SubscriptionErrorCodes.SubscriptionPlanCodeConflict, result.Error),
+            CreateSubscriptionPlanStatus.CurrencyNotFound =>
+                ApiProblem.UnprocessableEntity(HttpContext, CurrencyErrorCodes.CurrencyNotFound, result.Error),
+            _ => ApiProblem.Validation(HttpContext, new Dictionary<string, string[]> { ["plan"] = [result.Error!] })
         };
     }
 
@@ -104,7 +101,7 @@ public sealed class AdminSubscriptionPlansController(
         var validation = await updateSubscriptionPlanValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await updateSubscriptionPlanHandler.HandleAsync(
@@ -120,8 +117,9 @@ public sealed class AdminSubscriptionPlansController(
         return result.Status switch
         {
             UpdateSubscriptionPlanStatus.Updated or UpdateSubscriptionPlanStatus.Unchanged => Ok(result.Plan),
-            UpdateSubscriptionPlanStatus.NotFound => Problem(result.Error, statusCode: StatusCodes.Status404NotFound),
-            _ => BadRequest(new ValidationProblemDetails(new Dictionary<string, string[]> { ["plan"] = [result.Error!] }))
+            UpdateSubscriptionPlanStatus.NotFound =>
+                ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.SubscriptionPlanNotFound, result.Error),
+            _ => ApiProblem.Validation(HttpContext, new Dictionary<string, string[]> { ["plan"] = [result.Error!] })
         };
     }
 
@@ -141,7 +139,7 @@ public sealed class AdminSubscriptionPlansController(
         var validation = await setSubscriptionPlanActivationValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         var result = await setSubscriptionPlanActivationHandler.HandleAsync(
@@ -152,7 +150,7 @@ public sealed class AdminSubscriptionPlansController(
                 request.Reason),
             cancellationToken);
         return result.Status == SetSubscriptionPlanActivationStatus.NotFound
-            ? Problem(result.Error, statusCode: StatusCodes.Status404NotFound)
+            ? ApiProblem.NotFound(HttpContext, SubscriptionErrorCodes.SubscriptionPlanNotFound, result.Error)
             : Ok(result.Plan);
     }
 }

@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Infrastructure.Authentication;
+using BackendProjectTemplate.WebAPI.Infrastructure;
 using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
@@ -12,17 +13,15 @@ public sealed class When_HandlingAuthorizationForbid_WithInactiveSession_Should
     [Fact]
     public async Task KeepForbiddenAndWriteASessionInactiveProblem()
     {
-        var problemDetailsService = Substitute.For<IProblemDetailsService>();
-        var handler = new ProblemDetailsAuthorizationResultHandler(problemDetailsService);
+        var handler = new ProblemDetailsAuthorizationResultHandler();
         var httpContext = ApiErrorsTestContext.CreateAuthorizationHttpContext();
         var failure = AuthorizationFailure.Failed([new ActiveSessionRequirement()]);
 
         await handler.HandleAsync(_ => Task.CompletedTask, httpContext, ApiErrorsTestContext.CreatePolicy(), PolicyAuthorizationResult.Forbid(failure));
 
         httpContext.Response.StatusCode.ShouldBe(StatusCodes.Status403Forbidden);
-        var problem = ApiErrorsTestContext.CapturedProblem(problemDetailsService);
-        problem.ShouldNotBeNull();
-        problem.Status.ShouldBe(StatusCodes.Status403Forbidden);
-        problem.Extensions["code"].ShouldBe(ApiErrorCodes.SessionInactive);
+        var problem = ApiErrorsTestContext.ReadProblem(httpContext);
+        problem.GetProperty("status").GetInt32().ShouldBe(StatusCodes.Status403Forbidden);
+        problem.GetProperty("code").GetString().ShouldBe(AuthenticationErrorCodes.SessionInactive);
     }
 }

@@ -1,6 +1,5 @@
 using BackendProjectTemplate.WebAPI.Features.Stakeholders.SecurityActivity;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
+using Microsoft.AspNetCore.Http;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Stakeholders.SecurityActivity;
 
@@ -16,7 +15,7 @@ public sealed class When_GettingSecurityActivity_WithoutAuthenticatedActor_Shoul
             new GetSecurityActivityRequest(),
             CancellationToken.None);
 
-        result.Result.ShouldBeOfType<UnauthorizedResult>();
+        result.Result.ShouldBeProblem(StatusCodes.Status401Unauthorized, "authentication_required");
         await context.Repository.DidNotReceiveWithAnyArgs()
             .GetByStakeholderAsync(default!, default);
     }

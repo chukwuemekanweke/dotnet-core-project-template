@@ -1,6 +1,3 @@
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
-
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Subscriptions.AdminSubscriptions.Allocations;
 
 public sealed class When_AllocatingSubscription_WithInvalidOwner_Should
@@ -21,6 +18,6 @@ public sealed class When_AllocatingSubscription_WithInvalidOwner_Should
 
         var result = await context.CreateSubscriptionsController().Allocate(request, CancellationToken.None);
 
-        result.Result.ShouldBeOfType<BadRequestObjectResult>();
+        result.Result.ShouldBeValidationProblem();
     }
 }

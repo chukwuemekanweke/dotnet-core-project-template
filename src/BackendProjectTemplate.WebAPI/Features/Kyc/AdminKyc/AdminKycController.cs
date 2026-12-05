@@ -6,6 +6,7 @@ using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.Domain.Kyc;
 using BackendProjectTemplate.WebAPI.Features.Subscriptions;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -38,7 +39,7 @@ public sealed class AdminKycController(
         var validation = await summaryValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         return Ok(await summaryHandler.HandleAsync(
@@ -59,7 +60,7 @@ public sealed class AdminKycController(
         var validation = await listValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
-            return BadRequest(new ValidationProblemDetails(validation.ToValidationDictionary()));
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         return Ok(await listHandler.HandleAsync(
@@ -91,16 +92,19 @@ public sealed class AdminKycController(
     {
         if (verificationId == Guid.Empty)
         {
-            return BadRequest(new ValidationProblemDetails(
+            return ApiProblem.Validation(
+                HttpContext,
                 new Dictionary<string, string[]>
                 {
                     [nameof(verificationId)] = ["Verification id must not be empty."]
-                }));
+                });
         }
 
         var result = await detailHandler.HandleAsync(
             new GetAdminKycVerificationDetailCommand(verificationId),
             cancellationToken);
-        return result is null ? NotFound() : Ok(result);
+        return result is null
+            ? ApiProblem.NotFound(HttpContext, KycErrorCodes.KycVerificationNotFound, "The KYC verification was not found.")
+            : Ok(result);
     }
 }

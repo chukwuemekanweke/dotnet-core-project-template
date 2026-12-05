@@ -13,16 +13,14 @@ public sealed class When_HandlingAuthorizationForbid_WithMissingPermission_Shoul
     [Fact]
     public async Task WriteAForbiddenProblem()
     {
-        var problemDetailsService = Substitute.For<IProblemDetailsService>();
-        var handler = new ProblemDetailsAuthorizationResultHandler(problemDetailsService);
+        var handler = new ProblemDetailsAuthorizationResultHandler();
         var httpContext = ApiErrorsTestContext.CreateAuthorizationHttpContext();
         var failure = AuthorizationFailure.Failed([new PermissionRequirement(ApplicationPermissions.All.First())]);
 
         await handler.HandleAsync(_ => Task.CompletedTask, httpContext, ApiErrorsTestContext.CreatePolicy(), PolicyAuthorizationResult.Forbid(failure));
 
         httpContext.Response.StatusCode.ShouldBe(StatusCodes.Status403Forbidden);
-        var problem = ApiErrorsTestContext.CapturedProblem(problemDetailsService);
-        problem.ShouldNotBeNull();
-        problem.Extensions["code"].ShouldBe(ApiErrorCodes.Forbidden);
+        var problem = ApiErrorsTestContext.ReadProblem(httpContext);
+        problem.GetProperty("code").GetString().ShouldBe(ApiErrorCodes.Forbidden);
     }
 }

@@ -2,7 +2,6 @@ using BackendProjectTemplate.WebAPI.Features.Authentication.Sessions;
 using FluentValidation;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Authentication.Sessions;
 
@@ -31,6 +30,6 @@ public sealed class When_LoggingOut_WithoutBearerToken_Should
 
         var result = await sut.Logout(CancellationToken.None);
 
-        result.ShouldBeOfType<UnauthorizedResult>();
+        result.ShouldBeProblem(StatusCodes.Status401Unauthorized, "authentication_required");
     }
 }

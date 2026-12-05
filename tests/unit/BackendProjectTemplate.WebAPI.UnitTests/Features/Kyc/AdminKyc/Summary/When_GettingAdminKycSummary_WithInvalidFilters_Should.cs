@@ -1,5 +1,4 @@
 using BackendProjectTemplate.WebAPI.Features.Kyc.AdminKyc;
-using Microsoft.AspNetCore.Mvc;
 using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Kyc.AdminKyc.Summary;
@@ -22,8 +21,7 @@ public sealed class When_GettingAdminKycSummary_WithInvalidFilters_Should
             new GetAdminKycSummaryRequest(tenantId, providerKey),
             CancellationToken.None);
 
-        var badRequest = result.Result.ShouldBeOfType<BadRequestObjectResult>();
-        badRequest.Value.ShouldBeOfType<ValidationProblemDetails>().Errors.Keys.ShouldContain(invalidField);
+        result.Result.ShouldBeValidationProblem().Errors.Keys.ShouldContain(invalidField);
         await context.Repository.DidNotReceiveWithAnyArgs()
             .GetSummaryAsync(default!, default);
     }

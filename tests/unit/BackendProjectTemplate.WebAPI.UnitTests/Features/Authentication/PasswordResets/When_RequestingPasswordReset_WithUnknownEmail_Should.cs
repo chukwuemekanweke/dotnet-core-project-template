@@ -3,8 +3,6 @@ using BackendProjectTemplate.WebAPI.Features.Authentication.PasswordResets;
 using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Features.Authentication.PasswordResets;
 
@@ -26,11 +24,10 @@ public sealed class When_RequestingPasswordReset_WithUnknownEmail_Should
             context.CreateCompletePasswordResetHandler(),
             validator,
             completeValidator,
-            context.CurrentActor);
+            context.CurrentActor).WithHttpContext();
 
         var result = await sut.Handle(request, CancellationToken.None);
 
-        var objectResult = result.Result.ShouldBeOfType<ObjectResult>();
-        objectResult.StatusCode.ShouldBe(StatusCodes.Status404NotFound);
+        result.Result.ShouldBeProblem(StatusCodes.Status404NotFound, "email_not_found");
     }
 }

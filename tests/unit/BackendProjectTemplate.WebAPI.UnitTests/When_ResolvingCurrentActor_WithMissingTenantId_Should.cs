@@ -1,6 +1,7 @@
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.UnitTests.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Http;
 using Shouldly;
 
@@ -9,13 +10,13 @@ namespace BackendProjectTemplate.WebAPI.UnitTests;
 public sealed class When_ResolvingCurrentActor_WithMissingTenantId_Should
 {
     [Fact]
-    public async Task ReturnBadRequest()
+    public async Task ReturnATenantHeaderRequiredProblem()
     {
         var currentActorAccessor = Substitute.For<ICurrentActorAccessor>();
         var stakeholderRepository = Substitute.For<IStakeholderReadModelRepository>();
-        var problemDetailsService = Substitute.For<IProblemDetailsService>();
-        var httpContext = new DefaultHttpContext();
-        httpContext.Request.Path = "/api/v1/test";
+        var httpContext = CurrentActorMiddlewareTestContext.CreateControllerRequest("/api/v1/test");
+        httpContext.TraceIdentifier = "0HN-request-7";
+        httpContext.Request.Headers["X-Flow-Id"] = "checkout-flow-1";
 
         var nextWasCalled = false;
         var sut = new CurrentActorMiddleware(_ =>
@@ -24,13 +25,21 @@ public sealed class When_ResolvingCurrentActor_WithMissingTenantId_Should
             return Task.CompletedTask;
         });
 
-        await sut.InvokeAsync(httpContext, currentActorAccessor, stakeholderRepository, problemDetailsService);
+        await sut.InvokeAsync(
+            httpContext,
+            currentActorAccessor,
+            stakeholderRepository,
+            CurrentActorMiddlewareTestContext.CreateTelemetryContext());
 
         nextWasCalled.ShouldBeFalse();
         httpContext.Response.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
-        await problemDetailsService.Received(1).WriteAsync(Arg.Is<ProblemDetailsContext>(context =>
-            context.ProblemDetails.Status == StatusCodes.Status400BadRequest &&
-            context.ProblemDetails.Title == "Missing tenant identifier" &&
-            (string?)context.ProblemDetails.Extensions["code"] == "tenant_header_required"));
+        httpContext.Response.ContentType.ShouldBe("application/problem+json");
+        var problem = ApiErrorsTestContext.ReadProblem(httpContext);
+        problem.GetProperty("status").GetInt32().ShouldBe(StatusCodes.Status400BadRequest);
+        problem.GetProperty("title").GetString().ShouldBe("Missing tenant identifier");
+        problem.GetProperty("code").GetString().ShouldBe("tenant_header_required");
+        problem.GetProperty("correlationId").GetString().ShouldBe("0HN-request-7");
+        problem.GetProperty("flowId").GetString().ShouldBe("checkout-flow-1");
+        currentActorAccessor.DidNotReceiveWithAnyArgs().Set(default!, default, default!, default!);
     }
 }

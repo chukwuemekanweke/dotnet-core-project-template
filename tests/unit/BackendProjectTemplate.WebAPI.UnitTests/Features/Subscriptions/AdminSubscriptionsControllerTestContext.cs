@@ -21,8 +21,6 @@ using BackendProjectTemplate.WebAPI.Features.Subscriptions.AdminSubscriptionPlan
 using BackendProjectTemplate.WebAPI.Features.Subscriptions.AdminSubscriptions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Infrastructure;
-using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.Logging;
 using SubscriptionAggregate = BackendProjectTemplate.Domain.Subscriptions.Entities.Subscription;
 
@@ -90,7 +88,6 @@ internal sealed class AdminSubscriptionsControllerTestContext
                 telemetry,
                 UnitOfWork),
             CurrentActor);
-        controller.ProblemDetailsFactory = new TestProblemDetailsFactory();
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
         return controller;
     }
@@ -107,7 +104,6 @@ internal sealed class AdminSubscriptionsControllerTestContext
             new SetSubscriptionPlanActivationValidator(),
             new SetSubscriptionPlanActivationHandler(PlanRepository, CurrencyRepository, AuditRecorder, telemetry, UnitOfWork),
             CurrentActor);
-        controller.ProblemDetailsFactory = new TestProblemDetailsFactory();
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
         return controller;
     }
@@ -121,26 +117,4 @@ internal sealed class AdminSubscriptionsControllerTestContext
 
     public static AllocateSubscriptionRequest CreateAllocationRequest(Guid planId, bool? autoRenew = null) =>
         new(Guid.CreateVersion7(), "Tenant", null, planId, null, null, "Promotion", "Launch promotion", Guid.CreateVersion7(), autoRenew);
-
-    private sealed class TestProblemDetailsFactory : ProblemDetailsFactory
-    {
-        public override ProblemDetails CreateProblemDetails(
-            HttpContext httpContext,
-            int? statusCode = null,
-            string? title = null,
-            string? type = null,
-            string? detail = null,
-            string? instance = null) =>
-            new() { Status = statusCode, Title = title, Type = type, Detail = detail, Instance = instance };
-
-        public override ValidationProblemDetails CreateValidationProblemDetails(
-            HttpContext httpContext,
-            ModelStateDictionary modelStateDictionary,
-            int? statusCode = null,
-            string? title = null,
-            string? type = null,
-            string? detail = null,
-            string? instance = null) =>
-            new(modelStateDictionary) { Status = statusCode, Title = title, Type = type, Detail = detail, Instance = instance };
-    }
 }

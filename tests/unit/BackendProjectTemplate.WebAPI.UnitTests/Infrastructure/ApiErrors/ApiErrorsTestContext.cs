@@ -1,32 +1,21 @@
 using BackendProjectTemplate.Infrastructure.Authentication;
-using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
+using System.Diagnostics;
+using System.Text.Json;
 
 namespace BackendProjectTemplate.WebAPI.UnitTests.Infrastructure.ApiErrors;
 
 internal static class ApiErrorsTestContext
 {
-    public const string NotFoundLink = "https://tools.ietf.org/html/rfc9110#section-15.5.5";
-
-    public static ApiProblemDetailsEnricher CreateEnricher()
+    public static DefaultHttpContext CreateHttpContext(string traceIdentifier = "0HN-request-1")
     {
-        var options = new ApiBehaviorOptions();
-        options.ClientErrorMapping[StatusCodes.Status404NotFound] = new ClientErrorData
-        {
-            Link = NotFoundLink,
-            Title = "Not Found"
-        };
-
-        return new ApiProblemDetailsEnricher(Options.Create(options));
+        var httpContext = new DefaultHttpContext { TraceIdentifier = traceIdentifier };
+        httpContext.Response.Body = new MemoryStream();
+        return httpContext;
     }
-
-    public static DefaultHttpContext CreateHttpContext(string traceIdentifier = "0HN-request-1") =>
-        new() { TraceIdentifier = traceIdentifier };
 
     /// <summary>
     /// Creates a request whose authentication service behaves like JWT bearer: a challenge sets 401 with a
@@ -54,15 +43,33 @@ internal static class ApiErrorsTestContext
 
         var services = new ServiceCollection();
         services.AddSingleton(authenticationService);
-        return new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
+        var httpContext = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
+        httpContext.Response.Body = new MemoryStream();
+        return httpContext;
     }
 
     public static AuthorizationPolicy CreatePolicy() =>
         new AuthorizationPolicyBuilder().RequireAuthenticatedUser().AddRequirements(new ActiveSessionRequirement()).Build();
 
-    public static ProblemDetails? CapturedProblem(IProblemDetailsService problemDetailsService) =>
-        problemDetailsService.ReceivedCalls()
-            .Select(call => call.GetArguments().OfType<ProblemDetailsContext>().SingleOrDefault())
-            .LastOrDefault(context => context is not null)
-            ?.ProblemDetails;
+    /// <summary>Parses the problem body written to <paramref name="httpContext"/>'s response.</summary>
+    public static JsonElement ReadProblem(HttpContext httpContext)
+    {
+        httpContext.Response.Body.Position = 0;
+        using var document = JsonDocument.Parse(httpContext.Response.Body);
+        return document.RootElement.Clone();
+    }
+
+    /// <summary>Starts a sampled W3C activity so <see cref="Activity.Current"/> carries a real trace id.</summary>
+    public static (ActivityListener Listener, ActivitySource Source, Activity Activity) StartActivity(string name)
+    {
+        var listener = new ActivityListener
+        {
+            ShouldListenTo = _ => true,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData
+        };
+        ActivitySource.AddActivityListener(listener);
+        var source = new ActivitySource(name);
+        var activity = source.StartActivity(name) ?? throw new InvalidOperationException("Activity was not started.");
+        return (listener, source, activity);
+    }
 }

@@ -10,17 +10,15 @@ public sealed class When_HandlingAuthorizationChallenge_WithoutCredentials_Shoul
     [Fact]
     public async Task KeepTheChallengeAndWriteAnAuthenticationRequiredProblem()
     {
-        var problemDetailsService = Substitute.For<IProblemDetailsService>();
-        var handler = new ProblemDetailsAuthorizationResultHandler(problemDetailsService);
+        var handler = new ProblemDetailsAuthorizationResultHandler();
         var httpContext = ApiErrorsTestContext.CreateAuthorizationHttpContext();
 
         await handler.HandleAsync(_ => Task.CompletedTask, httpContext, ApiErrorsTestContext.CreatePolicy(), PolicyAuthorizationResult.Challenge());
 
         httpContext.Response.StatusCode.ShouldBe(StatusCodes.Status401Unauthorized);
         httpContext.Response.Headers.WWWAuthenticate.ToString().ShouldBe("Bearer");
-        var problem = ApiErrorsTestContext.CapturedProblem(problemDetailsService);
-        problem.ShouldNotBeNull();
-        problem.Status.ShouldBe(StatusCodes.Status401Unauthorized);
-        problem.Extensions["code"].ShouldBe(ApiErrorCodes.AuthenticationRequired);
+        var problem = ApiErrorsTestContext.ReadProblem(httpContext);
+        problem.GetProperty("status").GetInt32().ShouldBe(StatusCodes.Status401Unauthorized);
+        problem.GetProperty("code").GetString().ShouldBe(ApiErrorCodes.AuthenticationRequired);
     }
 }

@@ -1,5 +1,7 @@
 using BackendProjectTemplate.Domain.Authentication.Administration;
 using BackendProjectTemplate.Domain.Common.Auditing;
+using BackendProjectTemplate.WebAPI.Infrastructure;
+using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 
@@ -25,15 +27,19 @@ internal static class AdminUserControllerSupport
                 new AdminUserMutationResponse(userId, action, true, result.Roles)),
             AdminUserMutationStatus.Unchanged => controller.Ok(
                 new AdminUserMutationResponse(userId, action, false, result.Roles)),
-            AdminUserMutationStatus.UserNotFound or AdminUserMutationStatus.SessionNotFound =>
-                controller.Problem(result.Error, statusCode: StatusCodes.Status404NotFound),
+            AdminUserMutationStatus.UserNotFound =>
+                ApiProblem.NotFound(controller.HttpContext, AuthenticationErrorCodes.UserNotFound, result.Error),
+            AdminUserMutationStatus.SessionNotFound =>
+                ApiProblem.NotFound(controller.HttpContext, AuthenticationErrorCodes.SessionNotFound, result.Error),
             AdminUserMutationStatus.UnknownRole =>
-                controller.Problem(result.Error, statusCode: StatusCodes.Status400BadRequest),
+                ApiProblem.BadRequest(controller.HttpContext, AdminUserErrorCodes.UnknownRole, result.Error),
             AdminUserMutationStatus.SelfProtection =>
-                controller.Problem(result.Error, statusCode: StatusCodes.Status403Forbidden),
-            AdminUserMutationStatus.LastAdministrator or AdminUserMutationStatus.IdentityFailure =>
-                controller.Problem(result.Error, statusCode: StatusCodes.Status409Conflict),
-            _ => controller.Problem(statusCode: StatusCodes.Status500InternalServerError)
+                ApiProblem.Forbidden(controller.HttpContext, AdminUserErrorCodes.SelfProtection, result.Error),
+            AdminUserMutationStatus.LastAdministrator =>
+                ApiProblem.Conflict(controller.HttpContext, AdminUserErrorCodes.LastAdministrator, result.Error),
+            AdminUserMutationStatus.IdentityFailure =>
+                ApiProblem.Conflict(controller.HttpContext, AdminUserErrorCodes.IdentityOperationFailed, result.Error),
+            _ => ApiProblem.InternalServerError(controller.HttpContext, ApiErrorCodes.InternalError)
         };
     }
 }
