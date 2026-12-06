@@ -33,7 +33,12 @@ code_refs:
     - src/BackendProjectTemplate.WebAPI/Features/Authentication/Security/StepUpMfaController.cs
     - src/BackendProjectTemplate.WebAPI/Infrastructure/StepUpMfa/**
     - src/BackendProjectTemplate.WebAPI/Features/Auditing/AdminAuditLogs/AdminAuditLogsController.cs
+    - src/BackendProjectTemplate.Application/Authentication/Features/GetCurrentPermissions/**
+    - src/BackendProjectTemplate.WebAPI/Features/Authentication/Permissions/**
     - tests/unit/BackendProjectTemplate.Domain.UnitTests/Authorization/**
+    - tests/unit/BackendProjectTemplate.Application.UnitTests/Authentication/GetCurrentPermissions/**
+    - tests/unit/BackendProjectTemplate.WebAPI.UnitTests/Features/Authentication/Permissions/**
+    - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/Authentication/Permissions/**
     - tests/unit/BackendProjectTemplate.Infrastructure.UnitTests/Authorization/**
     - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/Authorization/**
     - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/Stakeholders/AdminTenants/**
@@ -42,7 +47,7 @@ sources:
     - kind: file
       path: src/BackendProjectTemplate.Domain/Common/Authorization/RolePermissionMappings.cs
 generated:
-    at: "2026-11-15T00:00:00Z"
+    at: "2026-12-06T00:00:00Z"
     by: agent
 status: stable
 ---
@@ -67,6 +72,23 @@ issue and refresh) because the admin portal BFF gates sign-in and navigation on 
 role change by up to one access-token lifetime, so never use them for server-side authorization. Role additions/removals converge on the next request with no permission cache.
 Unknown permissions, deleted/missing users, and dependency failures fail closed. Resource and tenant
 authorization still applies independently.
+
+`IUserPermissionService.GetEffectiveAuthorizationAsync` is the single resolution path, and both
+`Has*PermissionAsync` methods are built on it. Do not add a second Identity membership query or a second
+role mapping. It loads the `AppUser` by Identity user id (the token `sub`, never the stakeholder id). Missing,
+deleted and administratively locked accounts return `AccountUnavailable`, which is not the same as `Resolved`
+with empty lists. Only `ApplicationRoles.All` members count: unknown roles are dropped before
+`RolePermissionMappings.ForRoles`. Both lists are ordinally sorted and distinct. Dependency failures throw.
+Permission handlers catch them and deny, and other callers must let them reach `GlobalExceptionHandler`.
+
+`GET /api/v1/authentication/me/permissions` (`CurrentPermissionsController`) exposes that result for the
+caller only, for Admin Portal admission and navigation. It uses the JWT scheme and `RequireActiveSession`
+only, with no permission policy and no step-up MFA, so customers get `200` with
+`isAdminPortalEligible=false` and empty arrays. Eligibility means any of the four administrative roles. An
+unavailable account returns 401 `authentication_required`, and an Identity failure returns 500
+`internal_error`. Neither may become an empty `200`. Responses are `no-store` and nothing is cached. The
+endpoint keeps the normal `X-Tenant-Id` requirement and has no tenant exclusion. Never add a user, stakeholder
+or tenant parameter to it. It never replaces per-endpoint authorization.
 
 All administrators are platform operators with global tenant scope. There are no tenant-scoped
 administrators: an administrator's own `TenantId` never restricts the target of an authorized administrative

@@ -89,6 +89,30 @@ public sealed class When_GettingOpenApiDocument_Should(ContainersFixture fixture
         }
     }
 
+    [Fact]
+    public async Task DescribeTheCurrentPermissionsResponseAndItsProblems()
+    {
+        using var response = await Client.GetAsync("/openapi/v1.json");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = document.RootElement;
+
+        var responses = root.GetProperty("paths").GetProperty("/api/v1/authentication/me/permissions")
+            .GetProperty("get").GetProperty("responses");
+        var schemaReference = responses.GetProperty("200").GetProperty("content").GetProperty("application/json")
+            .GetProperty("schema").GetProperty("$ref").GetString();
+        schemaReference.ShouldBe("#/components/schemas/CurrentPermissionsResponse");
+        root.GetProperty("components").GetProperty("schemas").GetProperty("CurrentPermissionsResponse")
+            .GetProperty("properties").EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["isAdminPortalEligible", "roles", "permissions"], ignoreOrder: true);
+        foreach (var status in new[] { "400", "401", "403", "500" })
+        {
+            responses.GetProperty(status).GetProperty("content").GetProperty("application/problem+json")
+                .GetProperty("schema").GetProperty("$ref").GetString()
+                .ShouldBe("#/components/schemas/ApiProblemDetails", status);
+        }
+    }
+
     private static bool IsErrorResponse(string statusCode) =>
         statusCode == "default" || (int.TryParse(statusCode, out var status) && status >= 400);
 }
