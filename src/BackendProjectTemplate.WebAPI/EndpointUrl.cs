@@ -45,6 +45,12 @@ public static class EndpointUrl
         public static readonly string TwoFactorV1 = $"{V1}/two-factor";
     }
 
+    public static class CurrentUserPermissions
+    {
+        public const string Route = $"api/{Versions.V1Route}/authentication/me/permissions";
+        public static readonly string V1 = ToV1(Route);
+    }
+
     public static class Passkeys
     {
         public const string Route = $"api/{Versions.V1Route}/authentication/passkeys";

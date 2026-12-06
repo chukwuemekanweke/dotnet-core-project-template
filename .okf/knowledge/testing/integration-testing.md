@@ -58,4 +58,7 @@ endpoint/handler/background-service covering the most meaningful end-to-end path
   own (for example `tenants.read` without `subscriptions.allocate`) replaces `IUserPermissionService` with
   `Infrastructure/GrantedPermissionService` through the factory `configureServices` hook (exposed by
   `AdminSubscriptionIntegrationTestBase`). Active-session checks stay real; keep role-based tests alongside.
+  The double reports no roles from `GetEffectiveAuthorizationAsync`, so never use it to test
+  `/authentication/me/permissions`. Use real role grants for that endpoint. Its dependency-failure test
+  swaps in a throwing `IUserPermissionService` the same way.
 - Consumer and Jobs integration tests currently validate health endpoints and don't create application records, so cleanup there is normally limited to response/host disposal.

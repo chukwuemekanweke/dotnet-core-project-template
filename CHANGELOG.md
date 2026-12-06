@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added `GET /api/v1/authentication/me/permissions` (BE-AUTH-02), returning the caller's Admin Portal eligibility, administrative roles and effective permissions from current Identity role membership. Customers get `200` with `false` and empty arrays. Unusable accounts get `401` and Identity failures get `500`, never an empty grant. Role changes apply without a new token, and responses are `no-store`.
 - Added `GET /api/v1/reference-data/currencies`, an authenticated directory of every recognized currency with its authoritative `minorUnitExponent` (null when unknown).
 - Added the `tenants.read` permission (Administrator, Finance Officer) so subscription analytics operators can use the tenant directory without allocation rights.
 - Added isolated KeyPerFile production configuration and fail-closed secret validation for all four .NET hosts.

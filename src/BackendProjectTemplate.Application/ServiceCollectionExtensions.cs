@@ -15,6 +15,7 @@ using BackendProjectTemplate.Application.Authentication.Features.CreatePasskeyRe
 using BackendProjectTemplate.Application.Authentication.Features.DisableTwoFactor;
 using BackendProjectTemplate.Application.Authentication.Features.GetAdminUserDetail;
 using BackendProjectTemplate.Application.Authentication.Features.GetAdminUserRoles;
+using BackendProjectTemplate.Application.Authentication.Features.GetCurrentPermissions;
 using BackendProjectTemplate.Application.Authentication.Features.GetSecurityActivityHistory;
 using BackendProjectTemplate.Application.Authentication.Features.GetTwoFactorStatus;
 using BackendProjectTemplate.Application.Authentication.Features.GoogleSignIn;
@@ -149,6 +150,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<GoogleSignUpHandler>();
         services.AddScoped<GoogleSignInHandler>();
         services.AddScoped<GetTwoFactorStatusHandler>();
+        services.AddScoped<GetCurrentPermissionsHandler>();
         services.AddScoped<LinkGoogleAccountHandler>();
         services.AddScoped<StartGoogleAuthenticationFlowHandler>();
         services.AddScoped<GetSecurityActivityHistoryHandler>();

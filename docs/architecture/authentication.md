@@ -82,6 +82,13 @@ Configuration is under `Authentication:StepUpMfa`:
 See `authorization.md` for the endpoint payload, canonicalization contract, proof header, endpoint
 coverage, errors, and retry behavior.
 
+## Current caller permissions
+
+`GET /api/v1/authentication/me/permissions` returns the signed-in caller's Admin Portal eligibility,
+administrative roles and effective permissions from current Identity membership. Any active session may
+call it, customers included. It needs no step-up proof. See `authorization.md` for the contract and how
+clients should tell a non-administrative `200` apart from authentication or infrastructure failures.
+
 ## Errors
 
 Authentication and session failures use the standard problem body and the codes in

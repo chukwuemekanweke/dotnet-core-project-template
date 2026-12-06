@@ -23,17 +23,29 @@ public sealed class IdentityUserPermissionService(UserManager<AppUser> userManag
             return false;
         }
 
+        var authorization = await GetEffectiveAuthorizationAsync(userId, cancellationToken);
+        return authorization.Status == EffectiveAuthorizationStatus.Resolved &&
+            registered.Any(authorization.Permissions.Contains);
+    }
+
+    public async Task<EffectiveAuthorizationResult> GetEffectiveAuthorizationAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         var user = await userManager.FindByIdAsync(userId.ToString());
         if (user is null || user.IsDeleted || user.IsAdministrativelyLocked)
         {
-            return false;
+            return EffectiveAuthorizationResult.AccountUnavailable;
         }
 
         var roles = await userManager.GetRolesAsync(user);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var granted = RolePermissionMappings.ForRoles(roles);
-        return registered.Any(granted.Contains);
+        // Only catalogued administrative roles count; unknown or customer roles grant nothing and are not reported.
+        var administrativeRoles = roles.Where(ApplicationRoles.All.Contains).ToArray();
+        return EffectiveAuthorizationResult.Resolved(
+            administrativeRoles,
+            RolePermissionMappings.ForRoles(administrativeRoles));
     }
 }

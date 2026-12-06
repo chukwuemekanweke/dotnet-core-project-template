@@ -102,6 +102,52 @@ mutation never grants reading or exporting the audit history; see
 `admin.users.roles.remove`. Their proof fingerprint binds the target user, optional session or role,
 and the reason body, so a proof cannot be redirected to another account or operation.
 
+## Current caller permissions (Admin Portal admission)
+
+`GET /api/v1/authentication/me/permissions` returns the authenticated caller's own administrative
+authorization so clients do not duplicate role mappings, read JWT role claims or probe protected endpoints:
+
+```json
+{
+  "isAdminPortalEligible": true,
+  "roles": ["FinanceOfficer"],
+  "permissions": ["payments.analytics.read", "payments.manage", "payments.read", "subscriptions.allocate",
+    "subscriptions.analytics.read", "subscriptions.manage", "subscriptions.read", "tenants.read"]
+}
+```
+
+An authenticated ordinary customer receives `200` with `false`, `[]` and `[]`.
+
+- It requires the JWT scheme and `RequireActiveSession`, and nothing else: no permission policy and no
+  step-up proof. Like every API endpoint it needs `X-Tenant-Id`; the result is caller-level and does not
+  depend on that tenant. It takes no user, stakeholder or tenant parameter, so it can never look up anyone else.
+- `IUserPermissionService.GetEffectiveAuthorizationAsync` is the single resolution path, also used by
+  `HasPermissionAsync`/`HasAnyPermissionAsync`. It loads the `AppUser` for the token subject (the Identity
+  user id, never the stakeholder id) and current Identity role membership. Only `ApplicationRoles.All` count:
+  unknown and non-administrative roles are neither returned nor mapped. Permissions are
+  `RolePermissionMappings.ForRoles(...)` of those roles, so Administrator receives the whole catalog.
+  `roles` and `permissions` are ordinally sorted, deduplicated and never null.
+- `isAdminPortalEligible` is `true` when the caller holds any of the four administrative roles.
+- Nothing is cached: role grants and revocations apply on the next request with the same access token.
+  The response is `Cache-Control: no-store`.
+
+| Outcome | Response |
+| --- | --- |
+| Eligible account, any role membership | `200` with the body above |
+| No or anonymous credentials | `401 authentication_required` |
+| Invalid, tampered or expired access token | `401 invalid_access_token` |
+| Revoked or expired session | `403 session_inactive` |
+| Missing, deleted or administratively locked account | `401 authentication_required` |
+| Missing `X-Tenant-Id` | `400 tenant_header_required` |
+| Identity/database failure | `500 internal_error` |
+
+**Frontend use.** Treat only a `200` as an authorization answer. `isAdminPortalEligible: false` is a
+legitimate result for a customer: deny portal admission, don't sign the user out. Any problem response is an
+authentication or infrastructure failure, never an empty grant: refresh or sign in again on `401`/`403`, and
+show a retryable error on `5xx`. Call it on admission and when navigation needs refreshing, not cached across
+sessions. Use `permissions` only to show or hide navigation and actions. Every protected endpoint still
+evaluates its own permission policy, tenant rules and step-up MFA, and a `403` from one still needs handling.
+
 ## Administrative user management
 
 `GET /api/v1/admin/users` provides server-side search, role/account-lock/tenant filters, deterministic
@@ -252,3 +298,8 @@ verifies catalog uniqueness, valid mappings, least privilege, multi-role unions,
 denial, and dependency fail-closed behavior. Administrative-user coverage additionally verifies safe
 read projections and filters, seeded-role assignment, unknown-role rejection, session invalidation,
 lock/unlock authentication effects, durable audits, and concurrent last-Administrator protection.
+Current-permissions coverage (`Authentication/Permissions/` integration tests and
+`When_ResolvingEffectiveAuthorization_*` unit tests) verifies each role's exact response, the customer
+response, unions, ordering, unknown roles, a grant and then a revocation seen through one unchanged access
+token, missing/invalid/expired tokens, revoked/expired sessions, deleted/locked accounts, no step-up
+requirement, `no-store`, and a `500` (never an empty `200`) when Identity fails.

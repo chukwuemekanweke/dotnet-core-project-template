@@ -25,4 +25,13 @@ public sealed class GrantedPermissionService : IUserPermissionService
         Task.FromResult(
             _grants.TryGetValue(userId, out var granted) &&
             permissions.Any(permission => ApplicationPermissions.All.Contains(permission) && granted.Contains(permission)));
+
+    /// <summary>
+    /// Explicit grants are not role memberships, so this double reports no administrative roles and only the
+    /// registered permissions granted to the user.
+    /// </summary>
+    public Task<EffectiveAuthorizationResult> GetEffectiveAuthorizationAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(EffectiveAuthorizationResult.Resolved(
+            [],
+            _grants.TryGetValue(userId, out var granted) ? granted.Where(ApplicationPermissions.All.Contains) : []));
 }
