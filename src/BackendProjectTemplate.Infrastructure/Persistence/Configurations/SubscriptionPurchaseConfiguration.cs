@@ -24,6 +24,8 @@ public sealed class SubscriptionPurchaseConfiguration : IEntityTypeConfiguration
                     "\"BillingInterval\" IN (1, 2)");
             });
         builder.HasKey(purchase => purchase.Id);
+        builder.HasAlternateKey(purchase => new { purchase.TenantId, purchase.Id })
+            .HasName("AK_SubscriptionPurchases_TenantId_Id");
         builder.Property(purchase => purchase.PlanCode).HasMaxLength(SubscriptionPurchase.MaxPlanCodeLength).IsRequired();
         builder.Property(purchase => purchase.RequestFingerprint)
             .HasMaxLength(SubscriptionPurchase.MaxRequestFingerprintLength)

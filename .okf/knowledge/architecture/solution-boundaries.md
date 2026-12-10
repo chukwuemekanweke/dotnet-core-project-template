@@ -10,6 +10,7 @@ tags:
     - dependency-rules
 governance: constraint
 code_refs:
+    - global.json
     - src/BackendProjectTemplate.Domain/**
     - src/BackendProjectTemplate.Application/**
     - src/BackendProjectTemplate.Infrastructure/**
@@ -27,6 +28,9 @@ generated:
 status: stable
 ---
 ## Solution boundaries
+
+- The repository targets .NET 10 and `global.json` pins the installed 10.0 feature band so a newer machine-wide
+  SDK cannot silently change compiler, restore or build behavior.
 
 - `Domain` — entities, value objects, domain interfaces (including infrastructure-backed contracts such as caching/storage/persistence interfaces), domain services, specifications. No external dependency implementations here.
 - `Application` — use cases organized by feature (vertical slices). Depends on `Domain` only.

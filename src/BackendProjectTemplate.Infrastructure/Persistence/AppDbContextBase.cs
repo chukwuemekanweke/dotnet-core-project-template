@@ -4,6 +4,7 @@ using BackendProjectTemplate.Domain.Authentication.Entities;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.FileUploads.Entities;
 using BackendProjectTemplate.Domain.Common.Messaging;
+using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 using BackendProjectTemplate.Domain.Kyc.Entities;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Payments.Entities;
@@ -74,6 +75,11 @@ public abstract class AppDbContextBase<TContext>(DbContextOptions<TContext> opti
     public DbSet<KycWebhookInbox> KycWebhookInboxes => Set<KycWebhookInbox>();
     public DbSet<AdministrativeSecurityAudit> AdministrativeSecurityAudits => Set<AdministrativeSecurityAudit>();
     public DbSet<AdministrativeAudit> AdministrativeAudits => Set<AdministrativeAudit>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
+    public DbSet<Receipt> Receipts => Set<Receipt>();
+    public DbSet<ReceiptLine> ReceiptLines => Set<ReceiptLine>();
+    public DbSet<FinancialDocumentNumberSequence> FinancialDocumentNumberSequences => Set<FinancialDocumentNumberSequence>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

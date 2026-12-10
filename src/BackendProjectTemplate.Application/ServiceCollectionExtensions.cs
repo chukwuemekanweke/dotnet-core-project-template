@@ -47,6 +47,8 @@ using BackendProjectTemplate.Application.Authentication.Features.VerifyStepUpMfa
 using BackendProjectTemplate.Application.Authentication.Features.VerifyTwoFactorEnrollment;
 using BackendProjectTemplate.Application.Authentication.Stakeholders;
 using BackendProjectTemplate.Application.Common.FileUploads;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.IssueInvoice;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.IssueReceipt;
 using BackendProjectTemplate.Application.Kyc.Features.GetAdminKycSummary;
 using BackendProjectTemplate.Application.Kyc.Features.GetAdminKycVerificationDetail;
 using BackendProjectTemplate.Application.Kyc.Features.GetCurrentVerification;
@@ -117,6 +119,8 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddScoped<UserActivityObservationService>();
+        services.AddScoped<IssueInvoiceHandler>();
+        services.AddScoped<IssueReceiptHandler>();
         services.AddScoped<GetRegistrationAnalyticsHandler>();
         services.AddScoped<ListRegisteredUsersHandler>();
         services.AddScoped<GetActiveUserAnalyticsHandler>();

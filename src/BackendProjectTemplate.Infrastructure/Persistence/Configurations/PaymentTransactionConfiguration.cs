@@ -19,6 +19,8 @@ public sealed class PaymentTransactionConfiguration : IEntityTypeConfiguration<P
         builder.ToTable("PaymentTransactions", SchemaNames.Payments);
 
         builder.HasKey(transaction => transaction.Id);
+        builder.HasAlternateKey(transaction => new { transaction.TenantId, transaction.Id })
+            .HasName("AK_PaymentTransactions_TenantId_Id");
 
         builder.Property(transaction => transaction.MerchantReference)
             .HasMaxLength(100)

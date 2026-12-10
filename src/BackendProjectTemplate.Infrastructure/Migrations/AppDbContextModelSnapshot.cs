@@ -1013,6 +1013,464 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.ToTable("OutboxMessages", "integration");
                 });
 
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.FinancialDocumentNumberSequence", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DocumentType")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Series")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<long>("LastAllocatedValue")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("TenantId", "DocumentType", "Series");
+
+                    b.ToTable("DocumentNumberSequences", "financial_documents", t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentNumberSequences_LastAllocatedValue", "\"LastAllocatedValue\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BillingAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("BillingAccountOwnerType")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("CurrencyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte>("CurrencyMinorUnitExponent")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("DocumentVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("DueAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExternalSourceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("GrandTotalMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("IssuedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastStatusTransitionAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MonetaryRepresentationVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("NumberSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("NumberSeries")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("PaidAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PaymentTransactionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PublicNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid?>("SettlementPaymentTransactionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SourceType")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("SubscriptionPurchaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("SubtotalMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TaxMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("TotalDiscountMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("VoidedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VoidedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("WalletTransactionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("AK_Invoices_TenantId_Id");
+
+                    b.HasAlternateKey("TenantId", "BillingAccountId", "Id")
+                        .HasName("AK_Invoices_TenantId_BillingAccountId_Id");
+
+                    b.HasIndex("CurrencyId");
+
+                    b.HasIndex("WalletTransactionId");
+
+                    b.HasIndex("TenantId", "PaymentTransactionId");
+
+                    b.HasIndex("TenantId", "PublicNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Invoices_Tenant_PublicNumber")
+                        .HasFilter("\"PublicNumber\" IS NOT NULL");
+
+                    b.HasIndex("TenantId", "SettlementPaymentTransactionId");
+
+                    b.HasIndex("TenantId", "SubscriptionPurchaseId");
+
+                    b.HasIndex("TenantId", "BillingAccountId", "BillingAccountOwnerType");
+
+                    b.HasIndex("TenantId", "BillingAccountId", "CreatedAtUtc");
+
+                    b.HasIndex("TenantId", "NumberSeries", "NumberSequence")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Invoices_Tenant_Series_Sequence")
+                        .HasFilter("\"NumberSequence\" IS NOT NULL");
+
+                    b.ToTable("Invoices", "financial_documents", t =>
+                        {
+                            t.HasCheckConstraint("CK_Invoices_Amounts", "\"SubtotalMinorUnits\" >= 0 AND \"TotalDiscountMinorUnits\" >= 0 AND \"TaxMinorUnits\" >= 0 AND \"GrandTotalMinorUnits\" >= 0");
+
+                            t.HasCheckConstraint("CK_Invoices_Numbering", "(\"Status\" = 1 AND \"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL) OR (\"Status\" <> 1 AND \"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL) OR (\"Status\" = 5)");
+
+                            t.HasCheckConstraint("CK_Invoices_Settlement", "(\"Status\" = 3 AND \"SettlementPaymentTransactionId\" IS NOT NULL AND \"PaidAtUtc\" IS NOT NULL) OR (\"Status\" <> 3 AND \"SettlementPaymentTransactionId\" IS NULL AND \"PaidAtUtc\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Invoices_Source", "(\"SourceType\" = 1 AND \"SubscriptionPurchaseId\" IS NOT NULL AND \"PaymentTransactionId\" IS NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL) OR (\"SourceType\" = 2 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL) OR (\"SourceType\" = 3 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL AND \"WalletTransactionId\" IS NOT NULL AND \"ExternalSourceId\" IS NULL) OR (\"SourceType\" = 4 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.InvoiceLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("DiscountMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("SubtotalMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TaxMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TotalMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UnitAmountMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId", "Sequence")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = FALSE");
+
+                    b.ToTable("InvoiceLines", "financial_documents", t =>
+                        {
+                            t.HasCheckConstraint("CK_InvoiceLines_Amounts", "\"UnitAmountMinorUnits\" > 0 AND \"DiscountMinorUnits\" >= 0 AND \"SubtotalMinorUnits\" >= \"DiscountMinorUnits\" AND \"TaxMinorUnits\" >= 0 AND \"TotalMinorUnits\" >= 0");
+
+                            t.HasCheckConstraint("CK_InvoiceLines_Quantity", "\"Quantity\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Receipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountReceivedMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("BillingAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("BillingAccountOwnerType")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("CurrencyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte>("CurrencyMinorUnitExponent")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("DocumentVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("IssuancePurpose")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset>("IssuedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("NumberSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("NumberSeries")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("PaymentTransactionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProviderReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("PublicNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid?>("RelatedInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceIdentity")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("SourceType")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("VerifiedPaymentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("AK_Receipts_TenantId_Id");
+
+                    b.HasIndex("CurrencyId");
+
+                    b.HasIndex("TenantId", "PaymentTransactionId");
+
+                    b.HasIndex("TenantId", "PublicNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Receipts_Tenant_PublicNumber");
+
+                    b.HasIndex("TenantId", "BillingAccountId", "BillingAccountOwnerType");
+
+                    b.HasIndex("TenantId", "BillingAccountId", "RelatedInvoiceId");
+
+                    b.HasIndex("TenantId", "NumberSeries", "NumberSequence")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "SourceType", "SourceIdentity", "IssuancePurpose")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Receipts_Tenant_Source_Purpose");
+
+                    b.ToTable("Receipts", "financial_documents", t =>
+                        {
+                            t.HasCheckConstraint("CK_Receipts_Amount", "\"AmountReceivedMinorUnits\" > 0");
+
+                            t.HasCheckConstraint("CK_Receipts_Source", "\"SourceType\" = 2 AND \"PaymentTransactionId\" IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.ReceiptLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountMinorUnits")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReceiptId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("ReceiptLines", "financial_documents", t =>
+                        {
+                            t.HasCheckConstraint("CK_ReceiptLines_Amount", "\"AmountMinorUnits\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("BackendProjectTemplate.Domain.Kyc.Entities.KycVerification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1613,6 +2071,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.HasAlternateKey("TenantId", "Id")
                         .HasName("AK_BillingAccounts_TenantId_Id");
 
+                    b.HasAlternateKey("TenantId", "Id", "OwnerType")
+                        .HasName("AK_BillingAccounts_TenantId_Id_OwnerType");
+
                     b.HasIndex("TenantId")
                         .IsUnique()
                         .HasDatabaseName("UX_BillingAccounts_TenantOwner")
@@ -1947,6 +2408,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("AK_PaymentTransactions_TenantId_Id");
 
                     b.HasIndex("CurrencyId");
 
@@ -3214,6 +3678,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("AK_SubscriptionPurchases_TenantId_Id");
+
                     b.HasIndex("ExpectedCurrencyId");
 
                     b.HasIndex("PaymentTransactionId")
@@ -3736,6 +4203,408 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Navigation("IpAddressLocation");
                 });
 
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", b =>
+                {
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.Currency", null)
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.WalletTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("WalletTransactionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.PaymentTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PaymentTransactionId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.PaymentTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SettlementPaymentTransactionId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BackendProjectTemplate.Domain.Subscriptions.Entities.SubscriptionPurchase", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SubscriptionPurchaseId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.BillingAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "BillingAccountId", "BillingAccountOwnerType")
+                        .HasPrincipalKey("TenantId", "Id", "OwnerType")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsOne("BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects.DocumentPartySnapshot", "Issuer", b1 =>
+                        {
+                            b1.Property<Guid>("InvoiceId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("AddressLine1")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerAddressLine1");
+
+                            b1.Property<string>("AddressLine2")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerAddressLine2");
+
+                            b1.Property<string>("City")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerCity");
+
+                            b1.Property<string>("CountryCode")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasColumnName("IssuerCountryCode");
+
+                            b1.Property<string>("Email")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerEmail");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("IssuerName");
+
+                            b1.Property<Guid?>("OwnerId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("IssuerOwnerId");
+
+                            b1.Property<string>("Phone")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerPhone");
+
+                            b1.Property<string>("PostalCode")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerPostalCode");
+
+                            b1.Property<string>("Region")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerRegion");
+
+                            b1.Property<string>("TaxIdentifier")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerTaxIdentifier");
+
+                            b1.HasKey("InvoiceId");
+
+                            b1.ToTable("Invoices", "financial_documents");
+
+                            b1.WithOwner()
+                                .HasForeignKey("InvoiceId");
+                        });
+
+                    b.OwnsOne("BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects.DocumentPartySnapshot", "Recipient", b1 =>
+                        {
+                            b1.Property<Guid>("InvoiceId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("AddressLine1")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientAddressLine1");
+
+                            b1.Property<string>("AddressLine2")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientAddressLine2");
+
+                            b1.Property<string>("City")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientCity");
+
+                            b1.Property<string>("CountryCode")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasColumnName("RecipientCountryCode");
+
+                            b1.Property<string>("Email")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientEmail");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("RecipientName");
+
+                            b1.Property<Guid?>("OwnerId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("RecipientOwnerId");
+
+                            b1.Property<string>("Phone")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientPhone");
+
+                            b1.Property<string>("PostalCode")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientPostalCode");
+
+                            b1.Property<string>("Region")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientRegion");
+
+                            b1.Property<string>("TaxIdentifier")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientTaxIdentifier");
+
+                            b1.HasKey("InvoiceId");
+
+                            b1.ToTable("Invoices", "financial_documents");
+
+                            b1.WithOwner()
+                                .HasForeignKey("InvoiceId");
+                        });
+
+                    b.Navigation("Issuer");
+
+                    b.Navigation("Recipient");
+                });
+
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.InvoiceLine", b =>
+                {
+                    b.HasOne("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", null)
+                        .WithMany("_lines")
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsOne("BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects.TaxSnapshot", "Tax", b1 =>
+                        {
+                            b1.Property<Guid>("InvoiceLineId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Code")
+                                .IsRequired()
+                                .HasMaxLength(50)
+                                .HasColumnType("character varying(50)")
+                                .HasColumnName("TaxCode");
+
+                            b1.Property<int>("PolicyType")
+                                .HasColumnType("integer")
+                                .HasColumnName("TaxPolicyType");
+
+                            b1.Property<int>("RateBasisPoints")
+                                .HasColumnType("integer")
+                                .HasColumnName("TaxRateBasisPoints");
+
+                            b1.HasKey("InvoiceLineId");
+
+                            b1.ToTable("InvoiceLines", "financial_documents");
+
+                            b1.WithOwner()
+                                .HasForeignKey("InvoiceLineId");
+                        });
+
+                    b.Navigation("Tax")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Receipt", b =>
+                {
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.Currency", null)
+                        .WithMany()
+                        .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.PaymentTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PaymentTransactionId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.BillingAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "BillingAccountId", "BillingAccountOwnerType")
+                        .HasPrincipalKey("TenantId", "Id", "OwnerType")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "BillingAccountId", "RelatedInvoiceId")
+                        .HasPrincipalKey("TenantId", "BillingAccountId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.OwnsOne("BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects.DocumentPartySnapshot", "Issuer", b1 =>
+                        {
+                            b1.Property<Guid>("ReceiptId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("AddressLine1")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerAddressLine1");
+
+                            b1.Property<string>("AddressLine2")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerAddressLine2");
+
+                            b1.Property<string>("City")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerCity");
+
+                            b1.Property<string>("CountryCode")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasColumnName("IssuerCountryCode");
+
+                            b1.Property<string>("Email")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerEmail");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("IssuerName");
+
+                            b1.Property<Guid?>("OwnerId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("IssuerOwnerId");
+
+                            b1.Property<string>("Phone")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerPhone");
+
+                            b1.Property<string>("PostalCode")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerPostalCode");
+
+                            b1.Property<string>("Region")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerRegion");
+
+                            b1.Property<string>("TaxIdentifier")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("IssuerTaxIdentifier");
+
+                            b1.HasKey("ReceiptId");
+
+                            b1.ToTable("Receipts", "financial_documents");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ReceiptId");
+                        });
+
+                    b.OwnsOne("BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects.DocumentPartySnapshot", "Recipient", b1 =>
+                        {
+                            b1.Property<Guid>("ReceiptId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("AddressLine1")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientAddressLine1");
+
+                            b1.Property<string>("AddressLine2")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientAddressLine2");
+
+                            b1.Property<string>("City")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientCity");
+
+                            b1.Property<string>("CountryCode")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasColumnName("RecipientCountryCode");
+
+                            b1.Property<string>("Email")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientEmail");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("RecipientName");
+
+                            b1.Property<Guid?>("OwnerId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("RecipientOwnerId");
+
+                            b1.Property<string>("Phone")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientPhone");
+
+                            b1.Property<string>("PostalCode")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientPostalCode");
+
+                            b1.Property<string>("Region")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientRegion");
+
+                            b1.Property<string>("TaxIdentifier")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("RecipientTaxIdentifier");
+
+                            b1.HasKey("ReceiptId");
+
+                            b1.ToTable("Receipts", "financial_documents");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ReceiptId");
+                        });
+
+                    b.Navigation("Issuer")
+                        .IsRequired();
+
+                    b.Navigation("Recipient")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.ReceiptLine", b =>
+                {
+                    b.HasOne("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Receipt", null)
+                        .WithMany("_lines")
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("BackendProjectTemplate.Domain.Kyc.Entities.KycVerification", b =>
                 {
                     b.HasOne("BackendProjectTemplate.Domain.Stakeholders.Entities.Stakeholder", null)
@@ -4123,6 +4992,16 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
             modelBuilder.Entity("BackendProjectTemplate.Domain.Authentication.Entities.IpAddress", b =>
                 {
                     b.Navigation("Locations");
+                });
+
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", b =>
+                {
+                    b.Navigation("_lines");
+                });
+
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Receipt", b =>
+                {
+                    b.Navigation("_lines");
                 });
 
             modelBuilder.Entity("BackendProjectTemplate.Domain.Payments.Entities.PaymentProvider", b =>
