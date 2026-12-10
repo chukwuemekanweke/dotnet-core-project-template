@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Contracts;
 using BackendProjectTemplate.Domain.Common.Entities;
 
 namespace BackendProjectTemplate.Domain.Common.Messaging;
@@ -18,7 +19,7 @@ public sealed class OutboxMessage : Entity, IAggregateRoot
         DateTimeOffset enqueuedAtUtc,
         DateTimeOffset availableAtUtc)
     {
-        MessageId = messageId;
+        MessageId = MessageIdValidator.EnsureVersion7(messageId);
         Kind = kind;
         Type = type;
         Payload = payload;

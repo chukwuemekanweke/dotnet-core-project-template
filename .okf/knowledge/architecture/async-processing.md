@@ -37,6 +37,9 @@ status: stable
 
 - Never publish to RabbitMQ directly from an Application/WebAPI request path; always go through the outbox so the write and the intent-to-publish commit atomically.
 - New cross-process command/event types belong in `Contracts`, not defined ad hoc inside Application or Consumer.
+- Every command and event `MessageId` must be a UUIDv7. `BaseCommand` and `BaseEvent` validate assignments,
+  and the outbox, inbox and notification log validate the same invariant at their creation boundaries; do not
+  bypass these guards or derive message IDs with another UUID version.
 - Consumer handlers must be idempotent-safe against redelivery (see the message inbox pattern already used) and must mark their `Activity` as errored on failure — see [[observability]].
 
 - All RabbitMQ names are scoped by the hosting environment (`DOTNET_ENVIRONMENT`/`ASPNETCORE_ENVIRONMENT`,
