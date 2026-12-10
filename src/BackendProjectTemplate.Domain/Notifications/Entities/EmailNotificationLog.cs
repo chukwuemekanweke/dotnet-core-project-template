@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Contracts;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Domain.Common.Entities;
 using BackendProjectTemplate.Domain.Common.Localization;
@@ -24,7 +25,7 @@ public sealed class EmailNotificationLog : Entity, IAggregateRoot
         string? bcc,
         DateTimeOffset enqueuedAtUtc)
     {
-        MessageId = messageId;
+        MessageId = MessageIdValidator.EnsureVersion7(messageId);
         TenantId = tenantId;
         CountryId = countryId;
         NotificationType = notificationType;

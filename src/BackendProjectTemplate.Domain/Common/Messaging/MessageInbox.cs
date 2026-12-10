@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Contracts;
 using BackendProjectTemplate.Domain.Common.Entities;
 
 namespace BackendProjectTemplate.Domain.Common.Messaging;
@@ -10,7 +11,7 @@ public sealed class MessageInbox : Entity, IAggregateRoot
 
     private MessageInbox(Guid messageId, string messageType, DateTimeOffset receivedAtUtc)
     {
-        MessageId = messageId;
+        MessageId = MessageIdValidator.EnsureVersion7(messageId);
         MessageType = NormalizeMessageType(messageType);
         ReceivedAtUtc = receivedAtUtc;
     }
