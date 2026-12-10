@@ -19,6 +19,9 @@ public sealed class PaymentTransactionConfiguration : IEntityTypeConfiguration<P
         builder.ToTable("PaymentTransactions", SchemaNames.Payments);
 
         builder.HasKey(transaction => transaction.Id);
+        // Lets financial documents prove tenant and currency consistency with a composite foreign key.
+        builder.HasAlternateKey(transaction => new { transaction.TenantId, transaction.Id, transaction.CurrencyId })
+            .HasName("AK_PaymentTransactions_TenantId_Id_CurrencyId");
 
         builder.Property(transaction => transaction.MerchantReference)
             .HasMaxLength(100)

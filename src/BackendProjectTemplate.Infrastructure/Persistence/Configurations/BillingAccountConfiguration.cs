@@ -24,6 +24,8 @@ public sealed class BillingAccountConfiguration : IEntityTypeConfiguration<Billi
         builder.HasKey(account => account.Id);
         builder.HasAlternateKey(account => new { account.TenantId, account.Id })
             .HasName("AK_BillingAccounts_TenantId_Id");
+        builder.HasAlternateKey(account => new { account.TenantId, account.Id, account.OwnerType })
+            .HasName("AK_BillingAccounts_TenantId_Id_OwnerType");
 
         builder.Property(account => account.TenantId).IsRequired();
         builder.Property(account => account.OwnerType).IsRequired();

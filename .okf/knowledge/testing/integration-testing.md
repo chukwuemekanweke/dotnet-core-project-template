@@ -61,4 +61,12 @@ endpoint/handler/background-service covering the most meaningful end-to-end path
   The double reports no roles from `GetEffectiveAuthorizationAsync`, so never use it to test
   `/authentication/me/permissions`. Use real role grants for that endpoint. Its dependency-failure test
   swaps in a throwing `IUserPermissionService` the same way.
+- Financial-document tests derive from `FinancialDocuments/FinancialDocumentIntegrationTestBase`, which seeds real
+  tenants, stakeholders, billing accounts, purchases and payments. Its cleanup runs in one transaction with
+  `SET LOCAL session_replication_role = replica` (the Testcontainers user is a superuser), because the integrity
+  triggers reject deleting issued documents. Use that privileged path only for test cleanup, never in tests of the
+  guarantees themselves.
+- Concurrency, uniqueness and immutability claims need real PostgreSQL evidence, not substitutes. Use parallel
+  handler calls in separate scopes, or hold one transaction open uncommitted while a competing handler blocks, then
+  commit it. Also attempt `ExecuteUpdate`, `ExecuteDelete`, raw SQL and detached-entity writes.
 - Consumer and Jobs integration tests currently validate health endpoints and don't create application records, so cleanup there is normally limited to response/host disposal.

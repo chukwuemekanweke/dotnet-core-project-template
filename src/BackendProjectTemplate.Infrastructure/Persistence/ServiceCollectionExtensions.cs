@@ -6,6 +6,7 @@ using BackendProjectTemplate.Domain.Authentication.Persistence;
 using BackendProjectTemplate.Domain.Authentication.ReadModels;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Persistence;
+using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.Kyc.ReadModels;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.ReadModels;
@@ -27,6 +28,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICurrentActor>(serviceProvider => serviceProvider.GetRequiredService<ICurrentActorAccessor>());
         services.AddScoped<AuditAndSoftDeleteInterceptor>();
         services.AddScoped<ObservabilityCommandInterceptor>();
+        services.AddSingleton<FinancialDocumentImmutabilityInterceptor>();
+        services.AddSingleton<FinancialDocumentConflictTranslationInterceptor>();
         services.AddSingleton<SubscriptionConflictTranslationInterceptor>();
         services.AddSingleton<KycConflictTranslationInterceptor>();
 
@@ -35,12 +38,15 @@ public static class ServiceCollectionExtensions
                 .AddInterceptors(
                     serviceProvider.GetRequiredService<AuditAndSoftDeleteInterceptor>(),
                     serviceProvider.GetRequiredService<ObservabilityCommandInterceptor>(),
+                    serviceProvider.GetRequiredService<FinancialDocumentImmutabilityInterceptor>(),
+                    serviceProvider.GetRequiredService<FinancialDocumentConflictTranslationInterceptor>(),
                     serviceProvider.GetRequiredService<SubscriptionConflictTranslationInterceptor>(),
                     serviceProvider.GetRequiredService<KycConflictTranslationInterceptor>()));
 
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IAppUserRepository, AppUserRepository>();
         services.AddScoped<IUnitOfWork>(serviceProvider => serviceProvider.GetRequiredService<AppDbContext>());
+        services.AddScoped<IFinancialDocumentNumberAllocator, FinancialDocumentNumberAllocator>();
         services.AddScoped<IBillingAccountResolver, BillingAccountResolver>();
         services.AddScoped<ISubscriptionLifecyclePersistence, SubscriptionLifecyclePersistence>();
         services.AddScoped<AdminUserMutationExecutor>();

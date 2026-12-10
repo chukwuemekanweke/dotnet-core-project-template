@@ -12,4 +12,5 @@ public static class SchemaNames
     public const string Integration = "integration";
     public const string Payments = "payments";
     public const string Kyc = "kyc";
+    public const string FinancialDocuments = "financial_documents";
 }

@@ -33,6 +33,19 @@ status: stable
   exclusion/unique constraints and aggregate row-version conflicts), so Application never references EF
   Core or Npgsql. Constraints EF cannot model (exclusion constraints) are added with `migrationBuilder.Sql`
   in the migration; required extensions are declared with `HasPostgresExtension` so the snapshot tracks them.
+- EF Core reports row-version conflicts (`DbUpdateConcurrencyException`) through the interceptor's
+  `ThrowingConcurrencyException(Async)` hook, not `SaveChangesFailed`, and wraps anything thrown there in a
+  `DbUpdateException`. `FinancialDocumentConflictTranslationInterceptor` shows the working pattern: translate in the
+  hook, then unwrap in `SaveChangesFailed`. A translator that only overrides `SaveChangesFailed` lets raw
+  concurrency exceptions escape.
+- Child entities with client-generated `Guid.CreateVersion7()` keys that are added through a tracked parent's
+  collection need `ValueGeneratedNever()` on the key. Otherwise EF treats the new child as an existing row and issues
+  an UPDATE that affects 0 rows. Map read-only collections as navigations with `HasField("_backingField")` so
+  specifications can `AddInclude(x => x.Collection)`.
+- Records that must stay immutable even outside EF (`ExecuteUpdate`, `ExecuteDelete`, raw SQL) use PostgreSQL
+  BEFORE triggers created with `migrationBuilder.Sql` and dropped first in `Down`. They raise
+  `integrity_constraint_violation` with a constraint-name prefix the conflict translator recognizes (see
+  [[financial-documents]]).
 - `CurrentActorAccessor` resolves the acting stakeholder for audit fields; use it instead of re-deriving the actor from `HttpContext` in Infrastructure/Application code.
 - Read-only, denormalized query paths (e.g. `StakeholderReadModelRepository`, `WalletTransactionReadModelRepository`) go through `AppReadDbContext`, not the write context.
 
