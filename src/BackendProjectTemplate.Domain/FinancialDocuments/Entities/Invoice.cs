@@ -70,10 +70,10 @@ public sealed class Invoice : Entity, IAggregateRoot
     public Guid CurrencyId { get; private set; }
     public string CurrencyCode { get; private set; } = string.Empty;
     public byte CurrencyMinorUnitExponent { get; private set; }
-    public long SubtotalMinorUnits { get; private set; }
-    public long TotalDiscountMinorUnits { get; private set; }
-    public long TaxMinorUnits { get; private set; }
-    public long GrandTotalMinorUnits { get; private set; }
+    public decimal Subtotal { get; private set; }
+    public decimal TotalDiscount { get; private set; }
+    public decimal TaxAmount { get; private set; }
+    public decimal GrandTotal { get; private set; }
     public DateTimeOffset? IssuedAtUtc { get; private set; }
     public DateTimeOffset? DueAtUtc { get; private set; }
     public DateTimeOffset? PaidAtUtc { get; private set; }
@@ -119,13 +119,20 @@ public sealed class Invoice : Entity, IAggregateRoot
     public Guid AddLine(
         string description,
         decimal quantity,
-        long unitAmountMinorUnits,
-        long discountMinorUnits,
+        decimal unitAmount,
+        decimal discount,
         TaxSnapshot tax)
     {
         EnsureDraft();
         var sequence = _lines.Count == 0 ? 1 : checked(_lines.Max(item => item.Sequence) + 1);
-        var line = InvoiceLine.Create(sequence, description, quantity, unitAmountMinorUnits, discountMinorUnits, tax);
+        var line = InvoiceLine.Create(
+            sequence,
+            description,
+            quantity,
+            unitAmount,
+            discount,
+            CurrencyMinorUnitExponent,
+            tax);
         _lines.Add(line);
         RecalculateTotals();
         return line.Id;
@@ -148,7 +155,7 @@ public sealed class Invoice : Entity, IAggregateRoot
             throw new AggregateStateException($"Invoice '{Id}' requires issuer and recipient snapshots before issuance.");
         }
 
-        if (_lines.Count == 0 || GrandTotalMinorUnits <= 0)
+        if (_lines.Count == 0 || GrandTotal <= 0)
         {
             throw new AggregateStateException($"Invoice '{Id}' requires at least one positive line before issuance.");
         }
@@ -195,7 +202,7 @@ public sealed class Invoice : Entity, IAggregateRoot
             throw new AggregateStateException($"Invoice '{Id}' cannot be paid from status '{Status}'.");
         }
 
-        if (evidence.TenantId != TenantId || evidence.CurrencyId != CurrencyId || evidence.AmountMinorUnits != GrandTotalMinorUnits)
+        if (evidence.TenantId != TenantId || evidence.CurrencyId != CurrencyId || evidence.Amount != GrandTotal)
         {
             throw new AggregateStateException($"Settlement evidence does not match invoice '{Id}'.");
         }
@@ -257,10 +264,10 @@ public sealed class Invoice : Entity, IAggregateRoot
 
     private void RecalculateTotals()
     {
-        SubtotalMinorUnits = Sum(_lines.Select(line => line.SubtotalMinorUnits));
-        TotalDiscountMinorUnits = Sum(_lines.Select(line => line.DiscountMinorUnits));
-        TaxMinorUnits = Sum(_lines.Select(line => line.TaxMinorUnits));
-        GrandTotalMinorUnits = Sum(_lines.Select(line => line.TotalMinorUnits));
+        Subtotal = Sum(_lines.Select(line => line.Subtotal));
+        TotalDiscount = Sum(_lines.Select(line => line.Discount));
+        TaxAmount = Sum(_lines.Select(line => line.TaxAmount));
+        GrandTotal = Sum(_lines.Select(line => line.Total));
     }
 
     private void TransitionTo(InvoiceStatus status, DateTimeOffset atUtc)
@@ -269,9 +276,9 @@ public sealed class Invoice : Entity, IAggregateRoot
         LastStatusTransitionAtUtc = atUtc;
     }
 
-    private static long Sum(IEnumerable<long> values)
+    private static decimal Sum(IEnumerable<decimal> values)
     {
-        var total = 0L;
+        var total = 0m;
         foreach (var value in values)
         {
             total = checked(total + value);
@@ -292,10 +299,7 @@ public sealed class Invoice : Entity, IAggregateRoot
             throw new ArgumentException("A three-character currency code snapshot is required.", nameof(currencyCode));
         }
 
-        if (exponent > 9)
-        {
-            throw new ArgumentOutOfRangeException(nameof(exponent));
-        }
+        FinancialDocumentMoney.ValidateCurrencyExponent(exponent);
     }
 
     private static void ValidateSource(

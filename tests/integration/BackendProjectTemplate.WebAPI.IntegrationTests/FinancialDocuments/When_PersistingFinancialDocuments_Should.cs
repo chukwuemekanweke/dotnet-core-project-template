@@ -43,10 +43,10 @@ public sealed class When_PersistingFinancialDocuments_Should(ContainersFixture f
                 FinancialDocumentSourceType.ExternalBusinessOperation,
                 externalSourceId: Guid.CreateVersion7().ToString("N"));
             invoice.SetParties(issuer, recipient);
-            invoice.AddLine("Persisted service", 2.5m, 400, 0, TaxSnapshot.NoTax());
+            invoice.AddLine("Persisted service", 2.5m, 4.00m, 0, TaxSnapshot.NoTax());
             invoice.Issue("2026", await allocator.AllocateAsync(_tenantId, FinancialDocumentType.Invoice, "2026"), issuedAt, issuedAt.AddDays(7));
             var payment = await dbContext.PaymentTransactions.SingleAsync(item => item.Id == _paymentId);
-            var evidence = VerifiedSettlementEvidence.FromSucceededPayment(payment);
+            var evidence = VerifiedSettlementEvidence.FromSucceededPayment(payment, 2);
             invoice.RecordFullSettlement(evidence);
             var receipt = Receipt.IssueFromVerifiedPayment(
                 _tenantId, _billingAccountId, BillingAccountOwnerType.Tenant, "2026",
@@ -64,23 +64,63 @@ public sealed class When_PersistingFinancialDocuments_Should(ContainersFixture f
         {
             var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var invoice = await dbContext.Invoices.AsNoTracking().Include("_lines").SingleAsync(item => item.Id == _invoiceId);
-            var receipt = await dbContext.Receipts.AsNoTracking().Include("_lines").SingleAsync(item => item.Id == _receiptId);
+            var receipt = await dbContext.Receipts.AsNoTracking().SingleAsync(item => item.Id == _receiptId);
             invoice.PublicNumber.ShouldBe("INV-2026-000001");
             invoice.Status.ShouldBe(InvoiceStatus.Paid);
-            invoice.GrandTotalMinorUnits.ShouldBe(1000);
+            invoice.GrandTotal.ShouldBe(10.00m);
             invoice.Issuer!.TaxIdentifier.ShouldBe("TAX-ISSUER");
             invoice.Recipient!.Email.ShouldBe("billing@example.test");
             invoice.Lines.ShouldHaveSingleItem().Quantity.ShouldBe(2.5m);
             receipt.PublicNumber.ShouldBe("RCT-2026-000001");
-            receipt.AmountReceivedMinorUnits.ShouldBe(1000);
-            receipt.Lines.ShouldHaveSingleItem().Description.ShouldBe("Invoice settlement");
+            receipt.AmountReceived.ShouldBe(10.00m);
+            receipt.Description.ShouldBe("Invoice settlement");
         }
 
         using (var scope = _factory.Services.CreateScope())
         {
             var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var invoice = await dbContext.Invoices.SingleAsync(item => item.Id == _invoiceId);
-            dbContext.Entry(invoice).Property(item => item.GrandTotalMinorUnits).CurrentValue = 999;
+            dbContext.Entry(invoice).Property(item => item.GrandTotal).CurrentValue = 9.99m;
+            await Should.ThrowAsync<FinancialDocumentImmutabilityException>(() => dbContext.SaveChangesAsync());
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var invoice = await dbContext.Invoices.SingleAsync(item => item.Id == _invoiceId);
+            dbContext.Entry(invoice.Issuer!).Property(item => item.Name).CurrentValue = "Changed issuer";
+            await Should.ThrowAsync<FinancialDocumentImmutabilityException>(() => dbContext.SaveChangesAsync());
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var line = await dbContext.InvoiceLines.SingleAsync(item => item.InvoiceId == _invoiceId);
+            dbContext.Entry(line).Property(item => item.Description).CurrentValue = "Changed line";
+            await Should.ThrowAsync<FinancialDocumentImmutabilityException>(() => dbContext.SaveChangesAsync());
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var line = await dbContext.InvoiceLines.SingleAsync(item => item.InvoiceId == _invoiceId);
+            dbContext.Entry(line.Tax).Property(item => item.Code).CurrentValue = "CHANGED_TAX";
+            await Should.ThrowAsync<FinancialDocumentImmutabilityException>(() => dbContext.SaveChangesAsync());
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var invoice = await dbContext.Invoices.SingleAsync(item => item.Id == _invoiceId);
+            dbContext.Entry(invoice).Property(item => item.Status).CurrentValue = InvoiceStatus.Overdue;
+            await Should.ThrowAsync<FinancialDocumentImmutabilityException>(() => dbContext.SaveChangesAsync());
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var receipt = await dbContext.Receipts.SingleAsync(item => item.Id == _receiptId);
+            dbContext.Receipts.Remove(receipt);
             await Should.ThrowAsync<FinancialDocumentImmutabilityException>(() => dbContext.SaveChangesAsync());
         }
     }
@@ -97,7 +137,6 @@ public sealed class When_PersistingFinancialDocuments_Should(ContainersFixture f
         using (var scope = _factory.Services.CreateScope())
         {
             var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await dbContext.ReceiptLines.IgnoreQueryFilters().Where(item => item.ReceiptId == _receiptId).ExecuteDeleteAsync();
             await dbContext.Receipts.IgnoreQueryFilters().Where(item => item.Id == _receiptId).ExecuteDeleteAsync();
             await dbContext.InvoiceLines.IgnoreQueryFilters().Where(item => item.InvoiceId == _invoiceId).ExecuteDeleteAsync();
             await dbContext.Invoices.IgnoreQueryFilters().Where(item => item.Id == _invoiceId).ExecuteDeleteAsync();

@@ -79,6 +79,20 @@ public sealed class DocumentPartySnapshot
             snapshot.OwnerId);
     }
 
+    public bool HasSameValues(DocumentPartySnapshot other) =>
+        other is not null &&
+        Name == other.Name &&
+        AddressLine1 == other.AddressLine1 &&
+        AddressLine2 == other.AddressLine2 &&
+        City == other.City &&
+        Region == other.Region &&
+        PostalCode == other.PostalCode &&
+        CountryCode == other.CountryCode &&
+        Email == other.Email &&
+        Phone == other.Phone &&
+        TaxIdentifier == other.TaxIdentifier &&
+        OwnerId == other.OwnerId;
+
     private static string Required(string value, int maximumLength, string parameterName)
     {
         var normalized = value.Trim();

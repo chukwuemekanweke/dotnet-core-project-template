@@ -3,13 +3,14 @@ namespace BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects;
 public sealed class TaxSnapshot
 {
     public const int MaxCodeLength = 50;
-    public const int BasisPointsPerHundredPercent = 10_000;
+    public const int PercentagePrecision = 9;
+    public const int PercentageScale = 4;
 
     private TaxSnapshot()
     {
     }
 
-    private TaxSnapshot(TaxPolicyType policyType, string code, int rateBasisPoints)
+    private TaxSnapshot(TaxPolicyType policyType, string code, decimal percentageRate)
     {
         if (!Enum.IsDefined(policyType))
         {
@@ -22,27 +23,34 @@ public sealed class TaxSnapshot
             throw new ArgumentException($"Tax code is required and must not exceed {MaxCodeLength} characters.", nameof(code));
         }
 
-        if (rateBasisPoints is < 0 or > BasisPointsPerHundredPercent)
+        if (percentageRate is < 0 or > 100 || decimal.Round(percentageRate, PercentageScale) != percentageRate)
         {
-            throw new ArgumentOutOfRangeException(nameof(rateBasisPoints));
+            throw new ArgumentOutOfRangeException(
+                nameof(percentageRate),
+                $"Tax percentage must be between 0 and 100 with at most {PercentageScale} decimal places.");
         }
 
-        if (policyType == TaxPolicyType.ExplicitNoTax && rateBasisPoints != 0)
+        if (policyType == TaxPolicyType.ExplicitNoTax && percentageRate != 0)
         {
-            throw new ArgumentException("An explicit no-tax policy must have a zero rate.", nameof(rateBasisPoints));
+            throw new ArgumentException("An explicit no-tax policy must have a zero percentage rate.", nameof(percentageRate));
+        }
+
+        if (policyType == TaxPolicyType.ExplicitRate && percentageRate <= 0)
+        {
+            throw new ArgumentException("An explicit tax rate must be greater than zero.", nameof(percentageRate));
         }
 
         PolicyType = policyType;
         Code = normalizedCode;
-        RateBasisPoints = rateBasisPoints;
+        PercentageRate = percentageRate;
     }
 
     public TaxPolicyType PolicyType { get; private set; }
     public string Code { get; private set; } = string.Empty;
-    public int RateBasisPoints { get; private set; }
+    public decimal PercentageRate { get; private set; }
 
     public static TaxSnapshot NoTax(string code = "NO_TAX") => new(TaxPolicyType.ExplicitNoTax, code, 0);
 
-    public static TaxSnapshot ExplicitRate(string code, int rateBasisPoints) =>
-        new(TaxPolicyType.ExplicitRate, code, rateBasisPoints);
+    public static TaxSnapshot ExplicitRate(string code, decimal percentageRate) =>
+        new(TaxPolicyType.ExplicitRate, code, percentageRate);
 }

@@ -39,7 +39,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     DocumentType = table.Column<int>(type: "integer", nullable: false),
                     Series = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
-                    LastAllocatedValue = table.Column<long>(type: "bigint", nullable: false)
+                    LastAllocatedValue = table.Column<long>(type: "bigint", nullable: false),
+                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -93,10 +94,10 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     CurrencyId = table.Column<Guid>(type: "uuid", nullable: false),
                     CurrencyCode = table.Column<string>(type: "character(3)", fixedLength: true, maxLength: 3, nullable: false),
                     CurrencyMinorUnitExponent = table.Column<byte>(type: "smallint", nullable: false),
-                    SubtotalMinorUnits = table.Column<long>(type: "bigint", nullable: false),
-                    TotalDiscountMinorUnits = table.Column<long>(type: "bigint", nullable: false),
-                    TaxMinorUnits = table.Column<long>(type: "bigint", nullable: false),
-                    GrandTotalMinorUnits = table.Column<long>(type: "bigint", nullable: false),
+                    Subtotal = table.Column<decimal>(type: "numeric(28,9)", precision: 28, scale: 9, nullable: false),
+                    TotalDiscount = table.Column<decimal>(type: "numeric(28,9)", precision: 28, scale: 9, nullable: false),
+                    TaxAmount = table.Column<decimal>(type: "numeric(28,9)", precision: 28, scale: 9, nullable: false),
+                    GrandTotal = table.Column<decimal>(type: "numeric(28,9)", precision: 28, scale: 9, nullable: false),
                     IssuedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     DueAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     PaidAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
@@ -118,10 +119,10 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     table.PrimaryKey("PK_Invoices", x => x.Id);
                     table.UniqueConstraint("AK_Invoices_TenantId_BillingAccountId_Id", x => new { x.TenantId, x.BillingAccountId, x.Id });
                     table.UniqueConstraint("AK_Invoices_TenantId_Id", x => new { x.TenantId, x.Id });
-                    table.CheckConstraint("CK_Invoices_Amounts", "\"SubtotalMinorUnits\" >= 0 AND \"TotalDiscountMinorUnits\" >= 0 AND \"TaxMinorUnits\" >= 0 AND \"GrandTotalMinorUnits\" >= 0");
-                    table.CheckConstraint("CK_Invoices_Numbering", "(\"Status\" = 1 AND \"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL) OR (\"Status\" <> 1 AND \"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL) OR (\"Status\" = 5)");
-                    table.CheckConstraint("CK_Invoices_Settlement", "(\"Status\" = 3 AND \"SettlementPaymentTransactionId\" IS NOT NULL AND \"PaidAtUtc\" IS NOT NULL) OR (\"Status\" <> 3 AND \"SettlementPaymentTransactionId\" IS NULL AND \"PaidAtUtc\" IS NULL)");
-                    table.CheckConstraint("CK_Invoices_Source", "(\"SourceType\" = 1 AND \"SubscriptionPurchaseId\" IS NOT NULL AND \"PaymentTransactionId\" IS NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL) OR (\"SourceType\" = 2 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL) OR (\"SourceType\" = 3 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL AND \"WalletTransactionId\" IS NOT NULL AND \"ExternalSourceId\" IS NULL) OR (\"SourceType\" = 4 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NOT NULL)");
+                    table.CheckConstraint("CK_Invoices_Amounts", "\"Subtotal\" >= 0 AND \"TotalDiscount\" >= 0 AND \"TaxAmount\" >= 0 AND \"GrandTotal\" >= 0");
+                    table.CheckConstraint("CK_Invoices_Numbering", "(\"Status\" = 1 AND \"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL)\nOR (\"Status\" IN (2, 3, 4)\n    AND \"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL)\nOR (\"Status\" = 5\n    AND ((\"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL)\n        OR (\"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL)))");
+                    table.CheckConstraint("CK_Invoices_Settlement", "(\"Status\" = 3\n    AND \"SettlementPaymentTransactionId\" IS NOT NULL AND \"PaidAtUtc\" IS NOT NULL)\nOR (\"Status\" <> 3\n    AND \"SettlementPaymentTransactionId\" IS NULL AND \"PaidAtUtc\" IS NULL)");
+                    table.CheckConstraint("CK_Invoices_Source", "(\"SourceType\" = 1\n    AND \"SubscriptionPurchaseId\" IS NOT NULL AND \"PaymentTransactionId\" IS NULL\n    AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL)\nOR (\"SourceType\" = 2\n    AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL\n    AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL)\nOR (\"SourceType\" = 3\n    AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL\n    AND \"WalletTransactionId\" IS NOT NULL AND \"ExternalSourceId\" IS NULL)\nOR (\"SourceType\" = 4\n    AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NULL\n    AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NOT NULL)");
                     table.ForeignKey(
                         name: "FK_Invoices_BillingAccounts_TenantId_BillingAccountId_BillingA~",
                         columns: x => new { x.TenantId, x.BillingAccountId, x.BillingAccountOwnerType },
@@ -176,14 +177,14 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     Sequence = table.Column<int>(type: "integer", nullable: false),
                     Description = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
                     Quantity = table.Column<decimal>(type: "numeric(18,6)", precision: 18, scale: 6, nullable: false),
-                    UnitAmountMinorUnits = table.Column<long>(type: "bigint", nullable: false),
-                    DiscountMinorUnits = table.Column<long>(type: "bigint", nullable: false),
+                    UnitAmount = table.Column<decimal>(type: "numeric(28,9)", precision: 28, scale: 9, nullable: false),
+                    Discount = table.Column<decimal>(type: "numeric(28,9)", precision: 28, scale: 9, nullable: false),
                     TaxPolicyType = table.Column<int>(type: "integer", nullable: false),
                     TaxCode = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
-                    TaxRateBasisPoints = table.Column<int>(type: "integer", nullable: false),
-                    SubtotalMinorUnits = table.Column<long>(type: "bigint", nullable: false),
-                    TaxMinorUnits = table.Column<long>(type: "bigint", nullable: false),
-                    TotalMinorUnits = table.Column<long>(type: "bigint", nullable: false),
+                    TaxPercentageRate = table.Column<decimal>(type: "numeric(9,4)", precision: 9, scale: 4, nullable: false),
+                    Subtotal = table.Column<decimal>(type: "numeric(28,9)", precision: 28, scale: 9, nullable: false),
+                    TaxAmount = table.Column<decimal>(type: "numeric(28,9)", precision: 28, scale: 9, nullable: false),
+                    Total = table.Column<decimal>(type: "numeric(28,9)", precision: 28, scale: 9, nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     CreatedBy = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
@@ -195,8 +196,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_InvoiceLines", x => x.Id);
-                    table.CheckConstraint("CK_InvoiceLines_Amounts", "\"UnitAmountMinorUnits\" > 0 AND \"DiscountMinorUnits\" >= 0 AND \"SubtotalMinorUnits\" >= \"DiscountMinorUnits\" AND \"TaxMinorUnits\" >= 0 AND \"TotalMinorUnits\" >= 0");
+                    table.CheckConstraint("CK_InvoiceLines_Amounts", "\"UnitAmount\" >= 0 AND \"Discount\" >= 0 AND \"Subtotal\" >= \"Discount\" AND \"TaxAmount\" >= 0 AND \"Total\" >= 0");
                     table.CheckConstraint("CK_InvoiceLines_Quantity", "\"Quantity\" > 0");
+                    table.CheckConstraint("CK_InvoiceLines_Tax", "(\"TaxPolicyType\" = 1 AND \"TaxPercentageRate\" = 0) OR (\"TaxPolicyType\" = 2 AND \"TaxPercentageRate\" > 0 AND \"TaxPercentageRate\" <= 100)");
                     table.ForeignKey(
                         name: "FK_InvoiceLines_Invoices_InvoiceId",
                         column: x => x.InvoiceId,
@@ -223,7 +225,7 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     CurrencyId = table.Column<Guid>(type: "uuid", nullable: false),
                     CurrencyCode = table.Column<string>(type: "character(3)", fixedLength: true, maxLength: 3, nullable: false),
                     CurrencyMinorUnitExponent = table.Column<byte>(type: "smallint", nullable: false),
-                    AmountReceivedMinorUnits = table.Column<long>(type: "bigint", nullable: false),
+                    AmountReceived = table.Column<decimal>(type: "numeric(28,9)", precision: 28, scale: 9, nullable: false),
                     IssuerName = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     IssuerAddressLine1 = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: true),
                     IssuerAddressLine2 = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: true),
@@ -253,6 +255,7 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     ProviderReference = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     RelatedInvoiceId = table.Column<Guid>(type: "uuid", nullable: true),
                     DocumentVersion = table.Column<int>(type: "integer", nullable: false),
+                    Description = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     CreatedBy = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
@@ -265,7 +268,7 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                 {
                     table.PrimaryKey("PK_Receipts", x => x.Id);
                     table.UniqueConstraint("AK_Receipts_TenantId_Id", x => new { x.TenantId, x.Id });
-                    table.CheckConstraint("CK_Receipts_Amount", "\"AmountReceivedMinorUnits\" > 0");
+                    table.CheckConstraint("CK_Receipts_Amount", "\"AmountReceived\" > 0");
                     table.CheckConstraint("CK_Receipts_Source", "\"SourceType\" = 2 AND \"PaymentTransactionId\" IS NOT NULL");
                     table.ForeignKey(
                         name: "FK_Receipts_BillingAccounts_TenantId_BillingAccountId_BillingA~",
@@ -294,37 +297,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         principalSchema: "payments",
                         principalTable: "PaymentTransactions",
                         principalColumns: new[] { "TenantId", "Id" },
-                        onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "ReceiptLines",
-                schema: "financial_documents",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    ReceiptId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Sequence = table.Column<int>(type: "integer", nullable: false),
-                    Description = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
-                    AmountMinorUnits = table.Column<long>(type: "bigint", nullable: false),
-                    CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    CreatedBy = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
-                    UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    UpdatedBy = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
-                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false),
-                    DeletedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    DeletedBy = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_ReceiptLines", x => x.Id);
-                    table.CheckConstraint("CK_ReceiptLines_Amount", "\"AmountMinorUnits\" > 0");
-                    table.ForeignKey(
-                        name: "FK_ReceiptLines_Receipts_ReceiptId",
-                        column: x => x.ReceiptId,
-                        principalSchema: "financial_documents",
-                        principalTable: "Receipts",
-                        principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
 
@@ -395,13 +367,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                 filter: "\"NumberSequence\" IS NOT NULL");
 
             migrationBuilder.CreateIndex(
-                name: "IX_ReceiptLines_ReceiptId_Sequence",
-                schema: "financial_documents",
-                table: "ReceiptLines",
-                columns: new[] { "ReceiptId", "Sequence" },
-                unique: true);
-
-            migrationBuilder.CreateIndex(
                 name: "IX_Receipts_CurrencyId",
                 schema: "financial_documents",
                 table: "Receipts",
@@ -456,10 +421,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "InvoiceLines",
-                schema: "financial_documents");
-
-            migrationBuilder.DropTable(
-                name: "ReceiptLines",
                 schema: "financial_documents");
 
             migrationBuilder.DropTable(

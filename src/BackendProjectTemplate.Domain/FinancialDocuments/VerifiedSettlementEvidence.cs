@@ -10,14 +10,14 @@ public sealed class VerifiedSettlementEvidence
         Guid tenantId,
         Guid paymentTransactionId,
         Guid currencyId,
-        long amountMinorUnits,
+        decimal amount,
         DateTimeOffset verifiedAtUtc,
         string? providerReference)
     {
         TenantId = tenantId;
         PaymentTransactionId = paymentTransactionId;
         CurrencyId = currencyId;
-        AmountMinorUnits = amountMinorUnits;
+        Amount = amount;
         VerifiedAtUtc = verifiedAtUtc;
         ProviderReference = providerReference;
     }
@@ -25,11 +25,13 @@ public sealed class VerifiedSettlementEvidence
     public Guid TenantId { get; }
     public Guid PaymentTransactionId { get; }
     public Guid CurrencyId { get; }
-    public long AmountMinorUnits { get; }
+    public decimal Amount { get; }
     public DateTimeOffset VerifiedAtUtc { get; }
     public string? ProviderReference { get; }
 
-    public static VerifiedSettlementEvidence FromSucceededPayment(PaymentTransaction payment)
+    public static VerifiedSettlementEvidence FromSucceededPayment(
+        PaymentTransaction payment,
+        byte currencyMinorUnitExponent)
     {
         ArgumentNullException.ThrowIfNull(payment);
         if (payment.PaymentStatus != PaymentStatus.Succeeded || !payment.CompletedAtUtc.HasValue)
@@ -37,16 +39,22 @@ public sealed class VerifiedSettlementEvidence
             throw new AggregateStateException($"Payment transaction '{payment.Id}' is not verified settlement evidence.");
         }
 
-        if (payment.Amount <= 0 || payment.Amount != decimal.Truncate(payment.Amount) || payment.Amount > long.MaxValue)
+        decimal amount;
+        try
         {
-            throw new AggregateStateException($"Payment transaction '{payment.Id}' does not contain a valid whole-minor-unit amount.");
+            amount = FinancialDocumentMoney.FromWholeMinorUnits(payment.Amount, currencyMinorUnitExponent);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new AggregateStateException(
+                $"Payment transaction '{payment.Id}' does not contain a valid whole-minor-unit amount.");
         }
 
         return new VerifiedSettlementEvidence(
             payment.TenantId,
             payment.Id,
             payment.CurrencyId,
-            checked((long)payment.Amount),
+            amount,
             payment.CompletedAtUtc.Value,
             payment.ProviderReference);
     }

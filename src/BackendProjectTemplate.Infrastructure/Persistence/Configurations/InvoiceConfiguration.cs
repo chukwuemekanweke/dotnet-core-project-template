@@ -13,6 +13,37 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
     public const string PublicNumberUniqueIndexName = "UX_Invoices_Tenant_PublicNumber";
     public const string SequenceUniqueIndexName = "UX_Invoices_Tenant_Series_Sequence";
 
+    private static readonly string NumberingConstraint = $"""
+        ("Status" = {(int)InvoiceStatus.Draft} AND "PublicNumber" IS NULL AND "NumberSequence" IS NULL AND "NumberSeries" IS NULL)
+        OR ("Status" IN ({(int)InvoiceStatus.Issued}, {(int)InvoiceStatus.Paid}, {(int)InvoiceStatus.Overdue})
+            AND "PublicNumber" IS NOT NULL AND "NumberSequence" IS NOT NULL AND "NumberSeries" IS NOT NULL)
+        OR ("Status" = {(int)InvoiceStatus.Void}
+            AND (("PublicNumber" IS NULL AND "NumberSequence" IS NULL AND "NumberSeries" IS NULL)
+                OR ("PublicNumber" IS NOT NULL AND "NumberSequence" IS NOT NULL AND "NumberSeries" IS NOT NULL)))
+        """;
+
+    private static readonly string SourceConstraint = $"""
+        ("SourceType" = {(int)FinancialDocumentSourceType.SubscriptionPurchase}
+            AND "SubscriptionPurchaseId" IS NOT NULL AND "PaymentTransactionId" IS NULL
+            AND "WalletTransactionId" IS NULL AND "ExternalSourceId" IS NULL)
+        OR ("SourceType" = {(int)FinancialDocumentSourceType.PaymentTransaction}
+            AND "SubscriptionPurchaseId" IS NULL AND "PaymentTransactionId" IS NOT NULL
+            AND "WalletTransactionId" IS NULL AND "ExternalSourceId" IS NULL)
+        OR ("SourceType" = {(int)FinancialDocumentSourceType.WalletFunding}
+            AND "SubscriptionPurchaseId" IS NULL AND "PaymentTransactionId" IS NOT NULL
+            AND "WalletTransactionId" IS NOT NULL AND "ExternalSourceId" IS NULL)
+        OR ("SourceType" = {(int)FinancialDocumentSourceType.ExternalBusinessOperation}
+            AND "SubscriptionPurchaseId" IS NULL AND "PaymentTransactionId" IS NULL
+            AND "WalletTransactionId" IS NULL AND "ExternalSourceId" IS NOT NULL)
+        """;
+
+    private static readonly string SettlementConstraint = $"""
+        ("Status" = {(int)InvoiceStatus.Paid}
+            AND "SettlementPaymentTransactionId" IS NOT NULL AND "PaidAtUtc" IS NOT NULL)
+        OR ("Status" <> {(int)InvoiceStatus.Paid}
+            AND "SettlementPaymentTransactionId" IS NULL AND "PaidAtUtc" IS NULL)
+        """;
+
     public void Configure(EntityTypeBuilder<Invoice> builder)
     {
         builder.ToTable(
@@ -20,18 +51,12 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             SchemaNames.FinancialDocuments,
             tableBuilder =>
             {
-                tableBuilder.HasCheckConstraint("CK_Invoices_Amounts", "\"SubtotalMinorUnits\" >= 0 AND \"TotalDiscountMinorUnits\" >= 0 AND \"TaxMinorUnits\" >= 0 AND \"GrandTotalMinorUnits\" >= 0");
-                tableBuilder.HasCheckConstraint("CK_Invoices_Numbering", "(\"Status\" = 1 AND \"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL) OR (\"Status\" <> 1 AND \"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL) OR (\"Status\" = 5)");
                 tableBuilder.HasCheckConstraint(
-                    "CK_Invoices_Source",
-                    "(\"SourceType\" = 1 AND \"SubscriptionPurchaseId\" IS NOT NULL AND \"PaymentTransactionId\" IS NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL) OR " +
-                    "(\"SourceType\" = 2 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL) OR " +
-                    "(\"SourceType\" = 3 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL AND \"WalletTransactionId\" IS NOT NULL AND \"ExternalSourceId\" IS NULL) OR " +
-                    "(\"SourceType\" = 4 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NOT NULL)");
-                tableBuilder.HasCheckConstraint(
-                    "CK_Invoices_Settlement",
-                    "(\"Status\" = 3 AND \"SettlementPaymentTransactionId\" IS NOT NULL AND \"PaidAtUtc\" IS NOT NULL) OR " +
-                    "(\"Status\" <> 3 AND \"SettlementPaymentTransactionId\" IS NULL AND \"PaidAtUtc\" IS NULL)");
+                    "CK_Invoices_Amounts",
+                    "\"Subtotal\" >= 0 AND \"TotalDiscount\" >= 0 AND \"TaxAmount\" >= 0 AND \"GrandTotal\" >= 0");
+                tableBuilder.HasCheckConstraint("CK_Invoices_Numbering", NumberingConstraint);
+                tableBuilder.HasCheckConstraint("CK_Invoices_Source", SourceConstraint);
+                tableBuilder.HasCheckConstraint("CK_Invoices_Settlement", SettlementConstraint);
             });
         builder.HasKey(invoice => invoice.Id);
         builder.HasAlternateKey(invoice => new { invoice.TenantId, invoice.Id }).HasName("AK_Invoices_TenantId_Id");
@@ -39,6 +64,10 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(invoice => invoice.PublicNumber).HasMaxLength(FinancialDocumentNumbers.MaxPublicNumberLength);
         builder.Property(invoice => invoice.NumberSeries).HasMaxLength(FinancialDocumentNumbers.MaxSeriesLength);
         builder.Property(invoice => invoice.CurrencyCode).HasMaxLength(Invoice.MaxCurrencyCodeLength).IsFixedLength().IsRequired();
+        builder.Property(invoice => invoice.Subtotal).HasPrecision(FinancialDocumentMoney.AmountPrecision, FinancialDocumentMoney.AmountScale);
+        builder.Property(invoice => invoice.TotalDiscount).HasPrecision(FinancialDocumentMoney.AmountPrecision, FinancialDocumentMoney.AmountScale);
+        builder.Property(invoice => invoice.TaxAmount).HasPrecision(FinancialDocumentMoney.AmountPrecision, FinancialDocumentMoney.AmountScale);
+        builder.Property(invoice => invoice.GrandTotal).HasPrecision(FinancialDocumentMoney.AmountPrecision, FinancialDocumentMoney.AmountScale);
         builder.Property(invoice => invoice.ExternalSourceId).HasMaxLength(100);
         builder.Property(invoice => invoice.VoidReason).HasMaxLength(Invoice.MaxVoidReasonLength);
         builder.Property(invoice => invoice.VoidedBy).HasMaxLength(200);

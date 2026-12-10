@@ -31,6 +31,20 @@ public sealed class When_AllocatingDocumentNumbers_Concurrently_Should(Container
         committedAfterRollback.ShouldBe(13);
     }
 
+    [Fact]
+    public async Task HonorCancellationBeforeAllocating()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var allocator = scope.ServiceProvider.GetRequiredService<IFinancialDocumentNumberAllocator>();
+        await using var transaction = await unitOfWork.BeginTransactionAsync();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            allocator.AllocateAsync(_tenantId, FinancialDocumentType.Invoice, _series, cancellation.Token));
+    }
+
     public Task InitializeAsync()
     {
         _factory = new CustomWebApplicationFactory(fixture.PostgresConnectionString, fixture.RedisConnectionString);

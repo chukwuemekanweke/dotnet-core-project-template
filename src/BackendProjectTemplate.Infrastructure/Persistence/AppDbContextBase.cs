@@ -12,6 +12,7 @@ using BackendProjectTemplate.Domain.Providers.Entities;
 using BackendProjectTemplate.Domain.ReferenceData.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
+using BackendProjectTemplate.Infrastructure.Persistence.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -78,7 +79,6 @@ public abstract class AppDbContextBase<TContext>(DbContextOptions<TContext> opti
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
-    public DbSet<ReceiptLine> ReceiptLines => Set<ReceiptLine>();
     public DbSet<FinancialDocumentNumberSequence> FinancialDocumentNumberSequences => Set<FinancialDocumentNumberSequence>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

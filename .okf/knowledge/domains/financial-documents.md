@@ -1,7 +1,7 @@
 ---
 type: domain
 title: Financial Documents Domain
-description: Persistent invoice and receipt aggregates, immutable snapshots, trusted settlement, minor-unit calculations, and transactional tenant-scoped numbering
+description: Persistent invoice and receipt aggregates, immutable snapshots, trusted settlement, decimal document money, and transactional tenant-scoped numbering
 resource: okf://knowledge/domains/financial-documents
 tags:
     - constraint
@@ -47,11 +47,13 @@ receipts, refunds, reversals and credit notes remain deferred and must never rew
 
 ## Money, tax and lifecycle
 
-Document money is signed 64-bit integer minor units with snapshotted currency code/exponent and representation
-version. Quantity has at most six decimal places. Quantity multiplication and basis-point tax use `decimal`,
-then round once at the line boundary with midpoint-to-even; discounts and aggregate sums use checked arithmetic.
-Every line requires an explicit tax snapshot. Missing tax is invalid; `ExplicitNoTax` is a deliberate policy,
-not a fallback.
+Document money is persisted as `decimal(28,9)` major-unit values with snapshotted currency code/exponent and
+representation version. The payment domain remains whole minor units: `VerifiedSettlementEvidence` is the
+explicit conversion boundary and rejects fractional minor units or unsupported exponents. Quantity has at most
+six decimal places. Quantity multiplication and decimal percentage tax round at the line boundary to the
+currency exponent with midpoint-to-even; discounts and aggregate sums use checked arithmetic. Zero-priced lines
+are valid, but the invoice total must be positive at issuance. Every line requires an explicit tax snapshot.
+Missing tax is invalid; `ExplicitNoTax` is a deliberate policy, not a fallback.
 
 Draft invoices alone may change parties or lines. Issuance requires complete parties, at least one positive line,
 valid due-date ordering and an allocated number. Issued snapshots are immutable. Overdue transition is explicit
@@ -66,13 +68,22 @@ that evidence from changing the declared source shape.
 
 ## Numbering and persistence
 
-Public sequences are keyed by `(TenantId, DocumentType, Series)` and allocated with PostgreSQL atomic upsert
-inside the caller's active EF transaction. Number allocation and document persistence must commit together.
+Public sequence persistence is infrastructure-owned and keyed naturally by `(TenantId, DocumentType, Series)`.
+Allocation uses EF Core optimistic concurrency with per-attempt savepoints and bounded retry inside the caller's
+active transaction; it must run before unrelated changes are staged. Number allocation and document persistence
+must commit together.
 Draft invoices consume no number. Invoice and receipt sequences are independent, and unique indexes protect
 tenant/public-number, tenant/series/numeric-sequence, and receipt source/purpose identities. Default series is
 the UTC issuance year; formatting is `INV-{series}-{sequence:D6}` or `RCT-{series}-{sequence:D6}`.
 
 Application issuance handlers use repositories, `IUnitOfWork`, and `IFinancialDocumentNumberAllocator`; they
-never access EF directly. Receipt issuance re-reads BillingAccount, payment and currency, and optionally marks a
-matching invoice paid in the same transaction. No public HTTP endpoints, automatic payment-event wiring, PDF,
-email or historical backfill exists in BE-DOC-01.
+never access EF directly. Receipt issuance re-reads BillingAccount, payment and currency and proves attribution:
+wallet funding must match a stakeholder-owned account, while subscription payments must match their persisted
+purchase and BillingAccount. A related invoice must match the account and currency and is settled in the same
+transaction. Concurrent receipt uniqueness conflicts reload the winner and succeed only when its immutable
+details are equivalent. A receipt stores one scalar description rather than a redundant line collection.
+
+The SaveChanges interceptor rejects issued-root, party, line and tax-snapshot mutation (including soft-delete
+conversion and an untracked line whose parent is already issued). `ExecuteUpdate`, `ExecuteDelete`, and direct SQL
+bypass SaveChanges interceptors, so they are restricted to reviewed migration, cleanup, or administrative code.
+No public HTTP endpoints, automatic payment-event wiring, PDF, email or historical backfill exists in BE-DOC-01.

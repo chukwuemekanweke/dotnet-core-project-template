@@ -19,8 +19,11 @@ public sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
             SchemaNames.FinancialDocuments,
             tableBuilder =>
             {
-                tableBuilder.HasCheckConstraint("CK_Receipts_Amount", "\"AmountReceivedMinorUnits\" > 0");
-                tableBuilder.HasCheckConstraint("CK_Receipts_Source", "\"SourceType\" = 2 AND \"PaymentTransactionId\" IS NOT NULL");
+                tableBuilder.HasCheckConstraint("CK_Receipts_Amount", "\"AmountReceived\" > 0");
+                tableBuilder.HasCheckConstraint(
+                    "CK_Receipts_Source",
+                    $"\"SourceType\" = {(int)FinancialDocumentSourceType.PaymentTransaction} " +
+                    "AND \"PaymentTransactionId\" IS NOT NULL");
             });
         builder.HasKey(receipt => receipt.Id);
         builder.HasAlternateKey(receipt => new { receipt.TenantId, receipt.Id }).HasName("AK_Receipts_TenantId_Id");
@@ -30,9 +33,10 @@ public sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
         builder.Property(receipt => receipt.SourceIdentity).HasMaxLength(100).IsRequired();
         builder.Property(receipt => receipt.IssuancePurpose).HasMaxLength(50).IsRequired();
         builder.Property(receipt => receipt.ProviderReference).HasMaxLength(Receipt.MaxProviderReferenceLength);
-        builder.Ignore(receipt => receipt.Lines);
-        builder.HasMany<ReceiptLine>("_lines").WithOne().HasForeignKey(line => line.ReceiptId).OnDelete(DeleteBehavior.Restrict);
-        builder.Navigation("_lines").UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Property(receipt => receipt.Description).HasMaxLength(Receipt.MaxDescriptionLength).IsRequired();
+        builder.Property(receipt => receipt.AmountReceived)
+            .HasPrecision(FinancialDocumentMoney.AmountPrecision, FinancialDocumentMoney.AmountScale)
+            .IsRequired();
         ConfigureParty(builder.OwnsOne(receipt => receipt.Issuer), "Issuer");
         ConfigureParty(builder.OwnsOne(receipt => receipt.Recipient), "Recipient");
         builder.HasIndex(receipt => new { receipt.TenantId, receipt.PublicNumber }).IsUnique().HasDatabaseName(PublicNumberUniqueIndexName);

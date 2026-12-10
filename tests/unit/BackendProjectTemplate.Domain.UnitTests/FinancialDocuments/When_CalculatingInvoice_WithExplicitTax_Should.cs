@@ -8,18 +8,18 @@ namespace BackendProjectTemplate.Domain.UnitTests.FinancialDocuments;
 public sealed class When_CalculatingInvoice_WithExplicitTax_Should
 {
     [Fact]
-    public void PersistDeterministicMinorUnitTotals()
+    public void PersistDeterministicMajorUnitTotals()
     {
         var invoice = CreateDraft();
 
-        invoice.AddLine("Fractional service", 2.5m, 101, 1, TaxSnapshot.ExplicitRate("TEST_TAX", 750));
+        invoice.AddLine("Fractional service", 2.5m, 101, 1, TaxSnapshot.ExplicitRate("TEST_TAX", 7.5m));
 
         var line = invoice.Lines.ShouldHaveSingleItem();
-        line.SubtotalMinorUnits.ShouldBe(252);
-        line.DiscountMinorUnits.ShouldBe(1);
-        line.TaxMinorUnits.ShouldBe(19);
-        line.TotalMinorUnits.ShouldBe(270);
-        invoice.GrandTotalMinorUnits.ShouldBe(270);
+        line.Subtotal.ShouldBe(252.50m);
+        line.Discount.ShouldBe(1m);
+        line.TaxAmount.ShouldBe(18.86m);
+        line.Total.ShouldBe(270.36m);
+        invoice.GrandTotal.ShouldBe(270.36m);
     }
 
     [Fact]
@@ -29,7 +29,19 @@ public sealed class When_CalculatingInvoice_WithExplicitTax_Should
 
         Should.Throw<ArgumentOutOfRangeException>(() => invoice.AddLine("Invalid", 0, 100, 0, TaxSnapshot.NoTax()));
         Should.Throw<ArgumentOutOfRangeException>(() => invoice.AddLine("Invalid", 1, 100, 101, TaxSnapshot.NoTax()));
-        Should.Throw<ArgumentOutOfRangeException>(() => TaxSnapshot.ExplicitRate("INVALID", 10_001));
+        Should.Throw<ArgumentOutOfRangeException>(() => TaxSnapshot.ExplicitRate("INVALID", 100.01m));
+    }
+
+    [Fact]
+    public void AllowFreeLinesAlongsideAChargeableLine()
+    {
+        var invoice = CreateDraft();
+
+        invoice.AddLine("Included support", 1, 0, 0, TaxSnapshot.NoTax());
+        invoice.AddLine("Subscription", 1, 10.00m, 0, TaxSnapshot.NoTax());
+
+        invoice.Lines.Count.ShouldBe(2);
+        invoice.GrandTotal.ShouldBe(10.00m);
     }
 
     private static Invoice CreateDraft() => Invoice.CreateDraft(

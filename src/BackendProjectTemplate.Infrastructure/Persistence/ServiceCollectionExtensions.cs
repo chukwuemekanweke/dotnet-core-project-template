@@ -29,6 +29,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<AuditAndSoftDeleteInterceptor>();
         services.AddScoped<ObservabilityCommandInterceptor>();
         services.AddSingleton<FinancialDocumentImmutabilityInterceptor>();
+        services.AddSingleton<FinancialDocumentConflictTranslationInterceptor>();
         services.AddSingleton<SubscriptionConflictTranslationInterceptor>();
         services.AddSingleton<KycConflictTranslationInterceptor>();
 
@@ -38,6 +39,7 @@ public static class ServiceCollectionExtensions
                     serviceProvider.GetRequiredService<AuditAndSoftDeleteInterceptor>(),
                     serviceProvider.GetRequiredService<ObservabilityCommandInterceptor>(),
                     serviceProvider.GetRequiredService<FinancialDocumentImmutabilityInterceptor>(),
+                    serviceProvider.GetRequiredService<FinancialDocumentConflictTranslationInterceptor>(),
                     serviceProvider.GetRequiredService<SubscriptionConflictTranslationInterceptor>(),
                     serviceProvider.GetRequiredService<KycConflictTranslationInterceptor>()));
 

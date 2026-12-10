@@ -15,8 +15,9 @@ public sealed class InvoiceLine : Entity
         int sequence,
         string description,
         decimal quantity,
-        long unitAmountMinorUnits,
-        long discountMinorUnits,
+        decimal unitAmount,
+        decimal discount,
+        byte currencyMinorUnitExponent,
         TaxSnapshot tax)
     {
         if (sequence <= 0)
@@ -35,53 +36,56 @@ public sealed class InvoiceLine : Entity
             throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be positive with at most six decimal places.");
         }
 
-        if (unitAmountMinorUnits <= 0)
+        if (unitAmount < 0 || !FinancialDocumentMoney.HasSupportedScale(unitAmount, currencyMinorUnitExponent))
         {
-            throw new ArgumentOutOfRangeException(nameof(unitAmountMinorUnits));
+            throw new ArgumentOutOfRangeException(
+                nameof(unitAmount),
+                "Unit amount cannot be negative or exceed the currency precision.");
         }
 
-        var subtotal = RoundToMinorUnits(checked(quantity * unitAmountMinorUnits));
-        if (discountMinorUnits < 0 || discountMinorUnits > subtotal)
+        var subtotal = FinancialDocumentMoney.Round(checked(quantity * unitAmount), currencyMinorUnitExponent);
+        if (discount < 0 ||
+            !FinancialDocumentMoney.HasSupportedScale(discount, currencyMinorUnitExponent) ||
+            discount > subtotal)
         {
-            throw new ArgumentOutOfRangeException(nameof(discountMinorUnits));
+            throw new ArgumentOutOfRangeException(nameof(discount));
         }
 
         ArgumentNullException.ThrowIfNull(tax);
-        var taxableBase = checked(subtotal - discountMinorUnits);
-        var taxAmount = RoundToMinorUnits(
-            checked((decimal)taxableBase * tax.RateBasisPoints / TaxSnapshot.BasisPointsPerHundredPercent));
+        var taxableBase = checked(subtotal - discount);
+        var taxAmount = FinancialDocumentMoney.Round(
+            checked(taxableBase * tax.PercentageRate / 100m),
+            currencyMinorUnitExponent);
 
         Sequence = sequence;
         Description = normalizedDescription;
         Quantity = quantity;
-        UnitAmountMinorUnits = unitAmountMinorUnits;
-        DiscountMinorUnits = discountMinorUnits;
+        UnitAmount = unitAmount;
+        Discount = discount;
         Tax = tax;
-        SubtotalMinorUnits = subtotal;
-        TaxMinorUnits = taxAmount;
-        TotalMinorUnits = checked(taxableBase + taxAmount);
+        Subtotal = subtotal;
+        TaxAmount = taxAmount;
+        Total = FinancialDocumentMoney.Round(checked(taxableBase + taxAmount), currencyMinorUnitExponent);
     }
 
     public Guid InvoiceId { get; private set; }
     public int Sequence { get; private set; }
     public string Description { get; private set; } = string.Empty;
     public decimal Quantity { get; private set; }
-    public long UnitAmountMinorUnits { get; private set; }
-    public long DiscountMinorUnits { get; private set; }
+    public decimal UnitAmount { get; private set; }
+    public decimal Discount { get; private set; }
     public TaxSnapshot Tax { get; private set; } = null!;
-    public long SubtotalMinorUnits { get; private set; }
-    public long TaxMinorUnits { get; private set; }
-    public long TotalMinorUnits { get; private set; }
+    public decimal Subtotal { get; private set; }
+    public decimal TaxAmount { get; private set; }
+    public decimal Total { get; private set; }
 
     internal static InvoiceLine Create(
         int sequence,
         string description,
         decimal quantity,
-        long unitAmountMinorUnits,
-        long discountMinorUnits,
+        decimal unitAmount,
+        decimal discount,
+        byte currencyMinorUnitExponent,
         TaxSnapshot tax) =>
-        new(sequence, description, quantity, unitAmountMinorUnits, discountMinorUnits, tax);
-
-    private static long RoundToMinorUnits(decimal value) =>
-        checked((long)decimal.Round(value, 0, MidpointRounding.ToEven));
+        new(sequence, description, quantity, unitAmount, discount, currencyMinorUnitExponent, tax);
 }

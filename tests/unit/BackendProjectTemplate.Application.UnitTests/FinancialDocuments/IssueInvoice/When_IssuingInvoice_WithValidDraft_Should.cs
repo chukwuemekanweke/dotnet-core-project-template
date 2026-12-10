@@ -3,6 +3,7 @@ using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 using BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects;
 using BackendProjectTemplate.Domain.Payments;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace BackendProjectTemplate.Application.UnitTests.FinancialDocuments.IssueInvoice;
@@ -27,7 +28,12 @@ public sealed class When_IssuingInvoice_WithValidDraft_Should
         var transaction = Substitute.For<IUnitOfWorkTransaction>();
         var unitOfWork = Substitute.For<IUnitOfWork>();
         unitOfWork.BeginTransactionAsync(Arg.Any<CancellationToken>()).Returns(transaction);
-        var handler = new IssueInvoiceHandler(repository, allocator, unitOfWork, new FixedTimeProvider(now));
+        var handler = new IssueInvoiceHandler(
+            repository,
+            allocator,
+            unitOfWork,
+            new FixedTimeProvider(now),
+            Substitute.For<ILogger<IssueInvoiceHandler>>());
 
         var result = await handler.HandleAsync(new IssueInvoiceCommand(tenantId, invoice.Id), CancellationToken.None);
 

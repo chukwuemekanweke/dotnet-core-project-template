@@ -9,8 +9,7 @@ public sealed class Receipt : Entity, IAggregateRoot
 {
     public const int CurrentDocumentVersion = 1;
     public const int MaxProviderReferenceLength = 200;
-
-    private readonly List<ReceiptLine> _lines = [];
+    public const int MaxDescriptionLength = 500;
 
     private Receipt()
     {
@@ -44,7 +43,7 @@ public sealed class Receipt : Entity, IAggregateRoot
             throw new AggregateStateException("BE-DOC-01 receipts support verified payment transaction sources only.");
         }
 
-        if (evidence.AmountMinorUnits <= 0 || evidence.CurrencyId == Guid.Empty)
+        if (evidence.Amount <= 0 || evidence.CurrencyId == Guid.Empty)
         {
             throw new AggregateStateException("Verified receipt evidence has an invalid amount or currency.");
         }
@@ -65,8 +64,14 @@ public sealed class Receipt : Entity, IAggregateRoot
         VerifiedPaymentAtUtc = evidence.VerifiedAtUtc;
         CurrencyId = evidence.CurrencyId;
         CurrencyCode = Required(currencyCode, 3, nameof(currencyCode)).ToUpperInvariant();
-        CurrencyMinorUnitExponent = currencyMinorUnitExponent <= 9 ? currencyMinorUnitExponent : throw new ArgumentOutOfRangeException(nameof(currencyMinorUnitExponent));
-        AmountReceivedMinorUnits = evidence.AmountMinorUnits;
+        FinancialDocumentMoney.ValidateCurrencyExponent(currencyMinorUnitExponent);
+        if (!FinancialDocumentMoney.HasSupportedScale(evidence.Amount, currencyMinorUnitExponent))
+        {
+            throw new AggregateStateException("Verified receipt evidence exceeds the currency precision.");
+        }
+
+        CurrencyMinorUnitExponent = currencyMinorUnitExponent;
+        AmountReceived = evidence.Amount;
         Issuer = DocumentPartySnapshot.CopyOf(issuer);
         Recipient = DocumentPartySnapshot.CopyOf(recipient);
         SourceType = sourceType;
@@ -76,7 +81,7 @@ public sealed class Receipt : Entity, IAggregateRoot
         ProviderReference = Optional(evidence.ProviderReference, MaxProviderReferenceLength, nameof(evidence.ProviderReference));
         RelatedInvoiceId = relatedInvoiceId;
         DocumentVersion = CurrentDocumentVersion;
-        _lines.Add(ReceiptLine.Create(1, description, evidence.AmountMinorUnits));
+        Description = Required(description, MaxDescriptionLength, nameof(description));
     }
 
     public Guid TenantId { get; private set; }
@@ -90,7 +95,7 @@ public sealed class Receipt : Entity, IAggregateRoot
     public Guid CurrencyId { get; private set; }
     public string CurrencyCode { get; private set; } = string.Empty;
     public byte CurrencyMinorUnitExponent { get; private set; }
-    public long AmountReceivedMinorUnits { get; private set; }
+    public decimal AmountReceived { get; private set; }
     public DocumentPartySnapshot Issuer { get; private set; } = null!;
     public DocumentPartySnapshot Recipient { get; private set; } = null!;
     public FinancialDocumentSourceType SourceType { get; private set; }
@@ -100,7 +105,7 @@ public sealed class Receipt : Entity, IAggregateRoot
     public string? ProviderReference { get; private set; }
     public Guid? RelatedInvoiceId { get; private set; }
     public int DocumentVersion { get; private set; }
-    public IReadOnlyCollection<ReceiptLine> Lines => _lines.AsReadOnly();
+    public string Description { get; private set; } = string.Empty;
 
     public static Receipt IssueFromVerifiedPayment(
         Guid tenantId,
@@ -134,6 +139,24 @@ public sealed class Receipt : Entity, IAggregateRoot
             issuancePurpose,
             relatedInvoiceId,
             description);
+
+    public bool IsEquivalentTo(
+        Guid billingAccountId,
+        BillingAccountOwnerType billingAccountOwnerType,
+        VerifiedSettlementEvidence evidence,
+        DocumentPartySnapshot issuer,
+        DocumentPartySnapshot recipient,
+        Guid? relatedInvoiceId,
+        string description) =>
+        BillingAccountId == billingAccountId &&
+        BillingAccountOwnerType == billingAccountOwnerType &&
+        PaymentTransactionId == evidence.PaymentTransactionId &&
+        CurrencyId == evidence.CurrencyId &&
+        AmountReceived == evidence.Amount &&
+        RelatedInvoiceId == relatedInvoiceId &&
+        Issuer.HasSameValues(issuer) &&
+        Recipient.HasSameValues(recipient) &&
+        Description == Required(description, MaxDescriptionLength, nameof(description));
 
     private static string Required(string value, int maximumLength, string parameterName)
     {

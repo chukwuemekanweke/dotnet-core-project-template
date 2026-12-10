@@ -14,13 +14,15 @@ Invoice source attribution and settlement attribution use separate references. `
 
 ## Money, tax, and rounding
 
-Persisted document amounts are signed 64-bit integer minor units. The currency code and minor-unit exponent are snapshotted, and monetary representation version `1` means integer minor units. Quantity is decimal with at most six fractional digits; unit price is integer minor units. Quantity × unit price and percentage tax calculations use `decimal`, then round once to integer minor units with midpoint-to-even rounding. Discounts are integer minor units and cannot exceed the rounded line subtotal. All accumulation is checked and overflow fails the operation.
+Persisted document amounts are decimal major-unit values (`decimal(28,9)`). The currency code and minor-unit exponent are snapshotted, and monetary representation version `1` means decimal major units rounded to that exponent. The payment domain continues to store whole minor units; `VerifiedSettlementEvidence.FromSucceededPayment` is the explicit boundary that validates whole minor units and divides by the currency's power of ten. Unsupported exponents are rejected.
 
-Tax is never inferred. Every line requires an explicit `TaxSnapshot`: either `ExplicitNoTax` with zero basis points, or a trusted explicitly supplied rate in basis points. Missing tax policy is invalid. Product/legal approval is required before any non-zero production tax policy is enabled.
+Quantity is decimal with at most six fractional digits. Quantity × unit price and percentage-tax calculations use `decimal`, then round at the line boundary to the snapshotted currency exponent with midpoint-to-even rounding. Discounts use major units and cannot exceed the rounded line subtotal. Zero-priced lines are allowed for included items, but an invoice still requires a positive grand total before issuance. All accumulation is checked and overflow fails the operation.
+
+Tax is never inferred. Every line requires an explicit `TaxSnapshot`: either `ExplicitNoTax` with a zero percentage, or a trusted explicitly supplied decimal percentage from 0 through 100 (up to four decimal places). Missing tax policy is invalid. Product/legal approval is required before any non-zero production tax policy is enabled.
 
 ## Numbering and transactions
 
-Draft invoices consume no number. Sequence state is keyed by `(TenantId, DocumentType, Series)` in PostgreSQL. Allocation uses one atomic `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` inside the caller's active EF transaction. Invoice and receipt series are separate; database unique indexes protect tenant/public-number and tenant/series/numeric-sequence combinations. The first concurrent allocation is protected by the same primary key/upsert.
+Draft invoices consume no number. The infrastructure-owned sequence row has the natural key `(TenantId, DocumentType, Series)` in PostgreSQL. Allocation uses EF Core optimistic concurrency inside the caller's active transaction, with an explicit savepoint per attempt and a bounded retry for concurrent row creation or update. Allocation must happen before unrelated changes are staged so retry rollback cannot discard caller work. Invoice and receipt series are separate; database unique indexes protect tenant/public-number and tenant/series/numeric-sequence combinations.
 
 The default series is the four-digit UTC year of issuance. Numbers are `INV-{series}-{sequence:D6}` and `RCT-{series}-{sequence:D6}`. Allocation and document persistence commit together. A rollback also rolls back the sequence update, so gaps are not deliberately consumed; operational gaps may still be accepted if future database or legal policy changes require them. Issued numbers are immutable and voided invoices retain their identities.
 
@@ -28,9 +30,11 @@ The default series is the four-digit UTC year of issuance. Numbers are `INV-{ser
 
 Draft invoice parties and lines may be edited only through aggregate methods. Issuance requires both party snapshots, at least one positive line, a valid currency snapshot, and a due date not earlier than issuance. Issued/overdue invoices reject financial and party edits. Overdue transition is explicit, UTC-based, idempotent only after it has occurred, and does not require a new scheduler. Paid requires exact tenant, currency, and amount reconciliation against trusted evidence. Paid invoices cannot be voided; refunds, reversals, and credit notes are future separate records and never rewrite the original invoice or receipt.
 
-Receipts are created fully issued and expose no mutation methods. Source-purpose uniqueness `(TenantId, SourceType, SourceIdentity, IssuancePurpose)` prevents webhook replay or retry from producing duplicate receipts while leaving room for a future approved purpose to document a distinct event from one source.
+Receipts are created fully issued and expose no mutation methods. A receipt has one scalar description; a separate one-row line collection would add no information and is intentionally absent. Source-purpose uniqueness `(TenantId, SourceType, SourceIdentity, IssuancePurpose)` prevents webhook replay or retry from producing duplicate receipts while leaving room for a future approved purpose to document a distinct event from one source. Concurrent issuers recover from the unique conflict by rolling back, clearing rejected tracked state, and reloading the winner; the retry is idempotent only when all immutable receipt details match.
 
-Generic audit interceptors stamp all aggregate and line records. Financial documents do not permit routine domain deletion. Foreign keys use `Restrict` so deletion of current related data cannot cascade into issued evidence. Mutable invoice rows use PostgreSQL optimistic concurrency.
+Receipt issuance proves that the payment belongs to the selected BillingAccount, not merely the same tenant. Wallet funding requires the payment stakeholder to match a stakeholder-owned BillingAccount. Subscription payments require the persisted `SubscriptionPurchase` to match the payment, tenant, currency, initiating stakeholder, and BillingAccount. Related invoices must match both BillingAccount and currency.
+
+Generic audit interceptors stamp all aggregate and line records. The financial-document SaveChanges interceptor rejects changes to issued invoice roots, owned party/tax snapshots, lines (including when the parent is not tracked), receipt roots, and soft-delete conversions. Financial documents do not permit routine domain deletion. Foreign keys use `Restrict` so deletion of current related data cannot cascade into issued evidence. Mutable invoice rows use PostgreSQL optimistic concurrency. `ExecuteUpdate`, `ExecuteDelete`, and direct SQL bypass SaveChanges interception and are therefore limited to explicitly reviewed migrations, test cleanup, and administrative maintenance.
 
 ## Migration and rollback
 
@@ -44,7 +48,7 @@ Snapshots contain only document-relevant party data. Callers should omit optiona
 
 Future owner reads are expected at `GET /api/v1/invoices`, `GET /api/v1/invoices/{id}`, `GET /api/v1/receipts`, and `GET /api/v1/receipts/{id}`. Administrative reads/actions are expected under `/api/v1/admin/invoices` and `/api/v1/admin/receipts`, with explicit issue, void, and receipt-source lookup actions. PDF download and email/resend are later capabilities. No unsupported route is added to OpenAPI in this change.
 
-Responses should include internal id, public number, document type/status, version, currency code, `amountUnit: "minor"`, currency exponent, integer amounts, UTC dates, minimized issuer/recipient snapshots, lines, and safe typed source references. They must use the existing RFC 9457 error contract and stable codes. Example issued invoice summary:
+Responses should include internal id, public number, document type/status, version, currency code, `amountUnit: "major"`, currency exponent, decimal amounts, UTC dates, minimized issuer/recipient snapshots, invoice lines (or the receipt's scalar description), and safe typed source references. They must use the existing RFC 9457 error contract and stable codes. Example issued invoice summary:
 
 ```json
 {
@@ -55,8 +59,8 @@ Responses should include internal id, public number, document type/status, versi
   "documentVersion": 1,
   "currencyCode": "NGN",
   "currencyMinorUnitExponent": 2,
-  "amountUnit": "minor",
-  "grandTotal": 125000,
+  "amountUnit": "major",
+  "grandTotal": 1250.00,
   "issuedAtUtc": "2026-12-10T12:00:00Z",
   "dueAtUtc": "2026-12-17T12:00:00Z",
   "source": { "type": "SubscriptionPurchase", "id": "019b0c6e-6710-7d4a-9000-000000000002" }

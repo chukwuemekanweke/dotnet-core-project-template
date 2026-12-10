@@ -21,15 +21,15 @@ public sealed class When_SettlingInvoice_WithVerifiedPayment_Should
             FinancialDocumentSourceType.ExternalBusinessOperation,
             externalSourceId: Guid.CreateVersion7().ToString("N"));
         invoice.SetParties(DocumentPartySnapshot.Create("Issuer", "NG"), DocumentPartySnapshot.Create("Recipient", "NG"));
-        invoice.AddLine("Service", 1, 1000, 0, TaxSnapshot.NoTax());
+        invoice.AddLine("Service", 1, 10.00m, 0, TaxSnapshot.NoTax());
         invoice.Issue("2026", 1, now, null);
 
         Should.Throw<AggregateStateException>(() => VerifiedSettlementEvidence.FromSucceededPayment(
-            CreatePayment(tenantId, currencyId, 1000, now, succeeded: false)));
-        var wrongAmount = VerifiedSettlementEvidence.FromSucceededPayment(CreatePayment(tenantId, currencyId, 999, now, true));
+            CreatePayment(tenantId, currencyId, 1000, now, succeeded: false), 2));
+        var wrongAmount = VerifiedSettlementEvidence.FromSucceededPayment(CreatePayment(tenantId, currencyId, 999, now, true), 2);
         Should.Throw<AggregateStateException>(() => invoice.RecordFullSettlement(wrongAmount));
 
-        var evidence = VerifiedSettlementEvidence.FromSucceededPayment(CreatePayment(tenantId, currencyId, 1000, now, true));
+        var evidence = VerifiedSettlementEvidence.FromSucceededPayment(CreatePayment(tenantId, currencyId, 1000, now, true), 2);
         invoice.RecordFullSettlement(evidence).ShouldBeTrue();
         invoice.Status.ShouldBe(InvoiceStatus.Paid);
         invoice.SettlementPaymentTransactionId.ShouldBe(evidence.PaymentTransactionId);

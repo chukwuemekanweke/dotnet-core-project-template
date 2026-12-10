@@ -1013,29 +1013,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.ToTable("OutboxMessages", "integration");
                 });
 
-            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.FinancialDocumentNumberSequence", b =>
-                {
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("DocumentType")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Series")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<long>("LastAllocatedValue")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("TenantId", "DocumentType", "Series");
-
-                    b.ToTable("DocumentNumberSequences", "financial_documents", t =>
-                        {
-                            t.HasCheckConstraint("CK_DocumentNumberSequences_LastAllocatedValue", "\"LastAllocatedValue\" > 0");
-                        });
-                });
-
             modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1084,8 +1061,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<long>("GrandTotalMinorUnits")
-                        .HasColumnType("bigint");
+                    b.Property<decimal>("GrandTotal")
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -1134,17 +1112,20 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<Guid?>("SubscriptionPurchaseId")
                         .HasColumnType("uuid");
 
-                    b.Property<long>("SubtotalMinorUnits")
-                        .HasColumnType("bigint");
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
-                    b.Property<long>("TaxMinorUnits")
-                        .HasColumnType("bigint");
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
-                    b.Property<long>("TotalDiscountMinorUnits")
-                        .HasColumnType("bigint");
+                    b.Property<decimal>("TotalDiscount")
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1201,13 +1182,13 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.ToTable("Invoices", "financial_documents", t =>
                         {
-                            t.HasCheckConstraint("CK_Invoices_Amounts", "\"SubtotalMinorUnits\" >= 0 AND \"TotalDiscountMinorUnits\" >= 0 AND \"TaxMinorUnits\" >= 0 AND \"GrandTotalMinorUnits\" >= 0");
+                            t.HasCheckConstraint("CK_Invoices_Amounts", "\"Subtotal\" >= 0 AND \"TotalDiscount\" >= 0 AND \"TaxAmount\" >= 0 AND \"GrandTotal\" >= 0");
 
-                            t.HasCheckConstraint("CK_Invoices_Numbering", "(\"Status\" = 1 AND \"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL) OR (\"Status\" <> 1 AND \"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL) OR (\"Status\" = 5)");
+                            t.HasCheckConstraint("CK_Invoices_Numbering", "(\"Status\" = 1 AND \"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL)\nOR (\"Status\" IN (2, 3, 4)\n    AND \"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL)\nOR (\"Status\" = 5\n    AND ((\"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL)\n        OR (\"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL)))");
 
-                            t.HasCheckConstraint("CK_Invoices_Settlement", "(\"Status\" = 3 AND \"SettlementPaymentTransactionId\" IS NOT NULL AND \"PaidAtUtc\" IS NOT NULL) OR (\"Status\" <> 3 AND \"SettlementPaymentTransactionId\" IS NULL AND \"PaidAtUtc\" IS NULL)");
+                            t.HasCheckConstraint("CK_Invoices_Settlement", "(\"Status\" = 3\n    AND \"SettlementPaymentTransactionId\" IS NOT NULL AND \"PaidAtUtc\" IS NOT NULL)\nOR (\"Status\" <> 3\n    AND \"SettlementPaymentTransactionId\" IS NULL AND \"PaidAtUtc\" IS NULL)");
 
-                            t.HasCheckConstraint("CK_Invoices_Source", "(\"SourceType\" = 1 AND \"SubscriptionPurchaseId\" IS NOT NULL AND \"PaymentTransactionId\" IS NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL) OR (\"SourceType\" = 2 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL) OR (\"SourceType\" = 3 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL AND \"WalletTransactionId\" IS NOT NULL AND \"ExternalSourceId\" IS NULL) OR (\"SourceType\" = 4 AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NULL AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Invoices_Source", "(\"SourceType\" = 1\n    AND \"SubscriptionPurchaseId\" IS NOT NULL AND \"PaymentTransactionId\" IS NULL\n    AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL)\nOR (\"SourceType\" = 2\n    AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL\n    AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL)\nOR (\"SourceType\" = 3\n    AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL\n    AND \"WalletTransactionId\" IS NOT NULL AND \"ExternalSourceId\" IS NULL)\nOR (\"SourceType\" = 4\n    AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NULL\n    AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NOT NULL)");
                         });
                 });
 
@@ -1236,8 +1217,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
-                    b.Property<long>("DiscountMinorUnits")
-                        .HasColumnType("bigint");
+                    b.Property<decimal>("Discount")
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<Guid>("InvoiceId")
                         .HasColumnType("uuid");
@@ -1252,17 +1234,21 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<int>("Sequence")
                         .HasColumnType("integer");
 
-                    b.Property<long>("SubtotalMinorUnits")
-                        .HasColumnType("bigint");
+                    b.Property<decimal>("Subtotal")
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
-                    b.Property<long>("TaxMinorUnits")
-                        .HasColumnType("bigint");
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
-                    b.Property<long>("TotalMinorUnits")
-                        .HasColumnType("bigint");
+                    b.Property<decimal>("Total")
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
-                    b.Property<long>("UnitAmountMinorUnits")
-                        .HasColumnType("bigint");
+                    b.Property<decimal>("UnitAmount")
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1279,9 +1265,11 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.ToTable("InvoiceLines", "financial_documents", t =>
                         {
-                            t.HasCheckConstraint("CK_InvoiceLines_Amounts", "\"UnitAmountMinorUnits\" > 0 AND \"DiscountMinorUnits\" >= 0 AND \"SubtotalMinorUnits\" >= \"DiscountMinorUnits\" AND \"TaxMinorUnits\" >= 0 AND \"TotalMinorUnits\" >= 0");
+                            t.HasCheckConstraint("CK_InvoiceLines_Amounts", "\"UnitAmount\" >= 0 AND \"Discount\" >= 0 AND \"Subtotal\" >= \"Discount\" AND \"TaxAmount\" >= 0 AND \"Total\" >= 0");
 
                             t.HasCheckConstraint("CK_InvoiceLines_Quantity", "\"Quantity\" > 0");
+
+                            t.HasCheckConstraint("CK_InvoiceLines_Tax", "(\"TaxPolicyType\" = 1 AND \"TaxPercentageRate\" = 0) OR (\"TaxPolicyType\" = 2 AND \"TaxPercentageRate\" > 0 AND \"TaxPercentageRate\" <= 100)");
                         });
                 });
 
@@ -1291,8 +1279,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<long>("AmountReceivedMinorUnits")
-                        .HasColumnType("bigint");
+                    b.Property<decimal>("AmountReceived")
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<Guid>("BillingAccountId")
                         .HasColumnType("uuid");
@@ -1325,6 +1314,11 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<string>("DeletedBy")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<int>("DocumentVersion")
                         .HasColumnType("integer");
@@ -1410,64 +1404,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.ToTable("Receipts", "financial_documents", t =>
                         {
-                            t.HasCheckConstraint("CK_Receipts_Amount", "\"AmountReceivedMinorUnits\" > 0");
+                            t.HasCheckConstraint("CK_Receipts_Amount", "\"AmountReceived\" > 0");
 
                             t.HasCheckConstraint("CK_Receipts_Source", "\"SourceType\" = 2 AND \"PaymentTransactionId\" IS NOT NULL");
-                        });
-                });
-
-            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.ReceiptLine", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<long>("AmountMinorUnits")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("CreatedBy")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<DateTimeOffset?>("DeletedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("DeletedBy")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<Guid>("ReceiptId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Sequence")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTimeOffset>("UpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("UpdatedBy")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ReceiptId", "Sequence")
-                        .IsUnique();
-
-                    b.ToTable("ReceiptLines", "financial_documents", t =>
-                        {
-                            t.HasCheckConstraint("CK_ReceiptLines_Amount", "\"AmountMinorUnits\" > 0");
                         });
                 });
 
@@ -3951,6 +3890,36 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BackendProjectTemplate.Infrastructure.Persistence.Entities.FinancialDocumentNumberSequence", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DocumentType")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Series")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<long>("LastAllocatedValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("TenantId", "DocumentType", "Series")
+                        .HasName("PK_DocumentNumberSequences");
+
+                    b.ToTable("DocumentNumberSequences", "financial_documents", t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentNumberSequences_LastAllocatedValue", "\"LastAllocatedValue\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4403,13 +4372,14 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                                 .HasColumnType("character varying(50)")
                                 .HasColumnName("TaxCode");
 
+                            b1.Property<decimal>("PercentageRate")
+                                .HasPrecision(9, 4)
+                                .HasColumnType("numeric(9,4)")
+                                .HasColumnName("TaxPercentageRate");
+
                             b1.Property<int>("PolicyType")
                                 .HasColumnType("integer")
                                 .HasColumnName("TaxPolicyType");
-
-                            b1.Property<int>("RateBasisPoints")
-                                .HasColumnType("integer")
-                                .HasColumnName("TaxRateBasisPoints");
 
                             b1.HasKey("InvoiceLineId");
 
@@ -4593,15 +4563,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Recipient")
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.ReceiptLine", b =>
-                {
-                    b.HasOne("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Receipt", null)
-                        .WithMany("_lines")
-                        .HasForeignKey("ReceiptId")
-                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -4995,11 +4956,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", b =>
-                {
-                    b.Navigation("_lines");
-                });
-
-            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Receipt", b =>
                 {
                     b.Navigation("_lines");
                 });
