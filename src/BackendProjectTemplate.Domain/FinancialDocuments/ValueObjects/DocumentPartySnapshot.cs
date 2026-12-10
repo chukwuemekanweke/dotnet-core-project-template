@@ -30,6 +30,11 @@ public sealed class DocumentPartySnapshot
         Region = Optional(region, MaxTextLength, nameof(region));
         PostalCode = Optional(postalCode, MaxTextLength, nameof(postalCode));
         CountryCode = Required(countryCode, MaxCountryCodeLength, nameof(countryCode)).ToUpperInvariant();
+        if (CountryCode.Length != MaxCountryCodeLength || !CountryCode.All(char.IsAsciiLetterUpper))
+        {
+            throw new ArgumentException("Country code must be a two-letter ISO 3166-1 alpha-2 code.", nameof(countryCode));
+        }
+
         Email = Optional(email, MaxTextLength, nameof(email));
         Phone = Optional(phone, MaxTextLength, nameof(phone));
         TaxIdentifier = Optional(taxIdentifier, MaxTextLength, nameof(taxIdentifier));
@@ -95,7 +100,7 @@ public sealed class DocumentPartySnapshot
 
     private static string Required(string value, int maximumLength, string parameterName)
     {
-        var normalized = value.Trim();
+        var normalized = value?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(normalized) || normalized.Length > maximumLength)
         {
             throw new ArgumentException($"{parameterName} is required and must not exceed {maximumLength} characters.", parameterName);

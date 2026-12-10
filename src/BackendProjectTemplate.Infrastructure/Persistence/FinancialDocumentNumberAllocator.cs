@@ -16,7 +16,7 @@ public sealed class FinancialDocumentNumberAllocator(AppDbContext dbContext) : I
         Guid tenantId,
         FinancialDocumentType documentType,
         string series,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
         if (tenantId == Guid.Empty)
         {

@@ -1,7 +1,7 @@
 ---
 type: domain
 title: Financial Documents Domain
-description: Persistent invoice and receipt aggregates, immutable snapshots, trusted settlement, decimal document money, and transactional tenant-scoped numbering
+description: Invoice and receipt aggregates - verified source chains, settlement only by the source payment, one original receipt per payment, decimal document money limits, EF and PostgreSQL-trigger immutability, transactional numbering and conflict recovery
 resource: okf://knowledge/domains/financial-documents
 tags:
     - constraint
@@ -19,71 +19,93 @@ generated:
 status: stable
 code_refs:
     - src/BackendProjectTemplate.Domain/FinancialDocuments/**
+    - src/BackendProjectTemplate.Domain/Payments/Specifications/BillingAccountByTenantAndIdSpecification.cs
+    - src/BackendProjectTemplate.Domain/Payments/Specifications/PaymentTransactionByTenantAndIdSpecification.cs
+    - src/BackendProjectTemplate.Domain/Subscriptions/Specifications/SubscriptionPurchaseByTenant*.cs
     - src/BackendProjectTemplate.Application/FinancialDocuments/**
     - src/BackendProjectTemplate.Infrastructure/Persistence/FinancialDocumentNumberAllocator.cs
-    - src/BackendProjectTemplate.Infrastructure/Persistence/Interceptors/FinancialDocumentImmutabilityInterceptor.cs
+    - src/BackendProjectTemplate.Infrastructure/Persistence/Interceptors/FinancialDocument*.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/Configurations/FinancialDocument*.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/Configurations/Invoice*.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/Configurations/Receipt*.cs
+    - src/BackendProjectTemplate.Infrastructure/Persistence/Configurations/PaymentTransactionConfiguration.cs
+    - src/BackendProjectTemplate.Infrastructure/Persistence/Configurations/SubscriptionPurchaseConfiguration.cs
     - src/BackendProjectTemplate.Infrastructure/Migrations/*_AddFinancialDocumentsDomain.cs
     - tests/unit/BackendProjectTemplate.Domain.UnitTests/FinancialDocuments/**
     - tests/unit/BackendProjectTemplate.Application.UnitTests/FinancialDocuments/**
     - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/FinancialDocuments/**
+    - tests/integration/BackendProjectTemplate.DatabaseMigrator.IntegrationTests/When_RunningMigrator_WithDatabaseBeforeFinancialDocuments_Should.cs
 governance: constraint
 ---
 ## Boundary and evidence
 
-`Invoice` and `Receipt` are separate aggregates. An invoice is a persisted request for payment with
-Draft, Issued, Paid, Overdue and Void states; a receipt is immutable evidence of verified attributable
-payment. Neither is reconstructed from current payment, subscription, tenant, stakeholder or plan data.
-Both preserve issuer, recipient, currency, source and amount snapshots and retain the existing tenant-scoped
-`BillingAccount` as commercial owner.
+`Invoice` and `Receipt` are separate aggregates that keep immutable issuer, recipient, currency, source and
+amount snapshots. The tenant-scoped `BillingAccount` is the commercial owner. Never rebuild a document from current
+payment, subscription, plan or stakeholder data.
 
-Only `VerifiedSettlementEvidence.FromSucceededPayment` may bridge a persisted, completed
-`PaymentTransaction` into invoice settlement or receipt issuance. Never accept a client status, raw webhook,
-redirect, subscription fulfillment, pending/failed payment or free-form payment reference as settlement truth.
-BE-DOC-01 supports exact full invoice settlement and succeeded payment receipts only. Underpaid wallet-funding
-receipts, refunds, reversals and credit notes remain deferred and must never rewrite the original document.
+Only `VerifiedSettlementEvidence.FromSucceededPayment(payment, currency, billingAccount, purchase?)` bridges a
+persisted `Succeeded` payment (with a server-recorded `CompletedAtUtc`) into settlement or receipt issuance. It
+proves tenant, account and currency, and that the wallet top-up stakeholder owns the stakeholder account, or that
+the subscription payment matches its persisted purchase (account, currency, amount, initiating stakeholder).
+Renewal payments have no purchase and are rejected; never fabricate a purchase for them. Never accept a client
+status, raw webhook, redirect or client-named invoice as truth.
 
-## Money, tax and lifecycle
+## Sources and settlement
 
-Document money is persisted as `decimal(28,9)` major-unit values with snapshotted currency code/exponent and
-representation version. The payment domain remains whole minor units: `VerifiedSettlementEvidence` is the
-explicit conversion boundary and rejects fractional minor units or unsupported exponents. Quantity has at most
-six decimal places. Quantity multiplication and decimal percentage tax round at the line boundary to the
-currency exponent with midpoint-to-even; discounts and aggregate sums use checked arithmetic. Zero-priced lines
-are valid, but the invoice total must be positive at issuance. Every line requires an explicit tax snapshot.
-Missing tax is invalid; `ExplicitNoTax` is a deliberate policy, not a fallback.
+Invoice sources are `SubscriptionPurchase` (1) and `ExternalBusinessOperation` (4). `PaymentTransaction` (2) is a
+receipt-only source, and value 3 (`WalletFunding`) is retired. Prove sources with
+`Application/FinancialDocuments/Sources/InvoiceSourceVerifier` (tenant-scoped specifications) before creating a
+draft and again before allocating a number. Do not add a source type without a verifier branch, an aggregate
+attribution factory, a check-constraint update and composite foreign keys. External operation ids are
+server-generated by the owning slice, and such invoices are not settleable until a payment binding exists.
 
-Draft invoices alone may change parties or lines. Issuance requires complete parties, at least one positive line,
-valid due-date ordering and an allocated number. Issued snapshots are immutable. Overdue transition is explicit
-and UTC-based. Paid requires tenant, currency and exact amount reconciliation. Paid invoices cannot be voided;
-void retains identity, reason, actor and timestamp. Financial documents are not routinely soft-deleted and all
-foreign-key deletes are restricted.
+A subscription invoice's grand total must equal the purchase's agreed price at issuance. It can be settled only by
+its `SourcePaymentTransactionId` (same purchase, tenant, account, currency, exact amount). This is enforced in the
+aggregate, `CK_Invoices_Settlement`, and the invoice trigger. `UX_Invoices_Tenant_SettlementPayment` and
+`UX_Invoices_Tenant_SubscriptionPurchase_NotVoid` keep one settlement per payment and one live invoice per
+purchase. Only exact full settlement exists: no allocation or partial settlement.
 
-Invoice origin references and settlement evidence are distinct: `PaymentTransactionId` identifies a payment
-source only when `SourceType` requires it, while `SettlementPaymentTransactionId` records the verified payment
-that satisfied an issued invoice. Database checks require Paid invoices to have settlement evidence and prevent
-that evidence from changing the declared source shape.
+## Receipts and recovery
 
-## Numbering and persistence
+`ReceiptIssuancePurpose` is closed: only `OriginalVerifiedPayment` (1), enforced by `Receipt.EnsureSupportedPurpose`,
+`CK_Receipts_IssuancePurpose` and `UX_Receipts_Tenant_OriginalPayment` (one per payment). A receipt states a
+verified external collection with a server-derived description; never claim a wallet credit. Equivalent repeats
+return the existing receipt, and different details raise `ReceiptIssuanceConflictException`. The settled invoice is
+derived from the payment's purchase, never named by callers.
 
-Public sequence persistence is infrastructure-owned and keyed naturally by `(TenantId, DocumentType, Series)`.
-Allocation uses EF Core optimistic concurrency with per-attempt savepoints and bounded retry inside the caller's
-active transaction; it must run before unrelated changes are staged. Number allocation and document persistence
-must commit together.
-Draft invoices consume no number. Invoice and receipt sequences are independent, and unique indexes protect
-tenant/public-number, tenant/series/numeric-sequence, and receipt source/purpose identities. Default series is
-the UTC issuance year; formatting is `INV-{series}-{sequence:D6}` or `RCT-{series}-{sequence:D6}`.
+`IssueReceiptHandler` validates before opening the transaction, then allocates, settles, inserts and saves in one
+transaction. It recovers only `ReceiptAlreadyIssuedException`, `InvoiceSettlementConflictException` and
+`FinancialDocumentConcurrencyException`: roll back and dispose, `DiscardChanges()`, reload committed rows, then
+return the equivalent winner or raise a domain conflict. Propagate everything else.
 
-Application issuance handlers use repositories, `IUnitOfWork`, and `IFinancialDocumentNumberAllocator`; they
-never access EF directly. Receipt issuance re-reads BillingAccount, payment and currency and proves attribution:
-wallet funding must match a stakeholder-owned account, while subscription payments must match their persisted
-purchase and BillingAccount. A related invoice must match the account and currency and is settled in the same
-transaction. Concurrent receipt uniqueness conflicts reload the winner and succeed only when its immutable
-details are equivalent. A receipt stores one scalar description rather than a redundant line collection.
+## Money and numbering
 
-The SaveChanges interceptor rejects issued-root, party, line and tax-snapshot mutation (including soft-delete
-conversion and an untracked line whose parent is already issued). `ExecuteUpdate`, `ExecuteDelete`, and direct SQL
-bypass SaveChanges interceptors, so they are restricted to reviewed migration, cleanup, or administrative code.
-No public HTTP endpoints, automatic payment-event wiring, PDF, email or historical backfill exists in BE-DOC-01.
+Amounts are `decimal(28,9)` major units within ±`FinancialDocumentMoney.MaximumAmount`. Quantities are
+`decimal(18,6)` within `MaximumQuantity`. Validate inputs and running totals before mutating; a failed `AddLine`
+leaves the draft unchanged. Currency comes from reference data through `FinancialDocumentCurrency.FromReferenceData`
+(ISO table in `CurrencyMinorUnits`, exponent ≤ 4) and must match at creation and issuance. Rounding is
+midpoint-to-even at the line boundary. Receipts carry `MonetaryRepresentationVersion = 1`. Tax is always an explicit
+`TaxSnapshot`.
+
+Drafts consume no number. Allocate with `IFinancialDocumentNumberAllocator` inside the caller's transaction, after
+all validation and before unrelated changes are staged. A rollback releases the number.
+
+## Immutability and timestamps
+
+Two layers, both required:
+
+- `FinancialDocumentImmutabilityInterceptor` validates Added, Modified and Deleted invoices, lines, tax and party
+  snapshots, and receipts against the committed row, so detached updates are judged too. A committed row-version
+  mismatch raises `FinancialDocumentConcurrencyException`.
+- Migration `AddFinancialDocumentsDomain` installs `TR_FinancialDocuments_*` BEFORE row triggers and TRUNCATE guards
+  (functions `financial_documents.enforce_*_integrity()`) that cover `ExecuteUpdate`, `ExecuteDelete` and raw SQL.
+  They raise `integrity_constraint_violation`, which `FinancialDocumentConflictTranslationInterceptor` maps to
+  `FinancialDocumentImmutabilityException`.
+
+When changing invoice or receipt columns or rules, update the domain, interceptor, check constraints and trigger
+SQL together. Persist invoices as drafts first, because issuance must be an UPDATE (the trigger re-checks line sums).
+Status timestamps never regress, `PaidAtUtc` is the payment's completion instant, and receipt `IssuedAtUtc` is not
+earlier than `VerifiedPaymentAtUtc`. Superusers, `session_replication_role = replica` and disabled triggers are
+outside the guarantees and are reserved for migrations, test cleanup and audited maintenance. No public endpoints,
+automatic event wiring, PDF, email or backfill exist in BE-DOC-01. Future endpoints must build party snapshots from
+authoritative records.

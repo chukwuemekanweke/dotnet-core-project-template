@@ -1,7 +1,5 @@
-using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 using BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects;
-using BackendProjectTemplate.Domain.Payments;
 
 namespace BackendProjectTemplate.Domain.UnitTests.FinancialDocuments;
 
@@ -44,13 +42,10 @@ public sealed class When_CalculatingInvoice_WithExplicitTax_Should
         invoice.GrandTotal.ShouldBe(10.00m);
     }
 
-    private static Invoice CreateDraft() => Invoice.CreateDraft(
-        Guid.CreateVersion7(),
-        Guid.CreateVersion7(),
-        BillingAccountOwnerType.Tenant,
-        Guid.CreateVersion7(),
-        "NGN",
-        2,
-        FinancialDocumentSourceType.ExternalBusinessOperation,
-        externalSourceId: Guid.CreateVersion7().ToString("N"));
+    private static Invoice CreateDraft()
+    {
+        var currency = FinancialDocumentTestData.Naira();
+        var account = FinancialDocumentTestData.TenantAccount(Guid.CreateVersion7());
+        return Invoice.CreateDraft(FinancialDocumentTestData.External(account), FinancialDocumentTestData.Snapshot(currency));
+    }
 }

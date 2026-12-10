@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BackendProjectTemplate.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261210162658_AddFinancialDocumentsDomain")]
+    [Migration("20261210173159_AddFinancialDocumentsDomain")]
     partial class AddFinancialDocumentsDomain
     {
         /// <inheritdoc />
@@ -1090,9 +1090,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("PaidAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("PaymentTransactionId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("PublicNumber")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
@@ -1104,6 +1101,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnName("xmin");
 
                     b.Property<Guid?>("SettlementPaymentTransactionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SourcePaymentTransactionId")
                         .HasColumnType("uuid");
 
                     b.Property<int>("SourceType")
@@ -1148,31 +1148,27 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<Guid?>("WalletTransactionId")
-                        .HasColumnType("uuid");
-
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("TenantId", "Id")
-                        .HasName("AK_Invoices_TenantId_Id");
-
-                    b.HasAlternateKey("TenantId", "BillingAccountId", "Id")
-                        .HasName("AK_Invoices_TenantId_BillingAccountId_Id");
+                    b.HasAlternateKey("TenantId", "BillingAccountId", "Id", "CurrencyId")
+                        .HasName("AK_Invoices_TenantId_BillingAccountId_Id_CurrencyId");
 
                     b.HasIndex("CurrencyId");
-
-                    b.HasIndex("WalletTransactionId");
-
-                    b.HasIndex("TenantId", "PaymentTransactionId");
 
                     b.HasIndex("TenantId", "PublicNumber")
                         .IsUnique()
                         .HasDatabaseName("UX_Invoices_Tenant_PublicNumber")
                         .HasFilter("\"PublicNumber\" IS NOT NULL");
 
-                    b.HasIndex("TenantId", "SettlementPaymentTransactionId");
+                    b.HasIndex("TenantId", "SettlementPaymentTransactionId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Invoices_Tenant_SettlementPayment")
+                        .HasFilter("\"SettlementPaymentTransactionId\" IS NOT NULL");
 
-                    b.HasIndex("TenantId", "SubscriptionPurchaseId");
+                    b.HasIndex("TenantId", "SubscriptionPurchaseId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Invoices_Tenant_SubscriptionPurchase_NotVoid")
+                        .HasFilter("\"SubscriptionPurchaseId\" IS NOT NULL AND \"Status\" <> 5");
 
                     b.HasIndex("TenantId", "BillingAccountId", "BillingAccountOwnerType");
 
@@ -1183,22 +1179,33 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasDatabaseName("UX_Invoices_Tenant_Series_Sequence")
                         .HasFilter("\"NumberSequence\" IS NOT NULL");
 
+                    b.HasIndex("TenantId", "SettlementPaymentTransactionId", "CurrencyId");
+
+                    b.HasIndex("TenantId", "SourcePaymentTransactionId", "CurrencyId");
+
+                    b.HasIndex("TenantId", "BillingAccountId", "SubscriptionPurchaseId", "CurrencyId", "SourcePaymentTransactionId");
+
                     b.ToTable("Invoices", "financial_documents", t =>
                         {
-                            t.HasCheckConstraint("CK_Invoices_Amounts", "\"Subtotal\" >= 0 AND \"TotalDiscount\" >= 0 AND \"TaxAmount\" >= 0 AND \"GrandTotal\" >= 0");
+                            t.HasCheckConstraint("CK_Invoices_Amounts", "\"Subtotal\" >= 0 AND \"TotalDiscount\" >= 0 AND \"TaxAmount\" >= 0 AND \"GrandTotal\" >= 0\nAND \"TotalDiscount\" <= \"Subtotal\"\nAND \"GrandTotal\" = \"Subtotal\" - \"TotalDiscount\" + \"TaxAmount\"");
 
-                            t.HasCheckConstraint("CK_Invoices_Numbering", "(\"Status\" = 1 AND \"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL)\nOR (\"Status\" IN (2, 3, 4)\n    AND \"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL)\nOR (\"Status\" = 5\n    AND ((\"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL)\n        OR (\"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL)))");
+                            t.HasCheckConstraint("CK_Invoices_Currency", "\"CurrencyMinorUnitExponent\" BETWEEN 0 AND 4\nAND \"CurrencyCode\" ~ '^[A-Z][A-Z][A-Z]$'\nAND \"Subtotal\" = round(\"Subtotal\", \"CurrencyMinorUnitExponent\")\nAND \"TotalDiscount\" = round(\"TotalDiscount\", \"CurrencyMinorUnitExponent\")\nAND \"TaxAmount\" = round(\"TaxAmount\", \"CurrencyMinorUnitExponent\")\nAND \"GrandTotal\" = round(\"GrandTotal\", \"CurrencyMinorUnitExponent\")");
 
-                            t.HasCheckConstraint("CK_Invoices_Settlement", "(\"Status\" = 3\n    AND \"SettlementPaymentTransactionId\" IS NOT NULL AND \"PaidAtUtc\" IS NOT NULL)\nOR (\"Status\" <> 3\n    AND \"SettlementPaymentTransactionId\" IS NULL AND \"PaidAtUtc\" IS NULL)");
+                            t.HasCheckConstraint("CK_Invoices_Numbering", "(\"Status\" = 1 AND \"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL)\nOR (\"Status\" IN (2, 3, 4)\n    AND \"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL)\nOR (\"Status\" = 5\n    AND ((\"PublicNumber\" IS NULL AND \"NumberSequence\" IS NULL AND \"NumberSeries\" IS NULL AND \"IssuedAtUtc\" IS NULL)\n        OR (\"PublicNumber\" IS NOT NULL AND \"NumberSequence\" IS NOT NULL AND \"NumberSeries\" IS NOT NULL AND \"IssuedAtUtc\" IS NOT NULL)))");
 
-                            t.HasCheckConstraint("CK_Invoices_Source", "(\"SourceType\" = 1\n    AND \"SubscriptionPurchaseId\" IS NOT NULL AND \"PaymentTransactionId\" IS NULL\n    AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL)\nOR (\"SourceType\" = 2\n    AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL\n    AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NULL)\nOR (\"SourceType\" = 3\n    AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NOT NULL\n    AND \"WalletTransactionId\" IS NOT NULL AND \"ExternalSourceId\" IS NULL)\nOR (\"SourceType\" = 4\n    AND \"SubscriptionPurchaseId\" IS NULL AND \"PaymentTransactionId\" IS NULL\n    AND \"WalletTransactionId\" IS NULL AND \"ExternalSourceId\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Invoices_Parties", "\"IssuedAtUtc\" IS NULL\nOR (\"IssuerName\" IS NOT NULL AND \"IssuerCountryCode\" IS NOT NULL\n    AND \"RecipientName\" IS NOT NULL AND \"RecipientCountryCode\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Invoices_Settlement", "(\"Status\" = 3\n    AND \"SettlementPaymentTransactionId\" IS NOT NULL AND \"PaidAtUtc\" IS NOT NULL\n    AND \"SourceType\" = 1\n    AND \"SettlementPaymentTransactionId\" = \"SourcePaymentTransactionId\")\nOR (\"Status\" <> 3\n    AND \"SettlementPaymentTransactionId\" IS NULL AND \"PaidAtUtc\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Invoices_Source", "(\"SourceType\" = 1\n    AND \"SubscriptionPurchaseId\" IS NOT NULL AND \"SourcePaymentTransactionId\" IS NOT NULL\n    AND \"ExternalSourceId\" IS NULL)\nOR (\"SourceType\" = 4\n    AND \"SubscriptionPurchaseId\" IS NULL AND \"SourcePaymentTransactionId\" IS NULL\n    AND \"ExternalSourceId\" IS NOT NULL AND char_length(btrim(\"ExternalSourceId\")) > 0)");
+
+                            t.HasCheckConstraint("CK_Invoices_Timestamps", "(\"DueAtUtc\" IS NULL OR (\"IssuedAtUtc\" IS NOT NULL AND \"DueAtUtc\" >= \"IssuedAtUtc\"))\nAND (\"Status\" <> 1 OR (\"IssuedAtUtc\" IS NULL AND \"LastStatusTransitionAtUtc\" IS NULL))\nAND (\"Status\" NOT IN (2, 3, 4)\n    OR (\"IssuedAtUtc\" IS NOT NULL AND \"LastStatusTransitionAtUtc\" >= \"IssuedAtUtc\"))\nAND (\"Status\" <> 4 OR (\"DueAtUtc\" IS NOT NULL AND \"LastStatusTransitionAtUtc\" > \"DueAtUtc\"))\nAND (\"Status\" <> 3 OR \"PaidAtUtc\" <= \"LastStatusTransitionAtUtc\")\nAND ((\"Status\" = 5) = (\"VoidedAtUtc\" IS NOT NULL AND \"VoidReason\" IS NOT NULL AND \"VoidedBy\" IS NOT NULL))\nAND (\"Status\" <> 5 OR \"LastStatusTransitionAtUtc\" = \"VoidedAtUtc\")");
                         });
                 });
 
             modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.InvoiceLine", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
@@ -1268,7 +1275,7 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.ToTable("InvoiceLines", "financial_documents", t =>
                         {
-                            t.HasCheckConstraint("CK_InvoiceLines_Amounts", "\"UnitAmount\" >= 0 AND \"Discount\" >= 0 AND \"Subtotal\" >= \"Discount\" AND \"TaxAmount\" >= 0 AND \"Total\" >= 0");
+                            t.HasCheckConstraint("CK_InvoiceLines_Amounts", "\"UnitAmount\" >= 0 AND \"Discount\" >= 0 AND \"Subtotal\" >= \"Discount\" AND \"TaxAmount\" >= 0 AND \"Total\" >= 0 AND \"Total\" = \"Subtotal\" - \"Discount\" + \"TaxAmount\"");
 
                             t.HasCheckConstraint("CK_InvoiceLines_Quantity", "\"Quantity\" > 0");
 
@@ -1329,13 +1336,14 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("IssuancePurpose")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                    b.Property<int>("IssuancePurpose")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset>("IssuedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MonetaryRepresentationVersion")
+                        .HasColumnType("integer");
 
                     b.Property<long>("NumberSequence")
                         .HasColumnType("bigint");
@@ -1360,11 +1368,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<Guid?>("RelatedInvoiceId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("SourceIdentity")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
                     b.Property<int>("SourceType")
                         .HasColumnType("integer");
 
@@ -1383,12 +1386,12 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("TenantId", "Id")
-                        .HasName("AK_Receipts_TenantId_Id");
-
                     b.HasIndex("CurrencyId");
 
-                    b.HasIndex("TenantId", "PaymentTransactionId");
+                    b.HasIndex("TenantId", "PaymentTransactionId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Receipts_Tenant_OriginalPayment")
+                        .HasFilter("\"IssuancePurpose\" = 1");
 
                     b.HasIndex("TenantId", "PublicNumber")
                         .IsUnique()
@@ -1396,20 +1399,24 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "BillingAccountId", "BillingAccountOwnerType");
 
-                    b.HasIndex("TenantId", "BillingAccountId", "RelatedInvoiceId");
-
                     b.HasIndex("TenantId", "NumberSeries", "NumberSequence")
                         .IsUnique();
 
-                    b.HasIndex("TenantId", "SourceType", "SourceIdentity", "IssuancePurpose")
-                        .IsUnique()
-                        .HasDatabaseName("UX_Receipts_Tenant_Source_Purpose");
+                    b.HasIndex("TenantId", "PaymentTransactionId", "CurrencyId");
+
+                    b.HasIndex("TenantId", "BillingAccountId", "RelatedInvoiceId", "CurrencyId");
 
                     b.ToTable("Receipts", "financial_documents", t =>
                         {
-                            t.HasCheckConstraint("CK_Receipts_Amount", "\"AmountReceived\" > 0");
+                            t.HasCheckConstraint("CK_Receipts_Amount", "\"AmountReceived\" > 0 AND \"AmountReceived\" = round(\"AmountReceived\", \"CurrencyMinorUnitExponent\")");
 
-                            t.HasCheckConstraint("CK_Receipts_Source", "\"SourceType\" = 2 AND \"PaymentTransactionId\" IS NOT NULL");
+                            t.HasCheckConstraint("CK_Receipts_Currency", "\"CurrencyMinorUnitExponent\" BETWEEN 0 AND 4 AND \"CurrencyCode\" ~ '^[A-Z]{3}$'");
+
+                            t.HasCheckConstraint("CK_Receipts_IssuancePurpose", "\"IssuancePurpose\" IN (1)");
+
+                            t.HasCheckConstraint("CK_Receipts_Source", "\"SourceType\" = 2");
+
+                            t.HasCheckConstraint("CK_Receipts_Timestamps", "\"IssuedAtUtc\" >= \"VerifiedPaymentAtUtc\"");
                         });
                 });
 
@@ -2351,8 +2358,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("TenantId", "Id")
-                        .HasName("AK_PaymentTransactions_TenantId_Id");
+                    b.HasAlternateKey("TenantId", "Id", "CurrencyId")
+                        .HasName("AK_PaymentTransactions_TenantId_Id_CurrencyId");
 
                     b.HasIndex("CurrencyId");
 
@@ -3620,8 +3627,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("TenantId", "Id")
-                        .HasName("AK_SubscriptionPurchases_TenantId_Id");
+                    b.HasAlternateKey("TenantId", "BillingAccountId", "Id", "ExpectedCurrencyId", "PaymentTransactionId")
+                        .HasName("AK_SubscriptionPurchases_InvoiceSource");
 
                     b.HasIndex("ExpectedCurrencyId");
 
@@ -4183,35 +4190,33 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.WalletTransaction", null)
-                        .WithMany()
-                        .HasForeignKey("WalletTransactionId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.PaymentTransaction", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId", "PaymentTransactionId")
-                        .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.PaymentTransaction", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId", "SettlementPaymentTransactionId")
-                        .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("BackendProjectTemplate.Domain.Subscriptions.Entities.SubscriptionPurchase", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId", "SubscriptionPurchaseId")
-                        .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.BillingAccount", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "BillingAccountId", "BillingAccountOwnerType")
                         .HasPrincipalKey("TenantId", "Id", "OwnerType")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.PaymentTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SettlementPaymentTransactionId", "CurrencyId")
+                        .HasPrincipalKey("TenantId", "Id", "CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Invoices_PaymentTransactions_SettlementPayment");
+
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.PaymentTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SourcePaymentTransactionId", "CurrencyId")
+                        .HasPrincipalKey("TenantId", "Id", "CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Invoices_PaymentTransactions_SourcePayment");
+
+                    b.HasOne("BackendProjectTemplate.Domain.Subscriptions.Entities.SubscriptionPurchase", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "BillingAccountId", "SubscriptionPurchaseId", "CurrencyId", "SourcePaymentTransactionId")
+                        .HasPrincipalKey("TenantId", "BillingAccountId", "Id", "ExpectedCurrencyId", "PaymentTransactionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Invoices_SubscriptionPurchases_Source");
 
                     b.OwnsOne("BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects.DocumentPartySnapshot", "Issuer", b1 =>
                         {
@@ -4359,7 +4364,7 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
             modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.InvoiceLine", b =>
                 {
                     b.HasOne("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", null)
-                        .WithMany("_lines")
+                        .WithMany("Lines")
                         .HasForeignKey("InvoiceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -4404,13 +4409,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.PaymentTransaction", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId", "PaymentTransactionId")
-                        .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.BillingAccount", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "BillingAccountId", "BillingAccountOwnerType")
@@ -4418,10 +4416,17 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.PaymentTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PaymentTransactionId", "CurrencyId")
+                        .HasPrincipalKey("TenantId", "Id", "CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", null)
                         .WithMany()
-                        .HasForeignKey("TenantId", "BillingAccountId", "RelatedInvoiceId")
-                        .HasPrincipalKey("TenantId", "BillingAccountId", "Id")
+                        .HasForeignKey("TenantId", "BillingAccountId", "RelatedInvoiceId", "CurrencyId")
+                        .HasPrincipalKey("TenantId", "BillingAccountId", "Id", "CurrencyId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.OwnsOne("BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects.DocumentPartySnapshot", "Issuer", b1 =>
@@ -4960,7 +4965,7 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
             modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", b =>
                 {
-                    b.Navigation("_lines");
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("BackendProjectTemplate.Domain.Payments.Entities.PaymentProvider", b =>

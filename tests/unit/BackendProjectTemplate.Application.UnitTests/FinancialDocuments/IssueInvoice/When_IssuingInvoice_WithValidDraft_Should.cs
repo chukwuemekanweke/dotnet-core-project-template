@@ -1,46 +1,96 @@
 using BackendProjectTemplate.Application.FinancialDocuments.Features.IssueInvoice;
+using BackendProjectTemplate.Application.FinancialDocuments.Sources;
+using BackendProjectTemplate.Domain.Common.Exceptions;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
-using BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects;
-using BackendProjectTemplate.Domain.Payments;
+using BackendProjectTemplate.Domain.Payments.Entities;
+using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using Microsoft.Extensions.Logging;
 using Shouldly;
+using static BackendProjectTemplate.Application.UnitTests.FinancialDocuments.FinancialDocumentTestData;
 
 namespace BackendProjectTemplate.Application.UnitTests.FinancialDocuments.IssueInvoice;
 
 public sealed class When_IssuingInvoice_WithValidDraft_Should
 {
+    private readonly IRepository<Invoice> _invoiceRepository = Substitute.For<IRepository<Invoice>>();
+    private readonly IRepository<BillingAccount> _accountRepository = Substitute.For<IRepository<BillingAccount>>();
+    private readonly IRepository<Currency> _currencyRepository = Substitute.For<IRepository<Currency>>();
+    private readonly IRepository<SubscriptionPurchase> _purchaseRepository = Substitute.For<IRepository<SubscriptionPurchase>>();
+    private readonly IRepository<PaymentTransaction> _paymentRepository = Substitute.For<IRepository<PaymentTransaction>>();
+    private readonly IFinancialDocumentNumberAllocator _allocator = Substitute.For<IFinancialDocumentNumberAllocator>();
+    private readonly IUnitOfWorkTransaction _transaction = Substitute.For<IUnitOfWorkTransaction>();
+    private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
+
     [Fact]
     public async Task AllocateAndCommitNumberAtomically()
     {
-        var tenantId = Guid.CreateVersion7();
-        var now = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
-        var invoice = Invoice.CreateDraft(
-            tenantId, Guid.CreateVersion7(), BillingAccountOwnerType.Tenant, Guid.CreateVersion7(), "NGN", 2,
-            FinancialDocumentSourceType.ExternalBusinessOperation,
-            externalSourceId: Guid.CreateVersion7().ToString("N"));
-        invoice.SetParties(DocumentPartySnapshot.Create("Issuer", "NG"), DocumentPartySnapshot.Create("Recipient", "NG"));
-        invoice.AddLine("Service", 1, 1000, 0, TaxSnapshot.NoTax());
-        var repository = Substitute.For<IRepository<Invoice>>();
-        repository.FirstOrDefaultAsync(Arg.Any<ISpecification<Invoice>>(), Arg.Any<CancellationToken>()).Returns(invoice);
-        var allocator = Substitute.For<IFinancialDocumentNumberAllocator>();
-        allocator.AllocateAsync(tenantId, FinancialDocumentType.Invoice, "2026", Arg.Any<CancellationToken>()).Returns(4L);
-        var transaction = Substitute.For<IUnitOfWorkTransaction>();
-        var unitOfWork = Substitute.For<IUnitOfWork>();
-        unitOfWork.BeginTransactionAsync(Arg.Any<CancellationToken>()).Returns(transaction);
-        var handler = new IssueInvoiceHandler(
-            repository,
-            allocator,
-            unitOfWork,
-            new FixedTimeProvider(now),
-            Substitute.For<ILogger<IssueInvoiceHandler>>());
+        var currency = Naira();
+        var account = TenantAccount(Guid.CreateVersion7());
+        var invoice = ReadyDraft(External(account), currency, 1000);
+        var handler = CreateHandler(invoice, account, currency);
 
-        var result = await handler.HandleAsync(new IssueInvoiceCommand(tenantId, invoice.Id), CancellationToken.None);
+        var result = await handler.HandleAsync(new IssueInvoiceCommand(account.TenantId, invoice.Id), CancellationToken.None);
 
         result.ShouldNotBeNull().PublicNumber.ShouldBe("INV-2026-000004");
         invoice.Status.ShouldBe(InvoiceStatus.Issued);
-        await unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
-        await transaction.Received(1).CommitAsync(Arg.Any<CancellationToken>());
+        await _unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        await _transaction.Received(1).CommitAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RejectUnverifiableSourcesBeforeAllocatingANumber()
+    {
+        var currency = Naira();
+        var account = TenantAccount(Guid.CreateVersion7());
+        var invoice = ReadyDraft(External(account), currency, 1000);
+        var handler = CreateHandler(invoice, account: null, currency);
+
+        var result = await handler.HandleAsync(new IssueInvoiceCommand(account.TenantId, invoice.Id), CancellationToken.None);
+
+        result.ShouldBeNull();
+        invoice.Status.ShouldBe(InvoiceStatus.Draft);
+        await _unitOfWork.DidNotReceive().BeginTransactionAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RejectSubscriptionInvoicesThatDisagreeWithThePurchaseBeforeAllocatingANumber()
+    {
+        var currency = Naira();
+        var stakeholderId = Guid.CreateVersion7();
+        var account = StakeholderAccount(Guid.CreateVersion7(), stakeholderId);
+        var (purchase, payment) = Purchase(account, Plan(currency), stakeholderId);
+        var source = InvoiceSourceAttribution.ForSubscriptionPurchase(account, purchase, payment, Snapshot(currency));
+        var invoice = ReadyDraft(source, currency, PlanPriceMajorUnits + 1);
+        _purchaseRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<SubscriptionPurchase>>(), Arg.Any<CancellationToken>())
+            .Returns(purchase);
+        _paymentRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<PaymentTransaction>>(), Arg.Any<CancellationToken>())
+            .Returns(payment);
+        var handler = CreateHandler(invoice, account, currency);
+
+        await Should.ThrowAsync<AggregateStateException>(() =>
+            handler.HandleAsync(new IssueInvoiceCommand(account.TenantId, invoice.Id), CancellationToken.None));
+
+        invoice.Status.ShouldBe(InvoiceStatus.Draft);
+        await _unitOfWork.DidNotReceive().BeginTransactionAsync(Arg.Any<CancellationToken>());
+        await _allocator.DidNotReceive().AllocateAsync(
+            Arg.Any<Guid>(), Arg.Any<FinancialDocumentType>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    private IssueInvoiceHandler CreateHandler(Invoice invoice, BillingAccount? account, Currency currency)
+    {
+        _invoiceRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<Invoice>>(), Arg.Any<CancellationToken>()).Returns(invoice);
+        _accountRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<BillingAccount>>(), Arg.Any<CancellationToken>()).Returns(account);
+        _currencyRepository.GetByIdAsync(currency.Id, Arg.Any<CancellationToken>()).Returns(currency);
+        _allocator.AllocateAsync(invoice.TenantId, FinancialDocumentType.Invoice, "2026", Arg.Any<CancellationToken>()).Returns(4L);
+        _unitOfWork.BeginTransactionAsync(Arg.Any<CancellationToken>()).Returns(_transaction);
+        return new IssueInvoiceHandler(
+            _invoiceRepository,
+            new InvoiceSourceVerifier(_accountRepository, _currencyRepository, _purchaseRepository, _paymentRepository),
+            _allocator,
+            _unitOfWork,
+            new FixedTimeProvider(Now),
+            Substitute.For<ILogger<IssueInvoiceHandler>>());
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset value) : TimeProvider

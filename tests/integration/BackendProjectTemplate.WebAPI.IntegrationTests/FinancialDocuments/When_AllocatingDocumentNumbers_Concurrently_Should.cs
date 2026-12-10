@@ -72,7 +72,7 @@ public sealed class When_AllocatingDocumentNumbers_Concurrently_Should(Container
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
         var allocator = scope.ServiceProvider.GetRequiredService<IFinancialDocumentNumberAllocator>();
         await using var transaction = await unitOfWork.BeginTransactionAsync();
-        var value = await allocator.AllocateAsync(_tenantId, documentType, _series);
+        var value = await allocator.AllocateAsync(_tenantId, documentType, _series, CancellationToken.None);
         await transaction.CommitAsync();
         return value;
     }
@@ -83,7 +83,7 @@ public sealed class When_AllocatingDocumentNumbers_Concurrently_Should(Container
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
         var allocator = scope.ServiceProvider.GetRequiredService<IFinancialDocumentNumberAllocator>();
         await using var transaction = await unitOfWork.BeginTransactionAsync();
-        var value = await allocator.AllocateAsync(_tenantId, FinancialDocumentType.Invoice, _series);
+        var value = await allocator.AllocateAsync(_tenantId, FinancialDocumentType.Invoice, _series, CancellationToken.None);
         await transaction.RollbackAsync();
         return value;
     }

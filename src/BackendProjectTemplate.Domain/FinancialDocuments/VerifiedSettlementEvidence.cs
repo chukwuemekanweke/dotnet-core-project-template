@@ -1,48 +1,124 @@
 using BackendProjectTemplate.Contracts.Payments;
 using BackendProjectTemplate.Domain.Common.Exceptions;
+using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Entities;
+using BackendProjectTemplate.Domain.Subscriptions.Entities;
 
 namespace BackendProjectTemplate.Domain.FinancialDocuments;
 
+/// <summary>
+/// The only bridge from persisted payment truth into financial documents. It represents a verified external
+/// collection (a <see cref="PaymentStatus.Succeeded"/> payment with a completion instant), attributed to one
+/// BillingAccount from persisted ownership records, never from caller-supplied attribution. It does not claim
+/// that a wallet was credited or that a subscription was fulfilled.
+/// </summary>
 public sealed class VerifiedSettlementEvidence
 {
     private VerifiedSettlementEvidence(
-        Guid tenantId,
-        Guid paymentTransactionId,
-        Guid currencyId,
-        decimal amount,
-        DateTimeOffset verifiedAtUtc,
-        string? providerReference)
+        PaymentTransaction payment,
+        BillingAccount billingAccount,
+        Guid? subscriptionPurchaseId,
+        FinancialDocumentCurrency currency,
+        decimal amount)
     {
-        TenantId = tenantId;
-        PaymentTransactionId = paymentTransactionId;
-        CurrencyId = currencyId;
+        TenantId = payment.TenantId;
+        BillingAccountId = billingAccount.Id;
+        BillingAccountOwnerType = billingAccount.OwnerType;
+        PaymentTransactionId = payment.Id;
+        PaymentIntent = payment.PaymentIntent;
+        SubscriptionPurchaseId = subscriptionPurchaseId;
+        Currency = currency;
         Amount = amount;
-        VerifiedAtUtc = verifiedAtUtc;
-        ProviderReference = providerReference;
+        VerifiedAtUtc = payment.CompletedAtUtc!.Value;
+        ProviderReference = payment.ProviderReference;
     }
 
     public Guid TenantId { get; }
+    public Guid BillingAccountId { get; }
+    public BillingAccountOwnerType BillingAccountOwnerType { get; }
     public Guid PaymentTransactionId { get; }
-    public Guid CurrencyId { get; }
+    public PaymentIntent PaymentIntent { get; }
+    public Guid? SubscriptionPurchaseId { get; }
+    public FinancialDocumentCurrency Currency { get; }
+    public Guid CurrencyId => Currency.CurrencyId;
+
+    /// <summary>Decimal major units: the payment's whole minor units divided by the currency exponent.</summary>
     public decimal Amount { get; }
+
+    /// <summary>The financial event instant: when the payment was verified as collected.</summary>
     public DateTimeOffset VerifiedAtUtc { get; }
+
     public string? ProviderReference { get; }
 
+    /// <summary>
+    /// Proves a succeeded payment belongs to <paramref name="billingAccount"/>. Wallet top-ups require the payer to
+    /// own a stakeholder BillingAccount. Subscription payments require the persisted initial
+    /// <see cref="SubscriptionPurchase"/> that correlates the payment; renewal charges have no purchase and are
+    /// unsupported in BE-DOC-01 rather than attributed to a fabricated purchase.
+    /// </summary>
     public static VerifiedSettlementEvidence FromSucceededPayment(
         PaymentTransaction payment,
-        byte currencyMinorUnitExponent)
+        FinancialDocumentCurrency currency,
+        BillingAccount billingAccount,
+        SubscriptionPurchase? subscriptionPurchase)
     {
         ArgumentNullException.ThrowIfNull(payment);
+        ArgumentNullException.ThrowIfNull(currency);
+        ArgumentNullException.ThrowIfNull(billingAccount);
         if (payment.PaymentStatus != PaymentStatus.Succeeded || !payment.CompletedAtUtc.HasValue)
         {
             throw new AggregateStateException($"Payment transaction '{payment.Id}' is not verified settlement evidence.");
         }
 
+        if (payment.CurrencyId != currency.CurrencyId)
+        {
+            throw new AggregateStateException($"Payment transaction '{payment.Id}' currency does not match its reference data.");
+        }
+
+        if (billingAccount.TenantId != payment.TenantId)
+        {
+            throw new AggregateStateException($"Payment transaction '{payment.Id}' belongs to another tenant.");
+        }
+
+        switch (payment.PaymentIntent)
+        {
+            case PaymentIntent.WalletTopUp:
+                if (subscriptionPurchase is not null ||
+                    billingAccount.OwnerType != BillingAccountOwnerType.Stakeholder ||
+                    billingAccount.StakeholderId != payment.StakeholderId)
+                {
+                    throw new AggregateStateException(
+                        $"Wallet top-up '{payment.Id}' is not attributable to billing account '{billingAccount.Id}'.");
+                }
+
+                break;
+            case PaymentIntent.Subscription:
+                if (subscriptionPurchase is null)
+                {
+                    throw new AggregateStateException(
+                        $"Subscription payment '{payment.Id}' has no initial purchase; renewal receipts are not supported.");
+                }
+
+                if (subscriptionPurchase.PaymentTransactionId != payment.Id ||
+                    subscriptionPurchase.TenantId != payment.TenantId ||
+                    subscriptionPurchase.BillingAccountId != billingAccount.Id ||
+                    subscriptionPurchase.ExpectedCurrencyId != payment.CurrencyId ||
+                    subscriptionPurchase.ExpectedAmount != payment.Amount ||
+                    subscriptionPurchase.InitiatedByStakeholderId != payment.StakeholderId)
+                {
+                    throw new AggregateStateException(
+                        $"Subscription payment '{payment.Id}' does not match purchase '{subscriptionPurchase.Id}' and billing account '{billingAccount.Id}'.");
+                }
+
+                break;
+            default:
+                throw new AggregateStateException($"Payment intent '{payment.PaymentIntent}' is not supported for financial documents.");
+        }
+
         decimal amount;
         try
         {
-            amount = FinancialDocumentMoney.FromWholeMinorUnits(payment.Amount, currencyMinorUnitExponent);
+            amount = FinancialDocumentMoney.FromWholeMinorUnits(payment.Amount, currency.MinorUnitExponent);
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -50,12 +126,6 @@ public sealed class VerifiedSettlementEvidence
                 $"Payment transaction '{payment.Id}' does not contain a valid whole-minor-unit amount.");
         }
 
-        return new VerifiedSettlementEvidence(
-            payment.TenantId,
-            payment.Id,
-            payment.CurrencyId,
-            amount,
-            payment.CompletedAtUtc.Value,
-            payment.ProviderReference);
+        return new VerifiedSettlementEvidence(payment, billingAccount, subscriptionPurchase?.Id, currency, amount);
     }
 }

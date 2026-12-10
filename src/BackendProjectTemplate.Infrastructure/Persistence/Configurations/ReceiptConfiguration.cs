@@ -10,7 +10,9 @@ namespace BackendProjectTemplate.Infrastructure.Persistence.Configurations;
 public sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
 {
     public const string PublicNumberUniqueIndexName = "UX_Receipts_Tenant_PublicNumber";
-    public const string SourcePurposeUniqueIndexName = "UX_Receipts_Tenant_Source_Purpose";
+    public const string OriginalPaymentUniqueIndexName = "UX_Receipts_Tenant_OriginalPayment";
+
+    private const int OriginalVerifiedPayment = (int)ReceiptIssuancePurpose.OriginalVerifiedPayment;
 
     public void Configure(EntityTypeBuilder<Receipt> builder)
     {
@@ -19,19 +21,29 @@ public sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
             SchemaNames.FinancialDocuments,
             tableBuilder =>
             {
-                tableBuilder.HasCheckConstraint("CK_Receipts_Amount", "\"AmountReceived\" > 0");
+                tableBuilder.HasCheckConstraint(
+                    "CK_Receipts_Amount",
+                    "\"AmountReceived\" > 0 AND \"AmountReceived\" = round(\"AmountReceived\", \"CurrencyMinorUnitExponent\")");
+                tableBuilder.HasCheckConstraint(
+                    "CK_Receipts_Currency",
+                    $"\"CurrencyMinorUnitExponent\" BETWEEN 0 AND {FinancialDocumentMoney.MaximumCurrencyExponent} " +
+                    "AND \"CurrencyCode\" ~ '^[A-Z]{3}$'");
                 tableBuilder.HasCheckConstraint(
                     "CK_Receipts_Source",
-                    $"\"SourceType\" = {(int)FinancialDocumentSourceType.PaymentTransaction} " +
-                    "AND \"PaymentTransactionId\" IS NOT NULL");
+                    $"\"SourceType\" = {(int)FinancialDocumentSourceType.PaymentTransaction}");
+
+                // Only approved purposes may exist; adding one is an explicit schema change.
+                tableBuilder.HasCheckConstraint(
+                    "CK_Receipts_IssuancePurpose",
+                    $"\"IssuancePurpose\" IN ({OriginalVerifiedPayment})");
+                tableBuilder.HasCheckConstraint(
+                    "CK_Receipts_Timestamps",
+                    "\"IssuedAtUtc\" >= \"VerifiedPaymentAtUtc\"");
             });
         builder.HasKey(receipt => receipt.Id);
-        builder.HasAlternateKey(receipt => new { receipt.TenantId, receipt.Id }).HasName("AK_Receipts_TenantId_Id");
         builder.Property(receipt => receipt.PublicNumber).HasMaxLength(FinancialDocumentNumbers.MaxPublicNumberLength).IsRequired();
         builder.Property(receipt => receipt.NumberSeries).HasMaxLength(FinancialDocumentNumbers.MaxSeriesLength).IsRequired();
         builder.Property(receipt => receipt.CurrencyCode).HasMaxLength(3).IsFixedLength().IsRequired();
-        builder.Property(receipt => receipt.SourceIdentity).HasMaxLength(100).IsRequired();
-        builder.Property(receipt => receipt.IssuancePurpose).HasMaxLength(50).IsRequired();
         builder.Property(receipt => receipt.ProviderReference).HasMaxLength(Receipt.MaxProviderReferenceLength);
         builder.Property(receipt => receipt.Description).HasMaxLength(Receipt.MaxDescriptionLength).IsRequired();
         builder.Property(receipt => receipt.AmountReceived)
@@ -41,11 +53,30 @@ public sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
         ConfigureParty(builder.OwnsOne(receipt => receipt.Recipient), "Recipient");
         builder.HasIndex(receipt => new { receipt.TenantId, receipt.PublicNumber }).IsUnique().HasDatabaseName(PublicNumberUniqueIndexName);
         builder.HasIndex(receipt => new { receipt.TenantId, receipt.NumberSeries, receipt.NumberSequence }).IsUnique();
-        builder.HasIndex(receipt => new { receipt.TenantId, receipt.SourceType, receipt.SourceIdentity, receipt.IssuancePurpose }).IsUnique().HasDatabaseName(SourcePurposeUniqueIndexName);
-        builder.HasOne<BillingAccount>().WithMany().HasForeignKey(receipt => new { receipt.TenantId, receipt.BillingAccountId, receipt.BillingAccountOwnerType }).HasPrincipalKey(account => new { account.TenantId, account.Id, account.OwnerType }).OnDelete(DeleteBehavior.Restrict);
+
+        // One original receipt per verified payment, whatever else a request varies.
+        builder.HasIndex(receipt => new { receipt.TenantId, receipt.PaymentTransactionId })
+            .IsUnique()
+            .HasDatabaseName(OriginalPaymentUniqueIndexName)
+            .HasFilter($"\"IssuancePurpose\" = {OriginalVerifiedPayment}");
+        builder.HasIndex(receipt => new { receipt.TenantId, receipt.BillingAccountId, receipt.RelatedInvoiceId, receipt.CurrencyId });
+
+        builder.HasOne<BillingAccount>()
+            .WithMany()
+            .HasForeignKey(receipt => new { receipt.TenantId, receipt.BillingAccountId, receipt.BillingAccountOwnerType })
+            .HasPrincipalKey(account => new { account.TenantId, account.Id, account.OwnerType })
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Currency>().WithMany().HasForeignKey(receipt => receipt.CurrencyId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<PaymentTransaction>().WithMany().HasForeignKey(receipt => new { receipt.TenantId, receipt.PaymentTransactionId }).HasPrincipalKey(payment => new { payment.TenantId, payment.Id }).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<Invoice>().WithMany().HasForeignKey(receipt => new { receipt.TenantId, receipt.BillingAccountId, receipt.RelatedInvoiceId }).HasPrincipalKey(invoice => new { invoice.TenantId, invoice.BillingAccountId, invoice.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<PaymentTransaction>()
+            .WithMany()
+            .HasForeignKey(receipt => new { receipt.TenantId, receipt.PaymentTransactionId, receipt.CurrencyId })
+            .HasPrincipalKey(payment => new { payment.TenantId, payment.Id, payment.CurrencyId })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Invoice>()
+            .WithMany()
+            .HasForeignKey(receipt => new { receipt.TenantId, receipt.BillingAccountId, receipt.RelatedInvoiceId, receipt.CurrencyId })
+            .HasPrincipalKey(invoice => new { invoice.TenantId, invoice.BillingAccountId, invoice.Id, invoice.CurrencyId })
+            .OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void ConfigureParty(OwnedNavigationBuilder<Receipt, DocumentPartySnapshot> party, string prefix)

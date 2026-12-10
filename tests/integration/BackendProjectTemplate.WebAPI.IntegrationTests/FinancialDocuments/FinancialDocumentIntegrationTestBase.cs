@@ -1,0 +1,314 @@
+using BackendProjectTemplate.Application.FinancialDocuments.Features.IssueInvoice;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.IssueReceipt;
+using BackendProjectTemplate.Application.FinancialDocuments.Sources;
+using BackendProjectTemplate.Contracts.Payments;
+using BackendProjectTemplate.Domain.Authentication.Entities;
+using BackendProjectTemplate.Domain.Common.Authentication;
+using BackendProjectTemplate.Domain.FinancialDocuments;
+using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
+using BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects;
+using BackendProjectTemplate.Domain.Payments;
+using BackendProjectTemplate.Domain.Payments.Entities;
+using BackendProjectTemplate.Domain.ReferenceData.Entities;
+using BackendProjectTemplate.Domain.Stakeholders.Entities;
+using BackendProjectTemplate.Domain.Subscriptions;
+using BackendProjectTemplate.Domain.Subscriptions.Entities;
+using BackendProjectTemplate.Infrastructure.Persistence;
+using BackendProjectTemplate.WebAPI.IntegrationTests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+
+namespace BackendProjectTemplate.WebAPI.IntegrationTests.FinancialDocuments;
+
+/// <summary>
+/// Seeds two tenants with real stakeholders, billing accounts, a supported currency pair and a subscription
+/// plan, so financial-document tests run against the real schema, foreign keys, check constraints and
+/// integrity triggers. Cleanup runs with <c>session_replication_role = replica</c>: the privileged maintenance
+/// path the integrity triggers intentionally do not cover.
+/// </summary>
+public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fixture)
+    : WebApiIntegrationTestBase(fixture), IAsyncLifetime
+{
+    protected const decimal PlanPriceMinorUnits = 1_250_000m;
+    protected const decimal PlanPriceMajorUnits = 12_500.00m;
+    private const string Password = "P@ssw0rd123!";
+
+    private readonly List<Guid> _userIds = [];
+    private readonly List<Guid> _createdCurrencyIds = [];
+    private readonly List<Guid> _stakeholderTypeIds = [];
+    private readonly string _planCode = $"FD{Guid.CreateVersion7():N}"[..20].ToUpperInvariant();
+    private Guid _countryId;
+    private Guid _planId;
+
+    protected Guid TenantId { get; } = Guid.CreateVersion7();
+    protected Guid ForeignTenantId { get; } = Guid.CreateVersion7();
+    protected Guid StakeholderId { get; private set; }
+    protected Guid OtherStakeholderId { get; private set; }
+    protected Guid ForeignStakeholderId { get; private set; }
+    protected Guid StakeholderAccountId { get; private set; }
+    protected Guid OtherStakeholderAccountId { get; private set; }
+    protected Guid TenantAccountId { get; private set; }
+    protected Guid ForeignAccountId { get; private set; }
+    protected Guid NairaId { get; private set; }
+    protected Guid DollarId { get; private set; }
+
+    public virtual async Task InitializeAsync()
+    {
+        await InitializeClientAsync();
+        await SeedAsync();
+    }
+
+    public virtual async Task DisposeAsync()
+    {
+        await CleanupAsync();
+        await DisposeClientAsync();
+    }
+
+    protected static DocumentPartySnapshot Party(string name) => DocumentPartySnapshot.Create(name, "NG");
+
+    protected async Task<(Guid PurchaseId, Guid PaymentId)> CreatePurchaseAsync(
+        Guid tenantId,
+        Guid accountId,
+        Guid stakeholderId,
+        bool succeeded = true)
+    {
+        using var scope = CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var plan = await dbContext.SubscriptionPlans.SingleAsync(item => item.Id == _planId);
+        var now = DateTimeOffset.UtcNow;
+        var subscription = Subscription.CreatePending(
+            tenantId, accountId, plan.Id, BillingInterval.Monthly, false, now, Guid.CreateVersion7(), null);
+        var payment = PaymentTransaction.Create(
+            Guid.CreateVersion7().ToString("N"),
+            PaymentIntent.Subscription,
+            Guid.CreateVersion7(),
+            plan.GetPrice(BillingInterval.Monthly),
+            plan.CurrencyId,
+            _countryId,
+            Guid.CreateVersion7(),
+            stakeholderId,
+            tenantId);
+        var purchase = SubscriptionPurchase.Create(
+            tenantId, accountId, subscription.Id, plan, BillingInterval.Monthly, payment.Id, stakeholderId);
+        if (succeeded)
+        {
+            Succeed(payment, now.AddMinutes(-5));
+        }
+
+        dbContext.AddRange(subscription, payment, purchase);
+        await dbContext.SaveChangesAsync();
+        return (purchase.Id, payment.Id);
+    }
+
+    protected async Task<Guid> CreateWalletTopUpAsync(
+        Guid tenantId,
+        Guid stakeholderId,
+        decimal amountMinorUnits = 5_000m,
+        Guid? currencyId = null)
+    {
+        using var scope = CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payment = PaymentTransaction.Create(
+            Guid.CreateVersion7().ToString("N"),
+            PaymentIntent.WalletTopUp,
+            Guid.CreateVersion7(),
+            amountMinorUnits,
+            currencyId ?? NairaId,
+            _countryId,
+            Guid.CreateVersion7(),
+            stakeholderId,
+            tenantId);
+        Succeed(payment, DateTimeOffset.UtcNow.AddMinutes(-5));
+        dbContext.PaymentTransactions.Add(payment);
+        await dbContext.SaveChangesAsync();
+        return payment.Id;
+    }
+
+    protected Task<Guid> CreateSubscriptionDraftAsync(Guid purchaseId, decimal? unitAmount = null) =>
+        CreateDraftAsync(
+            new InvoiceSourceRequest(
+                TenantId, StakeholderAccountId, NairaId, FinancialDocumentSourceType.SubscriptionPurchase, purchaseId, null),
+            unitAmount ?? PlanPriceMajorUnits);
+
+    protected Task<Guid> CreateExternalDraftAsync(decimal unitAmount = 100.00m) =>
+        CreateDraftAsync(
+            new InvoiceSourceRequest(
+                TenantId, TenantAccountId, NairaId, FinancialDocumentSourceType.ExternalBusinessOperation, null,
+                Guid.CreateVersion7().ToString("N")),
+            unitAmount);
+
+    protected async Task<IssueInvoiceResult> IssueInvoiceAsync(Guid invoiceId)
+    {
+        using var scope = CreateScope();
+        var handler = scope.ServiceProvider.GetRequiredService<IssueInvoiceHandler>();
+        var result = await handler.HandleAsync(new IssueInvoiceCommand(TenantId, invoiceId), CancellationToken.None);
+        return result.ShouldNotBeNull();
+    }
+
+    protected async Task<IssueReceiptResult?> IssueReceiptAsync(
+        Guid paymentId,
+        Guid? accountId = null,
+        string issuerName = "Issuer",
+        ReceiptIssuancePurpose purpose = ReceiptIssuancePurpose.OriginalVerifiedPayment,
+        Guid? tenantId = null)
+    {
+        using var scope = CreateScope();
+        var handler = scope.ServiceProvider.GetRequiredService<IssueReceiptHandler>();
+        return await handler.HandleAsync(
+            new IssueReceiptCommand(
+                tenantId ?? TenantId,
+                accountId ?? StakeholderAccountId,
+                paymentId,
+                Party(issuerName),
+                Party("Recipient"),
+                purpose),
+            CancellationToken.None);
+    }
+
+    protected async Task<T> QueryAsync<T>(Func<AppDbContext, Task<T>> query)
+    {
+        using var scope = CreateScope();
+        return await query(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    protected async Task ExecuteAsync(Func<AppDbContext, Task> action)
+    {
+        using var scope = CreateScope();
+        await action(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    protected Task<long> LastAllocatedAsync(FinancialDocumentType documentType) =>
+        QueryAsync(dbContext => dbContext.FinancialDocumentNumberSequences
+            .Where(item => item.TenantId == TenantId && item.DocumentType == documentType)
+            .Select(item => item.LastAllocatedValue)
+            .SingleOrDefaultAsync());
+
+    protected Task<int> CountReceiptsAsync(Guid paymentId) =>
+        QueryAsync(dbContext => dbContext.Receipts.IgnoreQueryFilters().CountAsync(item => item.PaymentTransactionId == paymentId));
+
+    private async Task<Guid> CreateDraftAsync(InvoiceSourceRequest request, decimal unitAmount)
+    {
+        using var scope = CreateScope();
+        var verification = await scope.ServiceProvider.GetRequiredService<InvoiceSourceVerifier>()
+            .VerifyAsync(request, CancellationToken.None);
+        verification.Succeeded.ShouldBeTrue(verification.FailureDetail ?? verification.Failure?.ToString());
+        var invoice = Invoice.CreateDraft(verification.Attribution!, verification.Currency!);
+        invoice.SetParties(Party("Issuer"), Party("Recipient"));
+        invoice.AddLine("Subscription", 1, unitAmount, 0, TaxSnapshot.NoTax());
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        dbContext.Invoices.Add(invoice);
+        await dbContext.SaveChangesAsync();
+        return invoice.Id;
+    }
+
+    private static void Succeed(PaymentTransaction payment, DateTimeOffset completedAtUtc)
+    {
+        payment.MarkInitiated($"provider-{payment.Id:N}", null, completedAtUtc.AddHours(1), null);
+        payment.MarkSucceeded(payment.ProviderReference, "verified", completedAtUtc);
+    }
+
+    private async Task SeedAsync()
+    {
+        using var scope = CreateScope();
+        var identityService = scope.ServiceProvider.GetRequiredService<IAuthenticationIdentityService>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        NairaId = await ResolveCurrencyAsync(dbContext, "NGN", "Naira");
+        DollarId = await ResolveCurrencyAsync(dbContext, "USD", "US Dollar");
+
+        var country = Country.Create("Financial Documents Country", $"Z{Guid.CreateVersion7():N}"[..3].ToUpperInvariant(), "+999", "https://example.com/fd.svg");
+        dbContext.Countries.Add(country);
+        _countryId = country.Id;
+        var stakeholderIds = new List<Guid>();
+        foreach (var tenantId in new[] { TenantId, TenantId, ForeignTenantId })
+        {
+            if (!await dbContext.Tenants.IgnoreQueryFilters().AnyAsync(item => item.Id == tenantId)
+                && !dbContext.Tenants.Local.Any(item => item.Id == tenantId))
+            {
+                dbContext.Tenants.Add(Tenant.Create(tenantId, $"Tenant {tenantId:N}"[..20], $"fin-docs-{tenantId:N}"));
+                var type = StakeholderType.Create(tenantId, "Customer", "customer");
+                _stakeholderTypeIds.Add(type.Id);
+                dbContext.StakeholderTypes.Add(type);
+            }
+
+            var user = AppUser.Create(WebApiIntegrationTestData.Email(), "Ada", "Lovelace");
+            (await identityService.CreateAsync(user, Password)).Succeeded.ShouldBeTrue();
+            _userIds.Add(user.Id);
+            var typeId = dbContext.StakeholderTypes.Local.Single(item => item.TenantId == tenantId).Id;
+            var stakeholder = Stakeholder.Create(user.Id, tenantId, country.Id, typeId, "Ada", "Lovelace");
+            dbContext.Stakeholders.Add(stakeholder);
+            stakeholderIds.Add(stakeholder.Id);
+        }
+
+        StakeholderId = stakeholderIds[0];
+        OtherStakeholderId = stakeholderIds[1];
+        ForeignStakeholderId = stakeholderIds[2];
+        var stakeholderAccount = BillingAccount.Create(TenantId, BillingAccountOwnerType.Stakeholder, StakeholderId, "Customer");
+        var otherAccount = BillingAccount.Create(TenantId, BillingAccountOwnerType.Stakeholder, OtherStakeholderId, "Other customer");
+        var tenantAccount = BillingAccount.Create(TenantId, BillingAccountOwnerType.Tenant, null, "Tenant");
+        var foreignAccount = BillingAccount.Create(ForeignTenantId, BillingAccountOwnerType.Stakeholder, ForeignStakeholderId, "Foreign");
+        dbContext.BillingAccounts.AddRange(stakeholderAccount, otherAccount, tenantAccount, foreignAccount);
+        StakeholderAccountId = stakeholderAccount.Id;
+        OtherStakeholderAccountId = otherAccount.Id;
+        TenantAccountId = tenantAccount.Id;
+        ForeignAccountId = foreignAccount.Id;
+
+        var plan = SubscriptionPlan.Create(_planCode, "Financial documents plan", PlanPriceMinorUnits, NairaId, BillingInterval.Monthly, true);
+        dbContext.SubscriptionPlans.Add(plan);
+        _planId = plan.Id;
+        await dbContext.SaveChangesAsync();
+    }
+
+    private async Task<Guid> ResolveCurrencyAsync(AppDbContext dbContext, string code, string name)
+    {
+        var existing = await dbContext.Currencies.FirstOrDefaultAsync(item => item.CurrencyCode == code);
+        if (existing is not null)
+        {
+            return existing.Id;
+        }
+
+        var currency = Currency.Create(code, name, true);
+        dbContext.Currencies.Add(currency);
+        await dbContext.SaveChangesAsync();
+        _createdCurrencyIds.Add(currency.Id);
+        return currency.Id;
+    }
+
+    private async Task CleanupAsync()
+    {
+        using var scope = CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var tenantIds = new[] { TenantId, ForeignTenantId };
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+        await dbContext.Database.ExecuteSqlRawAsync("SET LOCAL session_replication_role = replica");
+        var invoiceIds = await dbContext.Invoices.IgnoreQueryFilters()
+            .Where(item => tenantIds.Contains(item.TenantId)).Select(item => item.Id).ToListAsync();
+        var subscriptionIds = await dbContext.Subscriptions.IgnoreQueryFilters()
+            .Where(item => tenantIds.Contains(item.TenantId)).Select(item => item.Id).ToListAsync();
+        await dbContext.Receipts.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
+        await dbContext.InvoiceLines.IgnoreQueryFilters().Where(item => invoiceIds.Contains(item.InvoiceId)).ExecuteDeleteAsync();
+        await dbContext.Invoices.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
+        await dbContext.FinancialDocumentNumberSequences.Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
+        foreach (var tenantId in tenantIds)
+        {
+            var tenantText = tenantId.ToString();
+            await dbContext.OutboxMessages.Where(item => item.Payload.Contains(tenantText)).ExecuteDeleteAsync();
+        }
+
+        await dbContext.SubscriptionStatusHistory.Where(item => subscriptionIds.Contains(item.SubscriptionId)).ExecuteDeleteAsync();
+        await dbContext.SubscriptionPeriods.Where(item => subscriptionIds.Contains(item.SubscriptionId)).ExecuteDeleteAsync();
+        await dbContext.SubscriptionPurchases.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
+        await dbContext.Subscriptions.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
+        await dbContext.PaymentTransactions.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
+        await dbContext.BillingAccounts.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
+        await dbContext.SubscriptionPlanPrices.IgnoreQueryFilters().Where(item => item.PlanId == _planId).ExecuteDeleteAsync();
+        await dbContext.SubscriptionPlans.IgnoreQueryFilters().Where(item => item.Id == _planId).ExecuteDeleteAsync();
+        await dbContext.Stakeholders.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
+        await dbContext.StakeholderTypes.IgnoreQueryFilters().Where(item => _stakeholderTypeIds.Contains(item.Id)).ExecuteDeleteAsync();
+        await dbContext.Users.Where(item => _userIds.Contains(item.Id)).ExecuteDeleteAsync();
+        await dbContext.Countries.IgnoreQueryFilters().Where(item => item.Id == _countryId).ExecuteDeleteAsync();
+        await dbContext.Currencies.IgnoreQueryFilters().Where(item => _createdCurrencyIds.Contains(item.Id)).ExecuteDeleteAsync();
+        await dbContext.Tenants.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.Id)).ExecuteDeleteAsync();
+        await transaction.CommitAsync();
+    }
+}

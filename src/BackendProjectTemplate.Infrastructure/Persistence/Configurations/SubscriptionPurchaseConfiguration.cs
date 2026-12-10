@@ -24,8 +24,16 @@ public sealed class SubscriptionPurchaseConfiguration : IEntityTypeConfiguration
                     "\"BillingInterval\" IN (1, 2)");
             });
         builder.HasKey(purchase => purchase.Id);
-        builder.HasAlternateKey(purchase => new { purchase.TenantId, purchase.Id })
-            .HasName("AK_SubscriptionPurchases_TenantId_Id");
+        // Lets an invoice prove its purchase, BillingAccount, currency and source payment in one composite foreign key.
+        builder.HasAlternateKey(purchase => new
+            {
+                purchase.TenantId,
+                purchase.BillingAccountId,
+                purchase.Id,
+                purchase.ExpectedCurrencyId,
+                purchase.PaymentTransactionId
+            })
+            .HasName("AK_SubscriptionPurchases_InvoiceSource");
         builder.Property(purchase => purchase.PlanCode).HasMaxLength(SubscriptionPurchase.MaxPlanCodeLength).IsRequired();
         builder.Property(purchase => purchase.RequestFingerprint)
             .HasMaxLength(SubscriptionPurchase.MaxRequestFingerprintLength)

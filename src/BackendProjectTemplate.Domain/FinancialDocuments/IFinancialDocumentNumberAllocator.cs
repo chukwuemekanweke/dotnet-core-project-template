@@ -6,5 +6,5 @@ public interface IFinancialDocumentNumberAllocator
         Guid tenantId,
         FinancialDocumentType documentType,
         string series,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken);
 }
