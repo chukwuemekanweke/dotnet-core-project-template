@@ -1,0 +1,142 @@
+using BackendProjectTemplate.Application.FinancialDocuments.Features.GetInvoice;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.GetReceipt;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.ListInvoices;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.ListReceipts;
+using BackendProjectTemplate.WebAPI.Features.FinancialDocuments;
+using Shouldly;
+using System.Net;
+
+namespace BackendProjectTemplate.WebAPI.IntegrationTests.FinancialDocuments.Reading;
+
+[Collection(nameof(ContainersCollection))]
+public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixture fixture)
+    : FinancialDocumentReadIntegrationTestBase(fixture)
+{
+    [Fact]
+    public async Task ReturnTheCustomersPersistedInvoiceAndReceipt()
+    {
+        var purchase = await CreatePaidPurchaseAsync(StakeholderAccountId, StakeholderId);
+        var client = await SignInAsync(StakeholderId);
+
+        var invoices = await GetOkAsync<ListInvoicesResponse>(client, EndpointUrl.Invoices.V1);
+        var summary = invoices.Items.ShouldHaveSingleItem();
+        invoices.TotalCount.ShouldBe(1);
+        summary.Id.ShouldBe(purchase.InvoiceId);
+        summary.Number.ShouldBe(purchase.InvoiceNumber);
+        summary.Status.ShouldBe("Paid");
+        summary.DisplayStatus.ShouldBe("Paid");
+        summary.SourceType.ShouldBe("SubscriptionPurchase");
+        summary.AmountUnit.ShouldBe("major");
+        summary.Total.ShouldBe(PlanPriceMajorUnits);
+        summary.AmountPaid.ShouldBe(PlanPriceMajorUnits);
+        summary.AmountDue.ShouldBe(0m);
+        summary.Payment.IsPayable.ShouldBeFalse();
+        summary.Payment.Availability.ShouldBe("Paid");
+        summary.Receipt!.Id.ShouldBe(purchase.ReceiptId);
+        summary.Receipt.Number.ShouldBe(purchase.ReceiptNumber);
+        summary.Subscription!.SubscriptionPurchaseId.ShouldBe(purchase.PurchaseId);
+
+        var invoice = await GetOkAsync<InvoiceDetailResponse>(client, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId));
+        invoice.Issuer!.Name.ShouldBe(TenantIssuerName);
+        invoice.Lines.ShouldHaveSingleItem().Total.ShouldBe(PlanPriceMajorUnits);
+        invoice.TaxBreakdown.ShouldHaveSingleItem().TaxAmount.ShouldBe(0m);
+        invoice.Settlement.ShouldNotBeNull();
+        invoice.Settlement.ProviderName.ShouldNotBeNullOrWhiteSpace();
+        var invoiceJson = await GetJsonAsync(client, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId));
+        invoiceJson.ShouldNotContain("providerReference", Case.Insensitive);
+        invoiceJson.ShouldNotContain($"provider-{purchase.PaymentId:N}");
+
+        var receipts = await GetOkAsync<ListReceiptsResponse>(client, EndpointUrl.Receipts.V1);
+        var receiptSummary = receipts.Items.ShouldHaveSingleItem();
+        receiptSummary.Source.ShouldBe("SubscriptionPurchase");
+        receiptSummary.Invoice!.Id.ShouldBe(purchase.InvoiceId);
+        receiptSummary.AmountReceived.ShouldBe(PlanPriceMajorUnits);
+        var receipt = await GetOkAsync<ReceiptDetailResponse>(client, EndpointUrl.Receipts.DetailV1(purchase.ReceiptId));
+        receipt.Number.ShouldBe(purchase.ReceiptNumber);
+        receipt.InvoiceBreakdown!.Total.ShouldBe(PlanPriceMajorUnits);
+        receipt.InvoiceBreakdown.Lines.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task HideAnotherCustomersDocumentsLikeMissingOnes()
+    {
+        var purchase = await CreatePaidPurchaseAsync(StakeholderAccountId, StakeholderId);
+        var other = await SignInAsync(OtherStakeholderId);
+
+        (await GetOkAsync<ListInvoicesResponse>(other, EndpointUrl.Invoices.V1)).Items.ShouldBeEmpty();
+        (await GetOkAsync<ListReceiptsResponse>(other, EndpointUrl.Receipts.V1)).TotalCount.ShouldBe(0);
+        await ShouldBeNotFoundAsync(other, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId), FinancialDocumentErrorCodes.InvoiceNotFound);
+        await ShouldBeNotFoundAsync(other, EndpointUrl.Receipts.DetailV1(purchase.ReceiptId), FinancialDocumentErrorCodes.ReceiptNotFound);
+        await ShouldBeNotFoundAsync(other, EndpointUrl.Invoices.DetailV1(Guid.CreateVersion7()), FinancialDocumentErrorCodes.InvoiceNotFound);
+    }
+
+    [Fact]
+    public async Task ShareTenantOwnedDocumentsWithinTheTenantOnly()
+    {
+        var purchase = await CreatePaidPurchaseAsync(TenantAccountId, StakeholderId);
+        var colleague = await SignInAsync(OtherStakeholderId);
+
+        var all = await GetOkAsync<ListInvoicesResponse>(colleague, EndpointUrl.Invoices.V1);
+        all.Items.ShouldHaveSingleItem().BillingAccountOwnerType.ShouldBe("Tenant");
+        (await GetOkAsync<ListInvoicesResponse>(colleague, $"{EndpointUrl.Invoices.V1}?billingAccountOwnerType=Stakeholder"))
+            .Items.ShouldBeEmpty();
+        (await GetOkAsync<InvoiceDetailResponse>(colleague, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId)))
+            .Id.ShouldBe(purchase.InvoiceId);
+
+        // The X-Tenant-Id header is client-supplied: a stakeholder of another tenant that sends this tenant's id is
+        // still scoped, in the query, to its own persisted tenant and sees nothing.
+        var foreign = await SignInAsync(ForeignStakeholderId, ForeignTenantId);
+        foreign.DefaultRequestHeaders.Remove("X-Tenant-Id");
+        foreign.DefaultRequestHeaders.Add("X-Tenant-Id", TenantId.ToString());
+        (await GetOkAsync<ListInvoicesResponse>(foreign, EndpointUrl.Invoices.V1)).Items.ShouldBeEmpty();
+        (await GetOkAsync<ListReceiptsResponse>(foreign, EndpointUrl.Receipts.V1)).Items.ShouldBeEmpty();
+        await ShouldBeNotFoundAsync(foreign, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId), FinancialDocumentErrorCodes.InvoiceNotFound);
+        await ShouldBeNotFoundAsync(foreign, EndpointUrl.Receipts.DetailV1(purchase.ReceiptId), FinancialDocumentErrorCodes.ReceiptNotFound);
+    }
+
+    [Fact]
+    public async Task NeverExposeDrafts()
+    {
+        var renewal = await CreateRenewalAsync();
+        var draftId = await CreateRenewalDraftAsync(renewal.RenewalId);
+        var client = await SignInAsync(StakeholderId);
+
+        (await GetOkAsync<ListInvoicesResponse>(client, EndpointUrl.Invoices.V1)).Items.ShouldNotContain(item => item.Id == draftId);
+        await ShouldBeNotFoundAsync(client, EndpointUrl.Invoices.DetailV1(draftId), FinancialDocumentErrorCodes.InvoiceNotFound);
+        using var draftFilter = await client.GetAsync($"{EndpointUrl.Invoices.V1}?status=Draft");
+        draftFilter.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task ReturnWalletTopUpReceiptsWithoutAnInvoice()
+    {
+        var paymentId = await CreateWalletTopUpAsync(TenantId, StakeholderId);
+        await UseSeededProviderAsync(paymentId);
+        await ProcessPaymentAsync(paymentId);
+        var receiptId = (await ReceiptsForPaymentAsync(paymentId)).ShouldHaveSingleItem().Id;
+        var client = await SignInAsync(StakeholderId);
+
+        var receipts = await GetOkAsync<ListReceiptsResponse>(client, $"{EndpointUrl.Receipts.V1}?source=WalletTopUp");
+        var summary = receipts.Items.ShouldHaveSingleItem();
+        summary.Id.ShouldBe(receiptId);
+        summary.Invoice.ShouldBeNull();
+        summary.Subscription.ShouldBeNull();
+        summary.WalletTransactionId.ShouldBe(await WalletTransactionIdAsync(paymentId));
+        summary.AmountReceived.ShouldBe(50m);
+        var detail = await GetOkAsync<ReceiptDetailResponse>(client, EndpointUrl.Receipts.DetailV1(receiptId));
+        detail.Invoice.ShouldBeNull();
+        detail.InvoiceBreakdown.ShouldBeNull();
+        (await GetOkAsync<ListReceiptsResponse>(client, $"{EndpointUrl.Receipts.V1}?source=SubscriptionPurchase")).Items.ShouldBeEmpty();
+        (await GetOkAsync<ListInvoicesResponse>(client, EndpointUrl.Invoices.V1)).Items.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RejectAnonymousReads()
+    {
+        using var anonymous = CreateRawClient();
+        anonymous.DefaultRequestHeaders.Add("X-Tenant-Id", TenantId.ToString());
+
+        (await anonymous.GetAsync(EndpointUrl.Invoices.V1)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await anonymous.GetAsync(EndpointUrl.Receipts.V1)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+}

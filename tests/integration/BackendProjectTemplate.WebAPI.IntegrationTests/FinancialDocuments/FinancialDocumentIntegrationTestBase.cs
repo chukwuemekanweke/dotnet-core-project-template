@@ -35,6 +35,7 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
     private const string Password = "P@ssw0rd123!";
 
     private readonly List<Guid> _userIds = [];
+    private readonly Dictionary<Guid, string> _emails = [];
     private readonly List<Guid> _createdCurrencyIds = [];
     private readonly List<Guid> _stakeholderTypeIds = [];
     private readonly string _planCode = $"FD{Guid.CreateVersion7():N}"[..20].ToUpperInvariant();
@@ -47,6 +48,11 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
     protected Guid StakeholderId { get; private set; }
     protected Guid OtherStakeholderId { get; private set; }
     protected Guid ForeignStakeholderId { get; private set; }
+
+    /// <summary>A stakeholder in the foreign tenant with no billing account, for signing in as an administrator.</summary>
+    protected Guid AdminStakeholderId { get; private set; }
+
+    protected Guid AdminUserId { get; private set; }
     protected Guid StakeholderAccountId { get; private set; }
     protected Guid OtherStakeholderAccountId { get; private set; }
     protected Guid TenantAccountId { get; private set; }
@@ -68,6 +74,11 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         await CleanupAsync();
         await DisposeClientAsync();
     }
+
+    /// <summary>The verified sign-in email of a seeded stakeholder; every seeded user shares one password.</summary>
+    protected string EmailOf(Guid stakeholderId) => _emails[stakeholderId];
+
+    protected static string SeededPassword => Password;
 
     protected static DocumentPartySnapshot Party(string name) => DocumentPartySnapshot.Create(name, "NG");
 
@@ -243,7 +254,8 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         dbContext.Countries.Add(country);
         _countryId = country.Id;
         var stakeholderIds = new List<Guid>();
-        foreach (var tenantId in new[] { TenantId, TenantId, ForeignTenantId })
+        var userIds = new List<Guid>();
+        foreach (var tenantId in new[] { TenantId, TenantId, ForeignTenantId, ForeignTenantId })
         {
             if (!await dbContext.Tenants.IgnoreQueryFilters().AnyAsync(item => item.Id == tenantId)
                 && !dbContext.Tenants.Local.Any(item => item.Id == tenantId))
@@ -254,18 +266,25 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
                 dbContext.StakeholderTypes.Add(type);
             }
 
-            var user = AppUser.Create(WebApiIntegrationTestData.Email(), "Ada", "Lovelace");
+            var email = WebApiIntegrationTestData.Email();
+            var user = AppUser.Create(email, "Ada", "Lovelace");
             (await identityService.CreateAsync(user, Password)).Succeeded.ShouldBeTrue();
+            user.MarkEmailVerified();
+            (await identityService.UpdateAsync(user)).Succeeded.ShouldBeTrue();
             _userIds.Add(user.Id);
+            userIds.Add(user.Id);
             var typeId = dbContext.StakeholderTypes.Local.Single(item => item.TenantId == tenantId).Id;
             var stakeholder = Stakeholder.Create(user.Id, tenantId, country.Id, typeId, "Ada", "Lovelace");
             dbContext.Stakeholders.Add(stakeholder);
             stakeholderIds.Add(stakeholder.Id);
+            _emails[stakeholder.Id] = email;
         }
 
         StakeholderId = stakeholderIds[0];
         OtherStakeholderId = stakeholderIds[1];
         ForeignStakeholderId = stakeholderIds[2];
+        AdminStakeholderId = stakeholderIds[3];
+        AdminUserId = userIds[3];
         var stakeholderAccount = BillingAccount.Create(TenantId, BillingAccountOwnerType.Stakeholder, StakeholderId, "Customer");
         var otherAccount = BillingAccount.Create(TenantId, BillingAccountOwnerType.Stakeholder, OtherStakeholderId, "Other customer");
         var tenantAccount = BillingAccount.Create(TenantId, BillingAccountOwnerType.Tenant, null, "Tenant");
@@ -340,11 +359,14 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         await dbContext.SubscriptionPlans.IgnoreQueryFilters().Where(item => item.Id == _planId).ExecuteDeleteAsync();
         await dbContext.Stakeholders.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
         await dbContext.StakeholderTypes.IgnoreQueryFilters().Where(item => _stakeholderTypeIds.Contains(item.Id)).ExecuteDeleteAsync();
-        await dbContext.Users.Where(item => _userIds.Contains(item.Id)).ExecuteDeleteAsync();
         await dbContext.Countries.IgnoreQueryFilters().Where(item => item.Id == _countryId).ExecuteDeleteAsync();
         await dbContext.PaymentProviders.IgnoreQueryFilters().Where(item => item.Id == _providerId).ExecuteDeleteAsync();
         await dbContext.Currencies.IgnoreQueryFilters().Where(item => _createdCurrencyIds.Contains(item.Id)).ExecuteDeleteAsync();
         await dbContext.Tenants.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.Id)).ExecuteDeleteAsync();
+
+        // Users last and with foreign keys enforced again, so their role, claim and login rows cascade with them.
+        await dbContext.Database.ExecuteSqlRawAsync("SET LOCAL session_replication_role = origin");
+        await dbContext.Users.Where(item => _userIds.Contains(item.Id)).ExecuteDeleteAsync();
         await transaction.CommitAsync();
     }
 }

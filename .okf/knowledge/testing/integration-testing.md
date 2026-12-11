@@ -65,7 +65,10 @@ endpoint/handler/background-service covering the most meaningful end-to-end path
   tenants, stakeholders, billing accounts, purchases and payments. Its cleanup runs in one transaction with
   `SET LOCAL session_replication_role = replica` (the Testcontainers user is a superuser), because the integrity
   triggers reject deleting issued documents. Use that privileged path only for test cleanup, never in tests of the
-  guarantees themselves.
+  guarantees themselves. Seeded users are email-verified (`EmailOf`, `SeededPassword`, plus an `AdminStakeholderId`
+  with no billing account), so `FinancialDocuments/Reading/FinancialDocumentReadIntegrationTestBase` signs real
+  customers and role-granted admins in over HTTP. Read-model joins need `UseSeededProviderAsync` because seeded
+  payments use random provider ids.
 - Concurrency, uniqueness and immutability claims need real PostgreSQL evidence, not substitutes. Use parallel
   handler calls in separate scopes, or hold one transaction open uncommitted while a competing handler blocks, then
   commit it. Also attempt `ExecuteUpdate`, `ExecuteDelete`, raw SQL and detached-entity writes.

@@ -130,6 +130,7 @@ The values in `AuthenticationErrorCodes` are published contract and keep their e
 | Subscriptions | 422 | `subscription_plan_inactive`, `owner_tenant_mismatch` |
 | Reference data | 422 | `currency_not_found` |
 | Payments | 404 | `payment_not_found`, `payment_provider_not_found`, `wallet_transaction_not_found` |
+| Financial documents | 404 | `invoice_not_found`, `receipt_not_found` (also returned for a document the caller may not read) |
 | Providers | 404 | `provider_not_found` |
 | KYC | 400 | `kyc_profile_incomplete` |
 | KYC | 404 | `kyc_verification_not_found` |

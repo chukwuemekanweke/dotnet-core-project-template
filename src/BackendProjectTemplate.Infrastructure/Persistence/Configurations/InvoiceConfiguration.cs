@@ -152,6 +152,13 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .HasFilter("\"SubscriptionRenewalId\" IS NOT NULL");
         builder.HasIndex(invoice => new { invoice.TenantId, invoice.BillingAccountId, invoice.CreatedAtUtc });
 
+        // Read paths: customer lists filter by billing account and order by issuance; administrative lists order
+        // across tenants by issuance with the id as tie-breaker.
+        builder.HasIndex(invoice => new { invoice.TenantId, invoice.BillingAccountId, invoice.IssuedAtUtc })
+            .HasDatabaseName("IX_Invoices_TenantId_BillingAccountId_IssuedAtUtc");
+        builder.HasIndex(invoice => new { invoice.IssuedAtUtc, invoice.Id })
+            .HasDatabaseName("IX_Invoices_IssuedAtUtc_Id");
+
         builder.HasOne<BillingAccount>()
             .WithMany()
             .HasForeignKey(invoice => new { invoice.TenantId, invoice.BillingAccountId, invoice.BillingAccountOwnerType })

@@ -16,6 +16,7 @@ public sealed class When_ResolvingEffectiveAuthorization_ForAdministrativeRoles_
         {
             ApplicationRoles.FinanceOfficer,
             [
+                "financial-documents.read",
                 "payments.analytics.read",
                 "payments.manage",
                 "payments.read",
@@ -28,7 +29,7 @@ public sealed class When_ResolvingEffectiveAuthorization_ForAdministrativeRoles_
         },
         {
             ApplicationRoles.SupportAgent,
-            ["subscriptions.read", "users.read"]
+            ["financial-documents.read", "subscriptions.read", "users.read"]
         }
     };
 

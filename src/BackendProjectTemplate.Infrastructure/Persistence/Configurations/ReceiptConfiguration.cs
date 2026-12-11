@@ -61,6 +61,12 @@ public sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
             .HasFilter($"\"IssuancePurpose\" = {OriginalVerifiedPayment}");
         builder.HasIndex(receipt => new { receipt.TenantId, receipt.BillingAccountId, receipt.RelatedInvoiceId, receipt.CurrencyId });
 
+        // Read paths: customer lists by billing account and administrative cross-tenant lists, both ordered by issuance.
+        builder.HasIndex(receipt => new { receipt.TenantId, receipt.BillingAccountId, receipt.IssuedAtUtc })
+            .HasDatabaseName("IX_Receipts_TenantId_BillingAccountId_IssuedAtUtc");
+        builder.HasIndex(receipt => new { receipt.IssuedAtUtc, receipt.Id })
+            .HasDatabaseName("IX_Receipts_IssuedAtUtc_Id");
+
         builder.HasOne<BillingAccount>()
             .WithMany()
             .HasForeignKey(receipt => new { receipt.TenantId, receipt.BillingAccountId, receipt.BillingAccountOwnerType })

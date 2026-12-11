@@ -19,6 +19,7 @@ public static class PermissionPolicyNames
     public const string SubscriptionsAllocate = Prefix + ApplicationPermissions.Subscriptions.Allocate;
     public const string SubscriptionPlansManage = Prefix + ApplicationPermissions.Subscriptions.ManagePlans;
     public const string TenantsRead = Prefix + ApplicationPermissions.Tenants.Read;
+    public const string FinancialDocumentsRead = Prefix + ApplicationPermissions.FinancialDocuments.Read;
 
     /// <summary>
     /// Administrative tenant directory lookup. Satisfied by the dedicated <c>tenants.read</c> permission or,

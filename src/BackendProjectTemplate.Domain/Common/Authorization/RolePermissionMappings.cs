@@ -15,7 +15,8 @@ public static class RolePermissionMappings
             [ApplicationRoles.SupportAgent] = new HashSet<string>(StringComparer.Ordinal)
             {
                 ApplicationPermissions.Users.Read,
-                ApplicationPermissions.Subscriptions.Read
+                ApplicationPermissions.Subscriptions.Read,
+                ApplicationPermissions.FinancialDocuments.Read
             },
             [ApplicationRoles.FinanceOfficer] = new HashSet<string>(StringComparer.Ordinal)
             {
@@ -26,6 +27,7 @@ public static class RolePermissionMappings
                 ApplicationPermissions.Subscriptions.AnalyticsRead,
                 ApplicationPermissions.Subscriptions.Manage,
                 ApplicationPermissions.Subscriptions.Allocate,
+                ApplicationPermissions.FinancialDocuments.Read,
                 ApplicationPermissions.Tenants.Read
             }
         };

@@ -31,6 +31,12 @@ public static class ApplicationPermissions
         public const string ManagePlans = "subscriptions.plans.manage";
     }
 
+    public static class FinancialDocuments
+    {
+        /// <summary>Cross-tenant read access to invoices and receipts for administrative tools.</summary>
+        public const string Read = "financial-documents.read";
+    }
+
     public static class Tenants
     {
         public const string Read = "tenants.read";
@@ -62,6 +68,7 @@ public static class ApplicationPermissions
         Subscriptions.Manage,
         Subscriptions.Allocate,
         Subscriptions.ManagePlans,
+        FinancialDocuments.Read,
         Tenants.Read,
         Providers.Manage,
         Audit.Read,

@@ -79,7 +79,7 @@ publish a project documentation URL as `type`. Validation problems are 400 `vali
 - Generic codes only in `ApiErrorCodes` (`ForStatus` is used only by status code pages and
   `BadHttpRequestException`). Feature codes live next to the feature: `SubscriptionErrorCodes`,
   `PaymentErrorCodes`, `ProviderErrorCodes`, `KycErrorCodes`, `StakeholderErrorCodes`, `CurrencyErrorCodes`,
-  `AuditErrorCodes`, `AdminUserErrorCodes`. Authentication/session codes stay in `AuthenticationErrorCodes`.
+  `AuditErrorCodes`, `AdminUserErrorCodes`, `FinancialDocumentErrorCodes`. Authentication/session codes stay in `AuthenticationErrorCodes`.
 - Published codes are contract: never rename or repurpose one. Add a code only for an explicit domain/result
   status, never derived from message text, and add it to the catalog in
   `docs/architecture/api-error-contract.md`.
