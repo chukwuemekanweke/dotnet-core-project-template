@@ -81,6 +81,7 @@ public abstract class AppDbContextBase<TContext>(DbContextOptions<TContext> opti
     public DbSet<Receipt> Receipts => Set<Receipt>();
     public DbSet<FinancialDocumentNumberSequence> FinancialDocumentNumberSequences => Set<FinancialDocumentNumberSequence>();
     public DbSet<TenantFinancialDocumentSettings> TenantFinancialDocumentSettings => Set<TenantFinancialDocumentSettings>();
+    public DbSet<FinancialDocumentReconciliationRequest> FinancialDocumentReconciliationRequests => Set<FinancialDocumentReconciliationRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

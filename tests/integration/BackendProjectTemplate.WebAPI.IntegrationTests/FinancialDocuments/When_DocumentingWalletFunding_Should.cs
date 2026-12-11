@@ -1,10 +1,8 @@
-using BackendProjectTemplate.Application.FinancialDocuments.Features.ReconcileFinancialDocuments;
 using BackendProjectTemplate.Contracts.Payments;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.IntegrationTests.FinancialDocuments;
@@ -31,24 +29,91 @@ public sealed class When_DocumentingWalletFunding_Should(ContainersFixture fixtu
     }
 
     [Fact]
-    public async Task IssueNoReceiptWithoutTheWalletCredit()
+    public async Task ConvergeOnOneReceiptUnderConcurrentProcessing()
+    {
+        var paymentId = await CreateWalletTopUpAsync(TenantId, StakeholderId);
+
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+        {
+            try
+            {
+                await ProcessPaymentAsync(paymentId);
+                return (Exception?)null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }));
+        outcomes.ShouldContain(outcome => outcome == null);
+        outcomes.ShouldAllBe(outcome =>
+            outcome == null || !(outcome is Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions.CannotProcessMessageNonTransientException));
+        await ProcessPaymentAsync(paymentId);
+
+        (await ReceiptsForPaymentAsync(paymentId)).ShouldHaveSingleItem();
+        (await LastAllocatedAsync(FinancialDocumentType.Receipt)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task DeadLetterAWalletPaymentWithoutItsCredit()
     {
         var paymentId = await CreateUncreditedTopUpAsync(PaymentStatus.Succeeded);
 
-        await ProcessPaymentAsync(paymentId);
+        var exception = await ShouldDeadLetterAsync(PaymentCommand(paymentId, TenantId));
 
+        exception.Message.ShouldContain("no committed wallet credit");
         (await ReceiptsForPaymentAsync(paymentId)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task DeadLetterAWalletPaymentWhoseCreditDoesNotMatch()
+    {
+        var paymentId = await CreateWalletTopUpAsync(TenantId, StakeholderId);
+        await ExecuteSqlAsync($"""UPDATE payments."WalletTransactions" SET "Amount" = 1 WHERE "PaymentTransactionId" = {paymentId}""");
+
+        var exception = await ShouldDeadLetterAsync(PaymentCommand(paymentId, TenantId));
+
+        exception.Message.ShouldContain("not an exact wallet-funding credit");
+        (await ReceiptsForPaymentAsync(paymentId)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task DeadLetterAWalletPaymentWithoutAStakeholderBillingAccount()
+    {
+        var payment = PaymentTransaction.Create(
+            Guid.CreateVersion7().ToString("N"),
+            PaymentIntent.WalletTopUp,
+            Guid.CreateVersion7(),
+            5_000m,
+            NairaId,
+            CountryId,
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            TenantId);
+        Succeed(payment, DateTimeOffset.UtcNow.AddMinutes(-5));
+        await ExecuteAsync(async db =>
+        {
+            db.PaymentTransactions.Add(payment);
+            await db.SaveChangesAsync();
+        });
+
+        var exception = await ShouldDeadLetterAsync(PaymentCommand(payment.Id, TenantId));
+
+        exception.Message.ShouldContain("no stakeholder billing account");
+        (await ReceiptsForPaymentAsync(payment.Id)).ShouldBeEmpty();
     }
 
     [Fact]
     public async Task IssueNothingForUnderpaidTopUps()
     {
         var paymentId = await CreateUncreditedTopUpAsync(PaymentStatus.Underpaid);
+        var command = PaymentCommand(paymentId, TenantId);
 
-        await ProcessPaymentAsync(paymentId);
+        await HandleAsync(command);
 
         (await ReceiptsForPaymentAsync(paymentId)).ShouldBeEmpty();
         (await CountTenantReceiptsAsync()).ShouldBe(0);
+        (await IsInInboxAsync(command)).ShouldBeTrue();
     }
 
     [Fact]
@@ -71,39 +136,6 @@ public sealed class When_DocumentingWalletFunding_Should(ContainersFixture fixtu
 
         exception.InnerException.ShouldBeOfType<DbUpdateException>().InnerException.ShouldBeOfType<Npgsql.PostgresException>();
         (await ReceiptsForPaymentAsync(paymentId)).ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task ReRequestOnlyEligiblePaymentsDuringReconciliation()
-    {
-        var eligiblePaymentId = await CreateWalletTopUpAsync(TenantId, StakeholderId);
-        var foreignPaymentId = await CreateWalletTopUpAsync(ForeignTenantId, ForeignStakeholderId);
-
-        await ReconcileAsync();
-        (await CountOutboxAsync(".GenerateFinancialDocumentsForPaymentCommand", eligiblePaymentId)).ShouldBe(1);
-        (await CountOutboxAsync(".GenerateFinancialDocumentsForPaymentCommand", foreignPaymentId)).ShouldBe(0);
-
-        await ProcessPaymentAsync(eligiblePaymentId);
-        await ReconcileAsync();
-        (await CountOutboxAsync(".GenerateFinancialDocumentsForPaymentCommand", eligiblePaymentId)).ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task NotReRequestHistoricalPaymentsDuringReconciliation()
-    {
-        await ConfigureTenantAsync(enabled: true, DateTimeOffset.UtcNow.AddDays(1));
-        var paymentId = await CreateWalletTopUpAsync(TenantId, StakeholderId);
-
-        await ReconcileAsync();
-
-        (await CountOutboxAsync(".GenerateFinancialDocumentsForPaymentCommand", paymentId)).ShouldBe(0);
-    }
-
-    private async Task ReconcileAsync()
-    {
-        using var scope = CreateScope();
-        await scope.ServiceProvider.GetRequiredService<FinancialDocumentReconciliationService>()
-            .HandleAsync(TimeSpan.FromDays(1), TimeSpan.Zero, 500, CancellationToken.None);
     }
 
     private async Task<Guid> CreateUncreditedTopUpAsync(PaymentStatus status)

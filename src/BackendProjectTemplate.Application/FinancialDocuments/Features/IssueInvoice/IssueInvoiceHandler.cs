@@ -47,19 +47,21 @@ public sealed class IssueInvoiceHandler(
         VerifiedSettlementEvidence? settlement = null;
         if (command.SettlementPaymentTransactionId is { } settlementPaymentId)
         {
-            settlement = await evidenceLoader.LoadAsync(
+            var loaded = await evidenceLoader.LoadAsync(
                 invoice.TenantId,
                 invoice.BillingAccountId,
                 settlementPaymentId,
                 cancellationToken);
-            if (settlement is null)
+            if (loaded.Evidence is null)
             {
                 logger.LogWarning(
-                    "Settled issuance of invoice {InvoiceId} was rejected because payment {PaymentTransactionId} is not verified settlement evidence.",
+                    "Settled issuance of invoice {InvoiceId} was rejected: {Reason}",
                     invoice.Id,
-                    settlementPaymentId);
+                    loaded.RejectionReason);
                 return null;
             }
+
+            settlement = loaded.Evidence;
         }
 
         var issuedAtUtc = timeProvider.GetUtcNow();

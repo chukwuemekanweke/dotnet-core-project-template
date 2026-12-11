@@ -6,14 +6,14 @@ using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Specifications;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using BackendProjectTemplate.Domain.Subscriptions.Specifications;
-using Microsoft.Extensions.Logging;
 
 namespace BackendProjectTemplate.Application.FinancialDocuments;
 
 /// <summary>
 /// Re-reads a payment and everything it is attributed to from persisted records and turns it into
 /// <see cref="VerifiedSettlementEvidence"/>. Shared by invoice issuance, invoice settlement and receipt issuance so all
-/// three apply the same tenant, BillingAccount, source, currency, amount and wallet-credit checks.
+/// three apply the same tenant, BillingAccount, source, currency, amount and wallet-credit checks. A rejection carries
+/// the reason, so callers that require the evidence can fail with it instead of treating a null as success.
 /// </summary>
 public sealed class VerifiedSettlementEvidenceLoader(
     IRepository<BillingAccount> billingAccountRepository,
@@ -22,10 +22,9 @@ public sealed class VerifiedSettlementEvidenceLoader(
     IRepository<Wallet> walletRepository,
     IRepository<Currency> currencyRepository,
     IRepository<SubscriptionPurchase> subscriptionPurchaseRepository,
-    IRepository<SubscriptionRenewal> subscriptionRenewalRepository,
-    ILogger<VerifiedSettlementEvidenceLoader> logger)
+    IRepository<SubscriptionRenewal> subscriptionRenewalRepository)
 {
-    public async Task<VerifiedSettlementEvidence?> LoadAsync(
+    public async Task<VerifiedSettlementEvidenceResult> LoadAsync(
         Guid tenantId,
         Guid billingAccountId,
         Guid paymentTransactionId,
@@ -34,27 +33,25 @@ public sealed class VerifiedSettlementEvidenceLoader(
         var billingAccount = await billingAccountRepository.FirstOrDefaultAsync(
             new BillingAccountByTenantAndIdSpecification(tenantId, billingAccountId),
             cancellationToken);
+        if (billingAccount is null)
+        {
+            return VerifiedSettlementEvidenceResult.Rejected(
+                $"Billing account '{billingAccountId}' was not found for tenant '{tenantId}'.");
+        }
+
         var payment = await paymentRepository.FirstOrDefaultAsync(
             new PaymentTransactionByTenantAndIdSpecification(tenantId, paymentTransactionId),
             cancellationToken);
-        if (billingAccount is null || payment is null)
+        if (payment is null)
         {
-            logger.LogWarning(
-                "Settlement evidence was rejected because billing account {BillingAccountId} or payment {PaymentTransactionId} was not found for tenant {TenantId}.",
-                billingAccountId,
-                paymentTransactionId,
-                tenantId);
-            return null;
+            return VerifiedSettlementEvidenceResult.Rejected(
+                $"Payment '{paymentTransactionId}' was not found for tenant '{tenantId}'.");
         }
 
         if (payment.PaymentIntent == PaymentIntent.WalletTopUp &&
-            !await HasCommittedFullWalletCreditAsync(payment, cancellationToken))
+            await DescribeWalletCreditProblemAsync(payment, cancellationToken) is { } walletProblem)
         {
-            logger.LogWarning(
-                "Settlement evidence for wallet payment {PaymentTransactionId} was deferred because no matching committed full wallet credit exists for tenant {TenantId}.",
-                payment.Id,
-                tenantId);
-            return null;
+            return VerifiedSettlementEvidenceResult.Rejected(walletProblem);
         }
 
         var purchase = payment.PaymentIntent == PaymentIntent.Subscription
@@ -72,22 +69,18 @@ public sealed class VerifiedSettlementEvidenceLoader(
 
         try
         {
-            return VerifiedSettlementEvidence.FromSucceededPayment(
+            return VerifiedSettlementEvidenceResult.Verified(VerifiedSettlementEvidence.FromSucceededPayment(
                 payment,
                 FinancialDocumentCurrency.FromReferenceData(currencyRecord),
                 billingAccount,
                 purchase,
-                renewal);
+                renewal));
         }
         catch (AggregateStateException exception)
         {
-            logger.LogWarning(
-                "Settlement evidence was rejected for billing account {BillingAccountId} and payment {PaymentTransactionId} with status {PaymentStatus}: {Reason}",
-                billingAccount.Id,
-                payment.Id,
-                payment.PaymentStatus,
-                exception.Message);
-            return null;
+            // Only the evidence factory's own invariant rejections become a reason; anything else propagates.
+            return VerifiedSettlementEvidenceResult.Rejected(
+                $"Payment '{payment.Id}' for tenant '{tenantId}' and billing account '{billingAccount.Id}' is not verified settlement evidence: {exception.Message}");
         }
     }
 
@@ -95,24 +88,30 @@ public sealed class VerifiedSettlementEvidenceLoader(
     /// A wallet top-up is documented only after its credit commits: a WalletFunding credit for this payment, into a
     /// wallet owned by the paying stakeholder in the same tenant, for exactly the requested amount and currency.
     /// </summary>
-    private async Task<bool> HasCommittedFullWalletCreditAsync(PaymentTransaction payment, CancellationToken cancellationToken)
+    private async Task<string?> DescribeWalletCreditProblemAsync(PaymentTransaction payment, CancellationToken cancellationToken)
     {
         var credit = await walletTransactionRepository.FirstOrDefaultAsync(
             new WalletTransactionByPaymentTransactionSpecification(payment.Id),
             cancellationToken);
-        if (credit is null ||
-            credit.TransactionType != WalletTransactionType.Credit ||
+        if (credit is null)
+        {
+            return $"Wallet payment '{payment.Id}' for tenant '{payment.TenantId}' has no committed wallet credit.";
+        }
+
+        if (credit.TransactionType != WalletTransactionType.Credit ||
             credit.TransactionCategory != WalletTransactionCategory.WalletFunding ||
             credit.Amount != payment.Amount ||
             credit.CurrencyId != payment.CurrencyId)
         {
-            return false;
+            return $"Wallet transaction '{credit.Id}' for payment '{payment.Id}' and tenant '{payment.TenantId}' is not an exact wallet-funding credit.";
         }
 
         var wallet = await walletRepository.GetByIdAsync(credit.WalletId, cancellationToken);
         return wallet is not null &&
             wallet.TenantId == payment.TenantId &&
             wallet.StakeholderId == payment.StakeholderId &&
-            wallet.CurrencyId == payment.CurrencyId;
+            wallet.CurrencyId == payment.CurrencyId
+            ? null
+            : $"Wallet '{credit.WalletId}' credited by payment '{payment.Id}' does not belong to the paying stakeholder in tenant '{payment.TenantId}'.";
     }
 }

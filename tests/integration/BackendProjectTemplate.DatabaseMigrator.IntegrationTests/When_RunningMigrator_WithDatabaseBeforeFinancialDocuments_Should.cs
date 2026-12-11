@@ -69,10 +69,11 @@ public sealed class When_RunningMigrator_WithDatabaseBeforeFinancialDocuments_Sh
         (await _database.TableExistsAsync("financial_documents", "Invoices")).ShouldBeTrue();
         (await _database.TableExistsAsync("financial_documents", "Receipts")).ShouldBeTrue();
         (await _database.TableExistsAsync("financial_documents", "TenantSettings")).ShouldBeTrue();
-        (await CountIntegrityRoutinesAsync()).ShouldBe(6);
+        (await _database.TableExistsAsync("financial_documents", "ReconciliationRequests")).ShouldBeTrue();
+        (await CountIntegrityRoutinesAsync()).ShouldBe(7);
         (await _database.ScalarAsync<long>("""
             SELECT COUNT(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'TR_FinancialDocuments_%'
-            """)).ShouldBe(8);
+            """)).ShouldBe(9);
         (await _database.ScalarAsync<long>($"""
             SELECT COUNT(*) FROM payments."SubscriptionPurchases" WHERE "Id" = '{PurchaseId}' AND "PaymentTransactionId" = '{PaymentId}'
             """)).ShouldBe(1);

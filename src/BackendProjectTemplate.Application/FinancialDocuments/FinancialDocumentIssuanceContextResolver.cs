@@ -6,7 +6,6 @@ using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Specifications;
 using BackendProjectTemplate.Domain.ReferenceData.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace BackendProjectTemplate.Application.FinancialDocuments;
@@ -14,22 +13,26 @@ namespace BackendProjectTemplate.Application.FinancialDocuments;
 /// <summary>
 /// Resolves who issues an automatic document, to whom, and under which tax policy. Issuer resolution is all-or-nothing
 /// per legal entity: a tenant settings record (enabled or explicitly disabled) always wins, and only a tenant with no
-/// record falls back to the project profile, so identity fields from two entities are never mixed. Any missing or
-/// invalid configuration defers issuance (returns null) and is logged without addresses, tax ids or payloads.
+/// record falls back to the project profile, so identity fields from two entities are never mixed.
+/// <para>
+/// Disabled issuance and operations before the activation boundary are documented exclusions. Everything else that
+/// prevents an eligible operation from being documented (missing boundary, invalid issuer, no approved tax policy,
+/// missing billing account or recipient, invalid recipient snapshot) throws <see cref="FinancialDocumentIssuanceException"/>.
+/// </para>
 /// </summary>
 public sealed class FinancialDocumentIssuanceContextResolver(
     IRepository<TenantFinancialDocumentSettings> settingsRepository,
     IRepository<BillingAccount> billingAccountRepository,
     IRepository<Country> countryRepository,
     IStakeholderReadModelRepository stakeholderRepository,
-    IOptions<FinancialDocumentIssuanceOptions> projectOptions,
-    ILogger<FinancialDocumentIssuanceContextResolver> logger)
+    IOptions<FinancialDocumentIssuanceOptions> projectOptions)
 {
     /// <param name="eligibleFromUtc">
-    /// When the business operation began (payment or renewal creation). Operations before the issuer profile's fixed
-    /// activation boundary are historical and never receive automatic documents.
+    /// When the business operation began: the payment's creation for wallet top-ups and initial purchases, the
+    /// renewal's creation for every document of a renewal. Operations before the issuer profile's fixed activation
+    /// boundary are historical and never receive automatic documents.
     /// </param>
-    public async Task<ResolvedContext?> ResolveAsync(
+    public async Task<FinancialDocumentIssuanceResolution> ResolveAsync(
         Guid tenantId,
         Guid billingAccountId,
         Guid recipientStakeholderId,
@@ -44,72 +47,61 @@ public sealed class FinancialDocumentIssuanceContextResolver(
             : ResolveProjectProfile(tenantId);
         if (profile is null)
         {
-            return null;
+            // An explicit tenant opt-out is never bypassed by an enabled project fallback.
+            return FinancialDocumentIssuanceResolution.Disabled;
         }
 
         if (eligibleFromUtc < profile.Value.ActivatedAtUtc)
         {
-            logger.LogDebug(
-                "Automatic financial documents are not issued for tenant {TenantId} operations before the activation boundary.",
-                tenantId);
-            return null;
+            return FinancialDocumentIssuanceResolution.BeforeActivationBoundary;
         }
 
         if (!profile.Value.ExplicitNoTaxApproved)
         {
-            logger.LogError(
-                "Financial-document issuance for tenant {TenantId} is deferred because no approved tax policy is configured.",
-                tenantId);
-            return null;
+            throw new FinancialDocumentIssuanceException(
+                $"Financial-document issuance for tenant '{tenantId}' has no approved tax policy.");
         }
 
         var billingAccount = await billingAccountRepository.FirstOrDefaultAsync(
             new BillingAccountByTenantAndIdSpecification(tenantId, billingAccountId),
-            cancellationToken);
+            cancellationToken)
+            ?? throw new FinancialDocumentIssuanceException(
+                $"Billing account '{billingAccountId}' was not found for tenant '{tenantId}'.");
         var stakeholder = await stakeholderRepository.GetByStakeholderIdAsync(recipientStakeholderId, cancellationToken);
-        if (billingAccount is null || stakeholder?.TenantId != tenantId)
+        if (stakeholder is null || stakeholder.TenantId != tenantId)
         {
-            logger.LogError(
-                "Financial-document issuance for tenant {TenantId} and billing account {BillingAccountId} is deferred because the account or recipient could not be resolved.",
-                tenantId,
-                billingAccountId);
-            return null;
+            throw new FinancialDocumentIssuanceException(
+                $"Recipient stakeholder '{recipientStakeholderId}' was not found for tenant '{tenantId}' and billing account '{billingAccountId}'.");
         }
 
         var country = await countryRepository.GetByIdAsync(stakeholder.CountryId, cancellationToken);
+        DocumentPartySnapshot recipient;
         try
         {
-            var recipient = DocumentPartySnapshot.Create(
+            recipient = DocumentPartySnapshot.Create(
                 billingAccount.DisplayName,
                 country?.ShortCode ?? string.Empty,
                 email: stakeholder.EmailAddress,
                 ownerId: billingAccount.Id);
-            return new ResolvedContext(
-                billingAccount,
-                profile.Value.Issuer,
-                recipient,
-                TaxSnapshot.NoTax(),
-                profile.Value.ActivatedAtUtc);
         }
         catch (ArgumentException)
         {
-            logger.LogError(
-                "Financial-document issuance for tenant {TenantId} and billing account {BillingAccountId} is deferred because the recipient snapshot is invalid (country {CountryId}).",
-                tenantId,
-                billingAccountId,
-                stakeholder.CountryId);
-            return null;
+            throw new FinancialDocumentIssuanceException(
+                $"The recipient snapshot for tenant '{tenantId}' and billing account '{billingAccountId}' is invalid (country '{stakeholder.CountryId}').");
         }
+
+        return FinancialDocumentIssuanceResolution.Resolved(new ResolvedContext(
+            billingAccount,
+            profile.Value.Issuer,
+            recipient,
+            TaxSnapshot.NoTax(),
+            profile.Value.ActivatedAtUtc));
     }
 
-    private Profile? ResolveTenantProfile(TenantFinancialDocumentSettings settings)
+    private static Profile? ResolveTenantProfile(TenantFinancialDocumentSettings settings)
     {
         if (!settings.Enabled)
         {
-            // An explicit tenant opt-out is never bypassed by an enabled project fallback.
-            logger.LogInformation(
-                "Automatic financial documents are disabled by tenant settings for tenant {TenantId}.",
-                settings.TenantId);
             return null;
         }
 
@@ -135,10 +127,8 @@ public sealed class FinancialDocumentIssuanceContextResolver(
         }
         catch (ArgumentException)
         {
-            logger.LogError(
-                "Financial-document issuance for tenant {TenantId} is deferred because its configured issuer profile is invalid.",
-                settings.TenantId);
-            return null;
+            throw new FinancialDocumentIssuanceException(
+                $"The configured issuer profile for tenant '{settings.TenantId}' is invalid.");
         }
     }
 
@@ -147,41 +137,23 @@ public sealed class FinancialDocumentIssuanceContextResolver(
         var options = projectOptions.Value;
         if (!options.Enabled)
         {
-            logger.LogInformation(
-                "Automatic financial documents are disabled for tenant {TenantId}: no tenant settings and the project fallback is disabled.",
-                tenantId);
             return null;
         }
 
         if (!options.AutomaticIssuanceStartsAtUtc.HasValue)
         {
-            logger.LogError(
-                "Financial-document issuance for tenant {TenantId} is deferred because the enabled project fallback has no activation boundary.",
-                tenantId);
-            return null;
+            throw new FinancialDocumentIssuanceException(
+                $"The enabled project issuer fallback used by tenant '{tenantId}' has no activation boundary.");
         }
 
         try
         {
-            var issuer = DocumentPartySnapshot.Create(
-                options.IssuerName ?? string.Empty,
-                options.IssuerCountryCode ?? string.Empty,
-                options.IssuerAddressLine1,
-                options.IssuerAddressLine2,
-                options.IssuerCity,
-                options.IssuerRegion,
-                options.IssuerPostalCode,
-                options.IssuerEmail,
-                options.IssuerPhone,
-                options.IssuerTaxIdentifier);
-            return new Profile(options.AutomaticIssuanceStartsAtUtc.Value, issuer, options.ExplicitNoTaxApproved);
+            return new Profile(options.AutomaticIssuanceStartsAtUtc.Value, options.CreateIssuer(), options.ExplicitNoTaxApproved);
         }
         catch (ArgumentException)
         {
-            logger.LogError(
-                "Financial-document issuance for tenant {TenantId} is deferred because the project issuer fallback is invalid.",
-                tenantId);
-            return null;
+            throw new FinancialDocumentIssuanceException(
+                $"The project issuer fallback used by tenant '{tenantId}' is invalid.");
         }
     }
 

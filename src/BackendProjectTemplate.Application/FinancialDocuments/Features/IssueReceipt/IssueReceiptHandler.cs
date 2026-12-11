@@ -25,13 +25,14 @@ public sealed class IssueReceiptHandler(
         var series = command.NumberSeries ?? timeProvider.GetUtcNow().Year.ToString(CultureInfo.InvariantCulture);
         FinancialDocumentNumbers.NormalizeSeries(series);
 
-        var evidence = await evidenceLoader.LoadAsync(
+        var loaded = await evidenceLoader.LoadAsync(
             command.TenantId,
             command.BillingAccountId,
             command.PaymentTransactionId,
             cancellationToken);
-        if (evidence is null)
+        if (loaded.Evidence is not { } evidence)
         {
+            logger.LogWarning("Receipt issuance was rejected: {Reason}", loaded.RejectionReason);
             return null;
         }
 

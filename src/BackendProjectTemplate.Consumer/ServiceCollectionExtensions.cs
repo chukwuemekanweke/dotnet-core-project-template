@@ -50,7 +50,12 @@ public static class ServiceCollectionExtensions
         reminderOptions.Validate();
         services.Configure<EmailConfirmationReminderOptions>(configuration.GetSection(EmailConfirmationReminderOptions.SectionName));
         services.Configure<SubscriptionRenewalOptions>(configuration.GetSection(SubscriptionRenewalOptions.SectionName));
+        var issuanceOptions = configuration.GetSection(FinancialDocumentIssuanceOptions.SectionName).Get<FinancialDocumentIssuanceOptions>()
+            ?? new FinancialDocumentIssuanceOptions();
+        issuanceOptions.Validate();
         services.Configure<FinancialDocumentIssuanceOptions>(configuration.GetSection(FinancialDocumentIssuanceOptions.SectionName));
+        services.AddScoped<InvoiceDraftIssuer>();
+        services.AddScoped<SubscriptionRenewalInvoiceIssuer>();
         services.AddScoped<SubscriptionRenewalCharger>();
         services.AddScoped<SubscriptionNotificationRecipients>();
         var upcomingRenewalNoticeOptions = configuration.GetSection(UpcomingRenewalNoticeOptions.SectionName).Get<UpcomingRenewalNoticeOptions>()

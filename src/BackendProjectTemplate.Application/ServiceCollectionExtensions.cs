@@ -53,7 +53,6 @@ using BackendProjectTemplate.Application.FinancialDocuments.Features.IssueReceip
 using BackendProjectTemplate.Application.FinancialDocuments.Features.ReconcileFinancialDocuments;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.SettleInvoice;
 using BackendProjectTemplate.Application.FinancialDocuments.Sources;
-using BackendProjectTemplate.Application.FinancialDocuments.Workflows;
 using BackendProjectTemplate.Application.Kyc.Features.GetAdminKycSummary;
 using BackendProjectTemplate.Application.Kyc.Features.GetAdminKycVerificationDetail;
 using BackendProjectTemplate.Application.Kyc.Features.GetCurrentVerification;
@@ -130,7 +129,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<FinancialDocumentIssuanceContextResolver>();
         services.AddScoped<VerifiedSettlementEvidenceLoader>();
         services.AddScoped<SettleInvoiceHandler>();
-        services.AddScoped<FinancialDocumentWorkflowService>();
         services.AddScoped<FinancialDocumentReconciliationService>();
         services.AddScoped<GetRegistrationAnalyticsHandler>();
         services.AddScoped<ListRegisteredUsersHandler>();

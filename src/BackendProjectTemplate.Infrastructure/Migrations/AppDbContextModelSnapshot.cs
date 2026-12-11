@@ -1013,6 +1013,66 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.ToTable("OutboxMessages", "integration");
                 });
 
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.FinancialDocumentReconciliationRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("LastRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Operation")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RequestCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("Operation", "SourceId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ReconciliationRequests_Operation_Source");
+
+                    b.ToTable("ReconciliationRequests", "financial_documents", t =>
+                        {
+                            t.HasCheckConstraint("CK_ReconciliationRequests_Operation", "\"Operation\" IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_ReconciliationRequests_RequestCount", "\"RequestCount\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4240,6 +4300,15 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Navigation("IpAddress");
 
                     b.Navigation("IpAddressLocation");
+                });
+
+            modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.FinancialDocumentReconciliationRequest", b =>
+                {
+                    b.HasOne("BackendProjectTemplate.Domain.Stakeholders.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.Invoice", b =>

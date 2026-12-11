@@ -19,13 +19,14 @@ public sealed class SettleInvoiceHandler(
 {
     public async Task<SettleInvoiceResult?> HandleAsync(SettleInvoiceCommand command, CancellationToken cancellationToken)
     {
-        var evidence = await evidenceLoader.LoadAsync(
+        var loaded = await evidenceLoader.LoadAsync(
             command.TenantId,
             command.BillingAccountId,
             command.PaymentTransactionId,
             cancellationToken);
-        if (evidence is null)
+        if (loaded.Evidence is not { } evidence)
         {
+            logger.LogWarning("Invoice settlement was rejected: {Reason}", loaded.RejectionReason);
             return null;
         }
 
@@ -57,11 +58,6 @@ public sealed class SettleInvoiceHandler(
                 return new SettleInvoiceResult(committed.Id, true);
             }
 
-            logger.LogWarning(
-                "Settlement of invoice {InvoiceId} by payment {PaymentTransactionId} for tenant {TenantId} lost a concurrent update.",
-                invoice.Id,
-                evidence.PaymentTransactionId,
-                evidence.TenantId);
             throw;
         }
     }

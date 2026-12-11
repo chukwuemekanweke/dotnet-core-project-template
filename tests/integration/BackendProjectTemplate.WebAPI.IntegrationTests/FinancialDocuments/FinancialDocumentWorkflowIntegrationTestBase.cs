@@ -1,20 +1,31 @@
-using BackendProjectTemplate.Application.FinancialDocuments.Workflows;
+extern alias consumer;
+
+using BackendProjectTemplate.Application.FinancialDocuments.Features.IssueInvoice;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.ReconcileFinancialDocuments;
+using BackendProjectTemplate.Application.FinancialDocuments.Sources;
+using BackendProjectTemplate.Contracts.Commands;
+using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Payments;
+using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 using BackendProjectTemplate.Domain.FinancialDocuments.ValueObjects;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Subscriptions;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using BackendProjectTemplate.Infrastructure.Persistence;
+using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
+using Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions;
+using consumer::BackendProjectTemplate.Consumer.FinancialDocuments;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.IntegrationTests.FinancialDocuments;
 
 /// <summary>
-/// Drives <see cref="FinancialDocumentWorkflowService"/> against the real schema: tenant issuer settings are enabled
-/// from a fixed activation boundary, and renewals are built with real subscriptions, periods, recurring
-/// authorizations and attempts so the workflow integrity triggers see the same rows production writes.
+/// Drives the real document consumer handlers (including the message inbox) against the real schema: tenant issuer
+/// settings are enabled from a fixed activation boundary, and renewals are built with real subscriptions, periods,
+/// recurring authorizations and attempts so the workflow integrity triggers see the same rows production writes.
 /// </summary>
 public abstract class FinancialDocumentWorkflowIntegrationTestBase(ContainersFixture fixture)
     : FinancialDocumentIntegrationTestBase(fixture)
@@ -60,26 +71,111 @@ public abstract class FinancialDocumentWorkflowIntegrationTestBase(ContainersFix
             .Where(item => item.TenantId == TenantId)
             .ExecuteDeleteAsync());
 
-    protected async Task ProcessPaymentAsync(Guid paymentId)
+    protected static GenerateFinancialDocumentsForPaymentCommand PaymentCommand(Guid paymentId, Guid tenantId) =>
+        new(paymentId) { TenantId = tenantId };
+
+    protected Task ProcessPaymentAsync(Guid paymentId) => HandleAsync(PaymentCommand(paymentId, TenantId));
+
+    protected Task IssueRenewalInvoiceAsync(Guid renewalId) =>
+        HandleAsync(new IssueSubscriptionRenewalInvoiceCommand(renewalId) { TenantId = TenantId });
+
+    protected Task VoidRenewalInvoiceAsync(Guid renewalId) =>
+        HandleAsync(new VoidSubscriptionRenewalInvoiceCommand(renewalId, "Renewal ended unpaid") { TenantId = TenantId });
+
+    /// <summary>
+    /// Runs the command through its consumer handler exactly as the broker would deliver it, inbox included. Handler
+    /// collaborators that only the Consumer host registers are composed here from the WebAPI host's services.
+    /// </summary>
+    protected async Task HandleAsync(BaseCommand command)
     {
         using var scope = CreateScope();
-        await scope.ServiceProvider.GetRequiredService<FinancialDocumentWorkflowService>()
-            .ProcessPaymentAsync(TenantId, paymentId, CancellationToken.None);
+        var services = scope.ServiceProvider;
+        var messageContext = new TestMessageContext();
+        var draftIssuer = ActivatorUtilities.CreateInstance<InvoiceDraftIssuer>(services);
+        var renewalIssuer = ActivatorUtilities.CreateInstance<SubscriptionRenewalInvoiceIssuer>(services, draftIssuer);
+        switch (command)
+        {
+            case GenerateFinancialDocumentsForPaymentCommand payment:
+                await ActivatorUtilities
+                    .CreateInstance<GenerateFinancialDocumentsForPaymentHandler>(services, messageContext, draftIssuer, renewalIssuer)
+                    .HandleAsync(payment, CancellationToken.None);
+                break;
+            case IssueSubscriptionRenewalInvoiceCommand issue:
+                await ActivatorUtilities
+                    .CreateInstance<IssueSubscriptionRenewalInvoiceHandler>(services, messageContext, renewalIssuer)
+                    .HandleAsync(issue, CancellationToken.None);
+                break;
+            case VoidSubscriptionRenewalInvoiceCommand @void:
+                await ActivatorUtilities
+                    .CreateInstance<VoidSubscriptionRenewalInvoiceHandler>(services, messageContext)
+                    .HandleAsync(@void, CancellationToken.None);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(command), command.GetType().Name, "Not a financial-document command.");
+        }
     }
 
-    protected async Task IssueRenewalInvoiceAsync(Guid renewalId)
+    /// <summary>
+    /// Asserts the command is dead-lettered (non-transient) and was not recorded as handled, so a replay after
+    /// remediation is still processed.
+    /// </summary>
+    protected async Task<CannotProcessMessageNonTransientException> ShouldDeadLetterAsync(BaseCommand command)
     {
-        using var scope = CreateScope();
-        await scope.ServiceProvider.GetRequiredService<FinancialDocumentWorkflowService>()
-            .IssueRenewalInvoiceAsync(TenantId, renewalId, CancellationToken.None);
+        var exception = await Should.ThrowAsync<CannotProcessMessageNonTransientException>(() => HandleAsync(command));
+        (await IsInInboxAsync(command)).ShouldBeFalse();
+        return exception;
     }
 
-    protected async Task VoidRenewalInvoiceAsync(Guid renewalId)
+    protected Task<bool> IsInInboxAsync(BaseCommand command) =>
+        QueryAsync(dbContext => dbContext.MessageInboxes.AnyAsync(item => item.MessageId == command.MessageId));
+
+    protected async Task ReconcileAsync(
+        int maxRequests = 5,
+        TimeSpan? recheckDelay = null,
+        int batchSize = 500)
     {
         using var scope = CreateScope();
-        await scope.ServiceProvider.GetRequiredService<FinancialDocumentWorkflowService>()
-            .VoidRenewalInvoiceAsync(TenantId, renewalId, "Renewal ended unpaid", CancellationToken.None);
+        await scope.ServiceProvider.GetRequiredService<FinancialDocumentReconciliationService>().HandleAsync(
+            new FinancialDocumentReconciliationPolicy(
+                TimeSpan.FromDays(1),
+                TimeSpan.Zero,
+                recheckDelay ?? TimeSpan.Zero,
+                maxRequests,
+                batchSize),
+            CancellationToken.None);
     }
+
+    protected Task<Guid> CreateRenewalDraftAsync(Guid renewalId) =>
+        CreateDraftAsync(
+            new InvoiceSourceRequest(
+                TenantId,
+                StakeholderAccountId,
+                NairaId,
+                FinancialDocumentSourceType.SubscriptionRenewal,
+                null,
+                null,
+                renewalId),
+            PlanPriceMajorUnits);
+
+    /// <summary>Issues a draft through the application handler, optionally settling it in the same transaction.</summary>
+    protected async Task IssueDraftAsync(Guid invoiceId, DateTimeOffset dueAtUtc, Guid? settlementPaymentId = null)
+    {
+        using var scope = CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<IssueInvoiceHandler>().HandleAsync(
+            new IssueInvoiceCommand(TenantId, invoiceId, dueAtUtc, SettlementPaymentTransactionId: settlementPaymentId),
+            CancellationToken.None)).ShouldNotBeNull();
+    }
+
+    protected Task VoidInvoiceAsync(Guid invoiceId) =>
+        ExecuteAsync(async dbContext =>
+        {
+            var invoice = await dbContext.Invoices.Include(item => item.Lines).SingleAsync(item => item.Id == invoiceId);
+            invoice.Void("Voided by an operator", "test:operator", DateTimeOffset.UtcNow);
+            await dbContext.SaveChangesAsync();
+        });
+
+    protected Task ExecuteSqlAsync(FormattableString sql) =>
+        ExecuteAsync(dbContext => dbContext.Database.ExecuteSqlInterpolatedAsync(sql));
 
     protected Task<List<Invoice>> InvoicesForPurchaseAsync(Guid purchaseId) =>
         QueryAsync(dbContext => dbContext.Invoices.IgnoreQueryFilters().AsNoTracking()
@@ -142,7 +238,12 @@ public abstract class FinancialDocumentWorkflowIntegrationTestBase(ContainersFix
         var renewal = SubscriptionRenewal.Create(subscription, period, period.PeriodEndUtc.AddDays(-3), TimeSpan.FromDays(7));
         dbContext.AddRange(subscription, initialPayment, purchase, authorization, renewal);
         await dbContext.SaveChangesAsync();
-        return new RenewalSetup(renewal.Id, authorization.Id, renewal.CollectionDeadlineUtc!.Value, renewal.ExpectedPrice);
+        return new RenewalSetup(
+            renewal.Id,
+            subscription.Id,
+            authorization.Id,
+            renewal.CollectionDeadlineUtc!.Value,
+            renewal.ExpectedPrice);
     }
 
     /// <summary>Starts a renewal attempt with its own payment and records its outcome on both records.</summary>
@@ -188,7 +289,7 @@ public abstract class FinancialDocumentWorkflowIntegrationTestBase(ContainersFix
             await dbContext.SaveChangesAsync();
         });
 
-    private PaymentTransaction NewSubscriptionPayment(decimal amount) =>
+    protected PaymentTransaction NewSubscriptionPayment(decimal amount) =>
         PaymentTransaction.Create(
             Guid.CreateVersion7().ToString("N"),
             PaymentIntent.Subscription,
@@ -200,5 +301,22 @@ public abstract class FinancialDocumentWorkflowIntegrationTestBase(ContainersFix
             StakeholderId,
             TenantId);
 
-    protected sealed record RenewalSetup(Guid RenewalId, Guid AuthorizationId, DateTimeOffset CollectionDeadlineUtc, decimal Price);
+    protected sealed record RenewalSetup(
+        Guid RenewalId,
+        Guid SubscriptionId,
+        Guid AuthorizationId,
+        DateTimeOffset CollectionDeadlineUtc,
+        decimal Price);
+
+    private sealed class TestMessageContext : IMessageContext
+    {
+        public IReadOnlyDictionary<string, object?> Headers { get; } = new Dictionary<string, object?>();
+        public string? MessageType => null;
+        public Guid? MessageId => null;
+        public string? CorrelationId { get; } = Guid.CreateVersion7().ToString("N");
+        public string? CausationId => null;
+        public string? ParentOperationId => null;
+
+        public string? GetHeader(string key) => null;
+    }
 }

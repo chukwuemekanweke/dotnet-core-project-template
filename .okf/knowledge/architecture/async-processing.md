@@ -41,6 +41,13 @@ status: stable
   and the outbox, inbox and notification log validate the same invariant at their creation boundaries; do not
   bypass these guards or derive message IDs with another UUID version.
 - Consumer handlers must be idempotent-safe against redelivery (see the message inbox pattern already used) and must mark their `Activity` as errored on failure — see [[observability]].
+- A handler must never log a failure and return normally: `BaseMessageHandler` writes the inbox entry only on
+  normal completion, and returning acknowledges the message. Broker semantics of
+  `Chidelu.Integration.Messaging.RabbitMQ`: `CannotProcessMessageNonTransientException` (and deserialization
+  failures) are nacked without requeue (dead-lettered at once) — use it for permanent data/config failures;
+  `FailedToProcessMessageException` is also dropped without retry, so never use it for retryable work; any other
+  exception is requeued until the quorum queue's delivery limit, then dead-lettered. Keep the broker exceptions in
+  the Consumer: translate Application/Domain exceptions at the handler boundary.
 
 - All RabbitMQ names are scoped by the hosting environment (`DOTNET_ENVIRONMENT`/`ASPNETCORE_ENVIRONMENT`,
   lower-cased) through `Infrastructure.Messaging.RabbitMqTopology`: exchanges are

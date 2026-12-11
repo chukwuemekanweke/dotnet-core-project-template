@@ -205,7 +205,7 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
     protected Task<int> CountReceiptsAsync(Guid paymentId) =>
         QueryAsync(dbContext => dbContext.Receipts.IgnoreQueryFilters().CountAsync(item => item.PaymentTransactionId == paymentId));
 
-    private async Task<Guid> CreateDraftAsync(InvoiceSourceRequest request, decimal unitAmount)
+    protected async Task<Guid> CreateDraftAsync(InvoiceSourceRequest request, decimal unitAmount)
     {
         using var scope = CreateScope();
         var verification = await scope.ServiceProvider.GetRequiredService<InvoiceSourceVerifier>()
@@ -322,6 +322,7 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         }
 
         await dbContext.TenantFinancialDocumentSettings.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
+        await dbContext.FinancialDocumentReconciliationRequests.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
         var renewalIds = await dbContext.SubscriptionRenewals.Where(item => tenantIds.Contains(item.TenantId)).Select(item => item.Id).ToListAsync();
         await dbContext.SubscriptionRenewalAttempts.Where(item => renewalIds.Contains(item.RenewalId)).ExecuteDeleteAsync();
         await dbContext.SubscriptionRenewals.Where(item => renewalIds.Contains(item.Id)).ExecuteDeleteAsync();

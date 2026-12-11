@@ -84,23 +84,102 @@ Owner reads are expected at `GET /api/v1/invoices`, `GET /api/v1/invoices/{id}`,
 
 ## BE-DOC-02 automatic workflow integration
 
-`FinancialDocumentWorkflowService` (Application) owns every automatic document. Consumer handlers call it for three outbox commands, each sent only after the business change commits:
+Three Consumer handlers own the automatic documents. Each orchestrates its own workflow with the Application
+handlers (`IssueInvoiceHandler`, `SettleInvoiceHandler`, `IssueReceiptHandler`), `VerifiedSettlementEvidenceLoader`
+and `FinancialDocumentIssuanceContextResolver`; two narrow Consumer helpers are shared: `InvoiceDraftIssuer` (draft
+creation and issuance with race recovery) and `SubscriptionRenewalInvoiceIssuer` (the renewal invoice rules used by
+both the renewal and the payment handler). Each command is sent through the outbox only after the business change
+commits:
 
 | Command | Sent by | Effect |
 |---|---|---|
-| `GenerateFinancialDocumentsForPaymentCommand` | Successful subscription payment confirmation; wallet credit after it commits | Initial purchase: create, issue and settle the invoice atomically, then the receipt. Renewal payment: issue or settle the renewal invoice, then the receipt. Wallet top-up: receipt only. |
+| `GenerateFinancialDocumentsForPaymentCommand` | Successful subscription payment confirmation; wallet credit after it commits | Initial purchase: create the invoice, issue and settle it atomically, then the receipt. Renewal payment: issue or settle the renewal invoice, then the receipt. Wallet top-up: receipt only. |
 | `IssueSubscriptionRenewalInvoiceCommand` | Renewal creation | Issue the renewal invoice while collection is open. |
 | `VoidSubscriptionRenewalInvoiceCommand` | Exhaustion, cancellation, expiry | Void the unpaid renewal invoice once the obligation is extinguished. |
 
-Each document step commits on its own. A failure never rolls back the payment, wallet credit, activation or renewal, and redelivery picks up where the previous attempt stopped. Source unique indexes and the receipt-per-payment index make concurrent workers converge on one invoice and one receipt; numbers are only allocated inside the transaction that issues.
+Each document step commits on its own. A failure never rolls back the payment, wallet credit, activation or renewal,
+and redelivery picks up where the previous attempt stopped: every step first reloads committed state (an existing
+draft is issued, an issued invoice is settled, an existing receipt is checked and kept). Source unique indexes and the
+receipt-per-payment index make concurrent workers converge on one invoice and one receipt; the loser of a race
+discards its change, reloads the winner and continues. Numbers are only allocated inside the transaction that issues.
 
-**Initial purchases.** Only a `Succeeded` payment is documented; pending, failed, expired and underpaid payments get nothing. The invoice states the plan bought, not that the subscription was activated, and activation failure does not suppress it. `DueAtUtc` is the payment's original `ExpiresAtUtc`. When processing happens after that deadline, the invoice is issued with the original due date and settled in the same transaction; `IssuedAtUtc` is never backdated. The aggregate and the workflow trigger both require the settling payment to belong to the invoice's own source and to have completed no later than issuance.
+### Failure policy
 
-**Renewals.** `SubscriptionRenewal.CollectionDeadlineUtc` (target period start plus the grace period, persisted when the renewal is created) is the invoice due date and never changes with later configuration. It is also when collection stops: a retry past it exhausts the renewal and expiry is scheduled at it. The invoice is issued when charging begins and needs no saved authorization. Multiple attempts produce one invoice; only the succeeded attempt's payment settles it and gets a receipt. If a payment surfaces before the invoice, the invoice is issued and settled atomically. No invoice is started once collection has ended unpaid. A renewal invoice is voided only when the renewal is Exhausted or Cancelled with no succeeded and no unresolved attempt; a paid invoice is never voided. A payment that succeeds after its invoice was voided is logged as an error for manual reconciliation: no reopening, second invoice, receipt or refund.
+A handler either completes, reaches a documented no-op, or throws. Nothing is logged and acknowledged as if it had
+worked; the inbox entry is written only when the handler completes.
 
-**Wallet funding.** Never invoiced. A receipt is issued only after a `WalletFunding` credit for the exact payment amount and currency has committed into a wallet owned by the paying stakeholder in the same tenant; successful payment alone is not enough.
+| Outcome | Exception | Broker behaviour |
+|---|---|---|
+| Permanent: data or configuration that redelivery cannot fix | `CannotProcessMessageNonTransientException` (message carries tenant, source and payment ids only) | Dead-lettered immediately, no inbox entry; replay from the DLQ after remediation |
+| Transient: concurrency conflicts, database or broker errors, a lost race that has not converged yet | Propagates unchanged | Requeued up to the queue delivery limit, then dead-lettered |
+| Cancellation | `OperationCanceledException` propagates | Requeued |
 
-**Configuration.** `FinancialDocumentIssuanceContextResolver` uses a tenant's `TenantSettings` row when one exists, including an explicit disable, which is never bypassed by the project fallback. Without a row it uses the `FinancialDocuments:Issuance` project section, which is disabled in checked-in configuration and contains no invented legal identity. Both require an enabled flag, `AutomaticIssuanceStartsAtUtc`, a valid issuer (two-letter country code) and `ExplicitNoTaxApproved`; the issuer and tax policy always come from one profile. Operations created before the activation instant are historical and are never documented automatically. Missing or invalid configuration defers issuance and logs without addresses, tax ids or payloads.
+Application and Domain stay broker-agnostic: the resolver throws `FinancialDocumentIssuanceException` and the Consumer
+helper `FinancialDocumentMessageFailures` maps it, `InvoiceSettlementConflictException`,
+`FinancialDocumentImmutabilityException` and `AggregateStateException` to the non-transient exception.
+`FailedToProcessMessageException` is not used, because the library drops it to the DLQ without retry.
+
+Dead-lettered (non-transient):
+
+- Payment not found in the tenant, not `Succeeded` (other than an underpaid wallet top-up), or `Succeeded` without a
+  completion timestamp; an unsupported payment intent.
+- A subscription payment that is neither the purchase's payment nor a renewal attempt's payment in the same tenant;
+  a purchase without its original `ExpiresAtUtc`.
+- A renewal that is missing or in another tenant (issue and void commands); a renewal subscription without an
+  authoritative payer identity.
+- A wallet payment without a stakeholder billing account, without a committed credit, or whose credit is not an
+  exact `WalletFunding` credit into the payer's wallet.
+- Enabled issuance with no approved tax policy, an invalid issuer, a project fallback without an activation boundary,
+  a missing billing account, a missing or foreign recipient, or an invalid recipient snapshot.
+- An invoice already paid by another payment, or voided before its payment succeeded (manual reconciliation; no
+  reopening, second invoice, receipt or refund).
+- An existing receipt that disagrees with the verified evidence.
+
+Legitimate no-ops (acknowledged, inbox entry written): issuance disabled for the tenant (an explicit tenant opt-out
+is never bypassed by the project fallback) or with no tenant row and the fallback off; operations before the
+activation boundary; an underpaid wallet top-up (documented when its credit is, which only happens for the credited
+amount after settlement); a non-billable renewal (`ExpectedPrice` 0) or one without a persisted collection deadline;
+a renewal whose collection ended unpaid or whose obligation is extinguished; duplicate messages and documents that
+already exist; and, for voids, a renewal not yet extinguished, no invoice, or an invoice already Void or Paid.
+
+### Business rules
+
+**Initial purchases.** Only a `Succeeded` payment is documented. The invoice states the plan bought, not that the
+subscription was activated, and activation failure does not suppress it. `DueAtUtc` is the payment's original
+`ExpiresAtUtc`. When processing happens after that deadline, the invoice is issued with the original due date and
+settled in the same transaction; `IssuedAtUtc` is never backdated. The aggregate and the workflow trigger both require
+the settling payment to belong to the invoice's own source and to have completed no later than issuance.
+
+**Renewals.** `SubscriptionRenewal.CollectionDeadlineUtc` (target period start plus the grace period, persisted when
+the renewal is created) is the invoice due date and never changes with later configuration. The invoice is issued when
+charging begins and needs no saved authorization. Multiple attempts produce one invoice; only the succeeded attempt's
+payment settles it and gets a receipt. If a payment surfaces before the invoice, the invoice is issued and settled
+atomically. No invoice is started once collection has ended unpaid. A renewal invoice is voided only when the renewal
+is Exhausted or Cancelled with no succeeded and no unresolved attempt; a paid invoice is never voided. The database
+enforces the void rule too: `TR_FinancialDocuments_RenewalInvoiceVoids` rejects voiding a renewal invoice while the
+renewal has a pending, processing, succeeded or awaiting-reconciliation attempt.
+
+**Wallet funding.** Never invoiced. A receipt is issued only after a `WalletFunding` credit for the exact payment
+amount and currency has committed into a wallet owned by the paying stakeholder in the same tenant; successful payment
+alone is not enough.
+
+**Activation.** Wallet and purchase documents use the payment's creation time against the activation boundary; every
+renewal document (invoice, settlement, receipt, void) uses the renewal's creation time, so a renewal created before
+the boundary is never partly documented. Reconciliation applies the same rule.
+
+**Receipts are immutable.** A receipt that already exists is never rewritten: not after a configuration or issuer
+change, and not to link an invoice. If a receipt was issued before its invoice (receipt-first, for example after an
+interrupted run), its `RelatedInvoiceId` stays null; the payment, purchase or renewal is the durable relation.
+
+### Configuration
+
+`FinancialDocumentIssuanceContextResolver` uses a tenant's `TenantSettings` row when one exists. Without a row it uses
+the `FinancialDocuments:Issuance` project section, which is disabled in checked-in configuration and contains no
+invented legal identity. The resolver returns `Disabled` or `BeforeActivationBoundary` as exclusions and throws for
+any configuration or data that makes an eligible operation impossible to document; the issuer and tax policy always
+come from one profile. Both the Consumer and Jobs hosts bind and validate the same section at startup
+(`FinancialDocumentIssuanceOptions.Validate`), so an enabled fallback without `AutomaticIssuanceStartsAtUtc`,
+`ExplicitNoTaxApproved` or a valid issuer stops the host. Deployments must give both hosts identical values.
 
 ```json
 "FinancialDocuments": {
@@ -114,13 +193,74 @@ Each document step commits on its own. A failure never rolls back the payment, w
 }
 ```
 
-**Reconciliation.** The Jobs host runs `FinancialDocumentReconciliationProcessor` (`Jobs:FinancialDocuments:Reconciliation`: `Enabled`, `BatchSize`, `PollInterval`, `SettleDelay`, `LookBack`). Each pass selects eligible payments and renewals still missing documents inside the look-back window, respecting each tenant's activation boundary, and re-sends the same commands. It never creates documents itself, so it is idempotent and recovers requests that were deferred by missing configuration or dropped.
+### Reconciliation
 
-**Events.** `InvoiceIssued` (invoice id, public number, source type and id, billing account, settling payment when issued already paid) and `ReceiptIssued` (receipt id, public number, payment, billing account, related invoice) are written to the outbox in the issuing transaction. They carry identifiers only, never party snapshots or provider payloads.
+The Jobs host runs `FinancialDocumentReconciliationProcessor`. Every value of
+`Jobs:FinancialDocuments:Reconciliation` is required (no code defaults) and validated at startup: `Enabled`,
+`BatchSize` > 0, `PollInterval` > 0, `LookBack` > 0, `0 <= SettleDelay < LookBack`, `RecheckDelay` > 0 and
+`MaxRequests` > 0.
 
-**Overdue.** No workflow marks invoices Overdue or sends overdue notifications. The Trello card's earlier mention of overdue handling is superseded by this decision; the `Overdue` status stays available for a future, separately approved process.
+Each pass re-sends the same commands for operations inside the look-back window, past the settle delay and after
+their activation boundary, whose outcome is incomplete:
 
-**Known limits.** Overpayment is not detected because settlement compares the recorded payment amount. A draft created in one step and issued in the next can be stranded by a crash; redelivery or reconciliation issues it later.
+- succeeded wallet payments with an exact credit and no receipt;
+- succeeded purchase payments with no invoice, only a draft, an issued but unsettled invoice, or no receipt;
+- succeeded renewal payments whose renewal invoice is not settled by them, or that have no receipt;
+- billable renewals still in collection with no invoice or only a draft;
+- unvoided invoices of extinguished renewals with no succeeded or unresolved attempt.
+
+Payments against a voided invoice and wallet payments whose credit cannot satisfy a receipt are not selected; they
+need manual recovery. Reconciliation never creates documents itself.
+
+`financial_documents."ReconciliationRequests"` (one row per operation and source) records how often and when each
+operation was requested. An operation requested within `RecheckDelay` is in flight and skipped; one requested
+`MaxRequests` times is suppressed and logged once as a warning. Skipped operations are filtered before the batch limit,
+so a permanently failing operation never starves newer ones. Each request carries a fresh message id, so a
+dead-lettered earlier attempt does not dedupe it.
+
+Manual recovery, after fixing the cause (configuration, data):
+
+```sql
+-- Re-arm one operation (or delete the row); the next pass requests it again.
+UPDATE financial_documents."ReconciliationRequests" SET "RequestCount" = 0
+WHERE "Operation" = 1 AND "SourceId" = '<payment id>';  -- 1 payment documents, 2 renewal invoice, 3 renewal void
+```
+
+Alternatively replay the dead-lettered message. An operation older than `LookBack` is no longer selected; recover it by
+replaying its message or by temporarily widening `LookBack` after resetting its row. Reconciliation is not a
+backfill: operations before the activation boundary are never selected.
+
+### Pre-deployment check
+
+The `IntegrateFinancialDocumentWorkflows` migration rebuilds `UX_Invoices_Tenant_SubscriptionPurchase_NotVoid` so a
+purchase has at most one invoice in any status, soft-deleted rows included (a voided purchase invoice is never
+replaced). Before deploying, confirm no purchase already has more than one invoice (for example a void and a live
+one); the migration fails otherwise. The query only reads:
+
+```sql
+SELECT "TenantId", "SubscriptionPurchaseId", count(*), array_agg("Id"), array_agg("Status")
+FROM financial_documents."Invoices"
+WHERE "SubscriptionPurchaseId" IS NOT NULL
+GROUP BY 1, 2
+HAVING count(*) > 1;
+```
+
+Any rows found need a manual decision before deployment; the migration does not modify data.
+
+### Other decisions
+
+**Events.** `InvoiceIssued` (invoice id, public number, source type and id, billing account, settling payment when
+issued already paid) and `ReceiptIssued` (receipt id, public number, payment, billing account, related invoice) are
+written to the outbox in the issuing transaction. They carry identifiers only, never party snapshots or provider
+payloads.
+
+**Overdue.** No workflow marks invoices Overdue or sends overdue notifications. The Trello card's earlier mention of
+overdue handling is superseded by this decision; the `Overdue` status stays available for a future, separately
+approved process.
+
+**Known limits.** Overpayment is not detected because settlement compares the recorded payment amount. Logging is
+limited to the reconciliation summary, suppression warnings and evidence rejections; failure details travel with the
+dead-lettered message.
 
 ## Deferred integration
 
