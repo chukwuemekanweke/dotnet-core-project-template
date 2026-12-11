@@ -29,6 +29,12 @@ public sealed class When_ResolvingRolePermissionMappings_Should
         support.ShouldNotContain(ApplicationPermissions.Payments.AnalyticsRead);
         support.ShouldNotContain(ApplicationPermissions.Users.AnalyticsRead);
         compliance.ShouldNotContain(ApplicationPermissions.Payments.AnalyticsRead);
+
+        // Invoice and receipt reads are granted to finance and support, never to compliance.
+        finance.ShouldContain(ApplicationPermissions.FinancialDocuments.Read);
+        support.ShouldContain(ApplicationPermissions.FinancialDocuments.Read);
+        administrator.ShouldContain(ApplicationPermissions.FinancialDocuments.Read);
+        compliance.ShouldNotContain(ApplicationPermissions.FinancialDocuments.Read);
         compliance.ShouldNotContain(ApplicationPermissions.Users.AnalyticsRead);
         finance.ShouldNotContain(ApplicationPermissions.Users.AnalyticsRead);
 

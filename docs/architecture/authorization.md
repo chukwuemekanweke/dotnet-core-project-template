@@ -27,6 +27,7 @@ source-controlled mapping:
 | `providers.manage` | Yes | No | No | No |
 | `audit.read` | Yes | No | No | No |
 | `audit.export` | Yes | No | No | No |
+| `financial-documents.read` | Yes | No | Yes | Yes |
 
 `payments.manage` is separate from `payments.read`; a read capability never authorizes payment-provider
 activation. `PaymentProvidersController` therefore applies its policies per action: listing requires

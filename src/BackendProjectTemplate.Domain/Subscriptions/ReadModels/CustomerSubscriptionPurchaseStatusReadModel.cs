@@ -19,4 +19,9 @@ public sealed record CustomerSubscriptionPurchaseStatusReadModel(
     SubscriptionStatus SubscriptionStatus,
     DateTimeOffset? CurrentPeriodEndUtc,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    Guid? PaymentTransactionId = null,
+    Guid? InvoiceId = null,
+    string? InvoiceNumber = null,
+    Guid? ReceiptId = null,
+    string? ReceiptNumber = null);

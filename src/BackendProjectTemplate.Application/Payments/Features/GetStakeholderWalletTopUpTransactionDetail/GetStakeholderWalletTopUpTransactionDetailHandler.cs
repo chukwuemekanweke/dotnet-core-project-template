@@ -34,6 +34,8 @@ public sealed class GetStakeholderWalletTopUpTransactionDetailHandler(
                 transaction.CurrencyCode,
                 transaction.PaymentMethodType.ToString(),
                 transaction.PaymentProviderName,
-                transaction.Timestamp));
+                transaction.Timestamp,
+                transaction.ReceiptId,
+                transaction.ReceiptNumber));
     }
 }

@@ -78,9 +78,9 @@ Existing renewals keep a null deadline and never receive an automatic invoice. T
 
 Future endpoints must build issuer and recipient snapshots from authoritative records (tenant issuer profile, `BillingAccount` owner), never from client-supplied names, addresses or tax identifiers. Include only document-relevant fields. Read contracts must be owner/admin scoped and must not expose provider payloads or internal exceptions. Retention and erasure rules need legal approval; routine soft deletion never erases issued evidence.
 
-## Planned API contract (not exposed by BE-DOC-01)
+## Read API contract (BE-DOC-03)
 
-Owner reads are expected at `GET /api/v1/invoices`, `GET /api/v1/invoices/{id}`, `GET /api/v1/receipts`, and `GET /api/v1/receipts/{id}`, and administrative routes under `/api/v1/admin/invoices` and `/api/v1/admin/receipts`. Responses should include id, public number, type/status, version, currency code, `amountUnit: "major"`, exponent, decimal amounts, UTC dates, minimized snapshots, lines (or the receipt description) and safe typed source references, using the RFC 9457 error contract with distinct stable codes for conflict, tenant mismatch, invalid transition, money mismatch and concurrency. Action requests never accept a payment status as truth.
+Implemented; see [financial-documents-api.md](financial-documents-api.md) for the frontend contract. The original plan read: owner reads are expected at `GET /api/v1/invoices`, `GET /api/v1/invoices/{id}`, `GET /api/v1/receipts`, and `GET /api/v1/receipts/{id}`, and administrative routes under `/api/v1/admin/invoices` and `/api/v1/admin/receipts`. Responses should include id, public number, type/status, version, currency code, `amountUnit: "major"`, exponent, decimal amounts, UTC dates, minimized snapshots, lines (or the receipt description) and safe typed source references, using the RFC 9457 error contract with distinct stable codes for conflict, tenant mismatch, invalid transition, money mismatch and concurrency. Action requests never accept a payment status as truth.
 
 ## BE-DOC-02 automatic workflow integration
 
@@ -264,7 +264,7 @@ dead-lettered message.
 
 ## Deferred integration
 
-Public/admin endpoints, historical backfill, PDF/download/email delivery, jurisdictional tax calculation, partial
+Customer-initiated invoice payment (see the read API document), admin summary totals, historical backfill, PDF/download/email delivery, jurisdictional tax calculation, partial
 settlement, refunds, reversals, chargebacks, credit notes, external-operation issuance and general accounting remain
 out of scope.
 

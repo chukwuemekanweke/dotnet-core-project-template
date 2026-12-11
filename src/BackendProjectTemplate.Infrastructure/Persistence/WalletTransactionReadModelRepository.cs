@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Contracts.Payments;
+using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.Payments.ReadModels;
 using Microsoft.EntityFrameworkCore;
 
@@ -87,7 +88,21 @@ public sealed class WalletTransactionReadModelRepository(AppReadDbContext dbCont
                 currency.CurrencyCode,
                 paymentTransaction.PaymentMethodType,
                 paymentProvider.ProviderName,
-                walletTransaction.CreatedAtUtc))
+                walletTransaction.CreatedAtUtc,
+                dbContext.Receipts
+                    .Where(receipt =>
+                        receipt.TenantId == paymentTransaction.TenantId &&
+                        receipt.PaymentTransactionId == paymentTransaction.Id &&
+                        receipt.IssuancePurpose == ReceiptIssuancePurpose.OriginalVerifiedPayment)
+                    .Select(receipt => (Guid?)receipt.Id)
+                    .FirstOrDefault(),
+                dbContext.Receipts
+                    .Where(receipt =>
+                        receipt.TenantId == paymentTransaction.TenantId &&
+                        receipt.PaymentTransactionId == paymentTransaction.Id &&
+                        receipt.IssuancePurpose == ReceiptIssuancePurpose.OriginalVerifiedPayment)
+                    .Select(receipt => receipt.PublicNumber)
+                    .FirstOrDefault()))
             .FirstOrDefaultAsync(cancellationToken);
     }                                                                   
 }

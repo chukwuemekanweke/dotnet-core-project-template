@@ -15,4 +15,8 @@ public sealed record CustomerBillingHistoryItemReadModel(
     string PaymentProviderName,
     DateTimeOffset? PaidAtUtc,
     string MerchantReference,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    Guid? InvoiceId = null,
+    string? InvoiceNumber = null,
+    Guid? ReceiptId = null,
+    string? ReceiptNumber = null);

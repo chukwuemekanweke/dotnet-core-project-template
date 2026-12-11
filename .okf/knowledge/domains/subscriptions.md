@@ -298,7 +298,12 @@ plan's currency, the actor's active country/currency mapping, enabled subscripti
 providers; recurring capability is reported separately from initial-payment eligibility. Purchase status joins
 payment settlement, purchase fulfillment and subscription lifecycle into a read-only normalized status without
 adding domain states, and returns 404 outside the selected BillingAccount ownership context. Billing history
-combines initial-purchase and renewal-attempt payments and applies the same ownership isolation.
+combines initial-purchase and renewal-attempt payments and applies the same ownership isolation. Both queries
+also require the stakeholder to persist in the billing account's tenant, because `X-Tenant-Id` is client-supplied
+(purchase, current-subscription and cancellation for tenant-owned accounts do not yet check this). Both return
+nullable `invoiceId/invoiceNumber/receiptId/receiptNumber` of issued documents only (null until issued; a failed
+renewal attempt references its renewal invoice but no receipt). Billing-history `amount` stays in minor units, unlike
+financial-document read contracts (decimal major units).
 
 `GET /subscriptions/current` retains 404 for no pending/active subscription and now returns currency code, a
 read-model `LifecycleStatus` (`PastDue` when an active entitlement crossed its paid boundary with a non-terminal

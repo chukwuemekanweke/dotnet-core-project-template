@@ -49,7 +49,11 @@ public sealed class GetSubscriptionPurchaseStatusHandler(ICustomerSubscriptionRe
             purchase.FulfilledAtUtc,
             purchase.FulfillmentBlockedAtUtc,
             purchase.FulfillmentBlockedReason,
-            purchase.CurrentPeriodEndUtc);
+            purchase.CurrentPeriodEndUtc,
+            purchase.InvoiceId,
+            purchase.InvoiceNumber,
+            purchase.ReceiptId,
+            purchase.ReceiptNumber);
     }
 
     private static string GetStatus(CustomerSubscriptionPurchaseStatusReadModel purchase)

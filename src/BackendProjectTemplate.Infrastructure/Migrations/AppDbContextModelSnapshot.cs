@@ -1215,6 +1215,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.HasIndex("CurrencyId");
 
+                    b.HasIndex("IssuedAtUtc", "Id")
+                        .HasDatabaseName("IX_Invoices_IssuedAtUtc_Id");
+
                     b.HasIndex("TenantId", "PublicNumber")
                         .IsUnique()
                         .HasDatabaseName("UX_Invoices_Tenant_PublicNumber")
@@ -1238,6 +1241,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.HasIndex("TenantId", "BillingAccountId", "BillingAccountOwnerType");
 
                     b.HasIndex("TenantId", "BillingAccountId", "CreatedAtUtc");
+
+                    b.HasIndex("TenantId", "BillingAccountId", "IssuedAtUtc")
+                        .HasDatabaseName("IX_Invoices_TenantId_BillingAccountId_IssuedAtUtc");
 
                     b.HasIndex("TenantId", "NumberSeries", "NumberSequence")
                         .IsUnique()
@@ -1455,6 +1461,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.HasIndex("CurrencyId");
 
+                    b.HasIndex("IssuedAtUtc", "Id")
+                        .HasDatabaseName("IX_Receipts_IssuedAtUtc_Id");
+
                     b.HasIndex("TenantId", "PaymentTransactionId")
                         .IsUnique()
                         .HasDatabaseName("UX_Receipts_Tenant_OriginalPayment")
@@ -1465,6 +1474,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasDatabaseName("UX_Receipts_Tenant_PublicNumber");
 
                     b.HasIndex("TenantId", "BillingAccountId", "BillingAccountOwnerType");
+
+                    b.HasIndex("TenantId", "BillingAccountId", "IssuedAtUtc")
+                        .HasDatabaseName("IX_Receipts_TenantId_BillingAccountId_IssuedAtUtc");
 
                     b.HasIndex("TenantId", "NumberSeries", "NumberSequence")
                         .IsUnique();

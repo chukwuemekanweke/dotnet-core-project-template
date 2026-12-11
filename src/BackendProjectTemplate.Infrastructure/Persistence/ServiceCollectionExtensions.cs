@@ -85,6 +85,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IActiveUserAnalyticsReadModelRepository, ActiveUserAnalyticsReadModelRepository>();
         services.AddScoped<IAdministrativeAuditReadModelRepository, AdministrativeAuditReadModelRepository>();
         services.AddScoped<IFinancialDocumentReconciliationReadModelRepository, FinancialDocumentReconciliationReadModelRepository>();
+        services.AddScoped<IFinancialDocumentReadModelRepository, FinancialDocumentReadModelRepository>();
 
         return services;
     }

@@ -7,10 +7,11 @@ namespace BackendProjectTemplate.Infrastructure.Persistence;
 public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbContext)
     : ICustomerSubscriptionReadModelRepository
 {
-    public Task<CustomerSubscriptionPurchaseStatusReadModel?> GetPurchaseStatusAsync(
+    public async Task<CustomerSubscriptionPurchaseStatusReadModel?> GetPurchaseStatusAsync(
         CustomerSubscriptionPurchaseStatusRequest request,
-        CancellationToken cancellationToken) =>
-        (
+        CancellationToken cancellationToken)
+    {
+        var purchaseStatus = await (
             from purchase in dbContext.SubscriptionPurchases.AsNoTracking()
             join account in dbContext.BillingAccounts.AsNoTracking()
                 on new { purchase.TenantId, Id = purchase.BillingAccountId }
@@ -19,10 +20,12 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
             join payment in dbContext.PaymentTransactions.AsNoTracking() on purchase.PaymentTransactionId equals payment.Id
             join provider in dbContext.PaymentProviders.AsNoTracking() on payment.PaymentProviderId equals provider.Id
             join currency in dbContext.Currencies.AsNoTracking() on payment.CurrencyId equals currency.Id
+            // X-Tenant-Id is not proof of membership: the stakeholder must itself be persisted in the account's tenant.
             where purchase.Id == request.PurchaseId &&
                 purchase.TenantId == request.TenantId &&
                 account.OwnerType == request.BillingAccountOwnerType &&
-                (account.OwnerType == BillingAccountOwnerType.Tenant || account.StakeholderId == request.StakeholderId)
+                (account.OwnerType == BillingAccountOwnerType.Tenant || account.StakeholderId == request.StakeholderId) &&
+                dbContext.Stakeholders.Any(stakeholder => stakeholder.Id == request.StakeholderId && stakeholder.TenantId == account.TenantId)
             select new CustomerSubscriptionPurchaseStatusReadModel(
                 purchase.Id,
                 subscription.Id,
@@ -40,8 +43,28 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
                 subscription.Status,
                 subscription.CurrentPeriodEndUtc,
                 purchase.CreatedAtUtc,
-                purchase.UpdatedAtUtc))
-        .FirstOrDefaultAsync(cancellationToken);
+                purchase.UpdatedAtUtc,
+                payment.Id))
+            .FirstOrDefaultAsync(cancellationToken);
+        if (purchaseStatus is null)
+        {
+            return null;
+        }
+
+        var references = (await PaymentFinancialDocumentReferences.ForPaymentsAsync(
+                dbContext,
+                request.TenantId,
+                [purchaseStatus.PaymentTransactionId!.Value],
+                cancellationToken))
+            .GetValueOrDefault(purchaseStatus.PaymentTransactionId.Value) ?? PaymentFinancialDocumentReferences.References.None;
+        return purchaseStatus with
+        {
+            InvoiceId = references.InvoiceId,
+            InvoiceNumber = references.InvoiceNumber,
+            ReceiptId = references.ReceiptId,
+            ReceiptNumber = references.ReceiptNumber
+        };
+    }
 
     public async Task<CustomerBillingHistoryPage> GetBillingHistoryAsync(
         CustomerBillingHistoryRequest request,
@@ -62,7 +85,8 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
             from period in periodGroup.DefaultIfEmpty()
             where purchase.TenantId == request.TenantId &&
                 account.OwnerType == request.BillingAccountOwnerType &&
-                (account.OwnerType == BillingAccountOwnerType.Tenant || account.StakeholderId == request.StakeholderId)
+                (account.OwnerType == BillingAccountOwnerType.Tenant || account.StakeholderId == request.StakeholderId) &&
+                dbContext.Stakeholders.Any(stakeholder => stakeholder.Id == request.StakeholderId && stakeholder.TenantId == account.TenantId)
             select new CustomerBillingHistoryProjection
             {
                 PaymentTransactionId = payment.Id,
@@ -96,7 +120,8 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
             from period in periodGroup.DefaultIfEmpty()
             where renewal.TenantId == request.TenantId &&
                 account.OwnerType == request.BillingAccountOwnerType &&
-                (account.OwnerType == BillingAccountOwnerType.Tenant || account.StakeholderId == request.StakeholderId)
+                (account.OwnerType == BillingAccountOwnerType.Tenant || account.StakeholderId == request.StakeholderId) &&
+                dbContext.Stakeholders.Any(stakeholder => stakeholder.Id == request.StakeholderId && stakeholder.TenantId == account.TenantId)
             select new CustomerBillingHistoryProjection
             {
                 PaymentTransactionId = payment.Id,
@@ -137,9 +162,27 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
                 item.CreatedAtUtc))
             .ToListAsync(cancellationToken);
 
-        return new CustomerBillingHistoryPage(items, request.Page, request.PageSize, totalCount);
+        // Document references are resolved for the page only, with batched lookups (no per-row queries).
+        var references = await PaymentFinancialDocumentReferences.ForPaymentsAsync(
+            dbContext,
+            request.TenantId,
+            items.Select(item => item.PaymentTransactionId).ToArray(),
+            cancellationToken);
+        var enriched = items
+            .Select(item =>
+            {
+                var reference = references.GetValueOrDefault(item.PaymentTransactionId) ?? PaymentFinancialDocumentReferences.References.None;
+                return item with
+                {
+                    InvoiceId = reference.InvoiceId,
+                    InvoiceNumber = reference.InvoiceNumber,
+                    ReceiptId = reference.ReceiptId,
+                    ReceiptNumber = reference.ReceiptNumber
+                };
+            })
+            .ToList();
+        return new CustomerBillingHistoryPage(enriched, request.Page, request.PageSize, totalCount);
     }
-
     private sealed class CustomerBillingHistoryProjection
     {
         public Guid PaymentTransactionId { get; init; }

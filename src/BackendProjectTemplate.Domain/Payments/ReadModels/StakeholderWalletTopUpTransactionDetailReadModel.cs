@@ -11,4 +11,6 @@ public sealed record StakeholderWalletTopUpTransactionDetailReadModel(
     string CurrencyCode,
     PaymentMethodType PaymentMethodType,
     string PaymentProviderName,
-    DateTimeOffset Timestamp);
+    DateTimeOffset Timestamp,
+    Guid? ReceiptId = null,
+    string? ReceiptNumber = null);

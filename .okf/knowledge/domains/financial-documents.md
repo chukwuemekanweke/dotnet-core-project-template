@@ -1,7 +1,7 @@
 ---
 type: domain
 title: Financial Documents Domain
-description: Invoice and receipt aggregates - verified source chains, settlement only by the source payment, automatic outbox-driven issuance for subscriptions and wallet funding, one original receipt per payment, decimal document money limits, EF and PostgreSQL-trigger immutability, transactional numbering and conflict recovery
+description: Invoice and receipt aggregates and their customer/admin read API - verified source chains, settlement only by the source payment, automatic outbox-driven issuance for subscriptions and wallet funding, one original receipt per payment, decimal document money limits, EF and PostgreSQL-trigger immutability, transactional numbering and conflict recovery
 resource: okf://knowledge/domains/financial-documents
 tags:
     - constraint
@@ -37,6 +37,12 @@ code_refs:
     - src/BackendProjectTemplate.Consumer/FinancialDocuments/**
     - src/BackendProjectTemplate.Jobs/FinancialDocuments/**
     - src/BackendProjectTemplate.Infrastructure/Persistence/FinancialDocumentReconciliationReadModelRepository.cs
+    - src/BackendProjectTemplate.Infrastructure/Persistence/FinancialDocumentReadModelRepository.cs
+    - src/BackendProjectTemplate.Infrastructure/Persistence/CustomerBillingAccountAccess.cs
+    - src/BackendProjectTemplate.Infrastructure/Persistence/PaymentFinancialDocumentReferences.cs
+    - src/BackendProjectTemplate.Infrastructure/Migrations/*_AddFinancialDocumentReadIndexes.cs
+    - src/BackendProjectTemplate.WebAPI/Features/FinancialDocuments/**
+    - tests/unit/BackendProjectTemplate.WebAPI.UnitTests/Features/FinancialDocuments/**
     - src/BackendProjectTemplate.Infrastructure/Persistence/Configurations/TenantFinancialDocumentSettingsConfiguration.cs
     - src/BackendProjectTemplate.Domain/Subscriptions/Entities/SubscriptionRenewal.cs
     - tests/unit/BackendProjectTemplate.Domain.UnitTests/FinancialDocuments/**
@@ -177,5 +183,33 @@ source) tracks `RequestCount`/`LastRequestedAtUtc`: skip while in flight (`Reche
 request has a fresh message id. Reset a row (delete or `RequestCount = 0`) after manual remediation; operations older
 than `LookBack` need DLQ replay or a temporarily widened window. It never creates documents and is not a backfill.
 
-There is no automatic Overdue transition or overdue notification. No public endpoints, PDF, email, partial
-settlement, refund, chargeback or credit-note processing exists.
+## Read API
+
+Customer: `GET /api/v1/invoices[/{id}]`, `GET /api/v1/receipts[/{id}]` (`RequireActiveSession`). Admin:
+`/api/v1/admin/invoices[/{id}]`, `/api/v1/admin/receipts[/{id}]` behind `financial-documents.read`. Thin controllers,
+FluentValidation, `IFinancialDocumentReadModelRepository` over `AppReadDbContext` (no tracking).
+
+- Access: `FinancialDocumentAccessScope.ForCustomer(tenant, stakeholder, ownerType?)` is built from `ActorContext`
+  only, and `CustomerBillingAccountAccess.Accessible` applies it **in the query**: account tenant = actor tenant, the
+  stakeholder must persist in that tenant (the `X-Tenant-Id` header is unvalidated, so never trust it alone), and the
+  account is tenant-owned or the stakeholder's own. An inaccessible document returns the same 404
+  (`invoice_not_found` / `receipt_not_found`) as a missing one. Customers never see drafts; admins see drafts only with
+  `status=Draft`. Admin scope is cross-tenant; `tenantId` only narrows.
+- Paging: page/pageSize (≤100, page ≤10 000), total count over the same filters, ordering by the sort key then `Id`
+  in the same direction (unique tie-breaker). Ids are paged first, then rows and related data are loaded in batched
+  lookups (no N+1). Date ranges are half-open `[from, to)`. Search uses escaped `ILIKE`.
+- Status: `InvoiceDisplayStatusRules` is the single definition; `Overdue` is derived from `DueAtUtc < now`
+  (`TimeProvider`) for `Issued` invoices, never persisted by reads, and SQL filters mirror it. Paid, Void and Draft are
+  never overdue.
+- Payment eligibility is separate from display status: `InvoicePaymentAvailabilityRules` returns a reason code and
+  `isPayable` is always false. Customer-initiated invoice payment is deliberately unavailable: purchase invoices are
+  issued only after their payment succeeded, and renewal invoices are settled only by a merchant-initiated attempt
+  payment (recurring authorization + retry policy). Any new pay flow must keep that reconcilable, not weaken settlement.
+- Customer payment info is provider name, method type, merchant reference and completion time; `ProviderReference`
+  and payment ids are admin-only. Never project provider payloads or instrument data.
+- Billing history, purchase status and wallet top-up detail carry nullable `invoiceId/Number` and
+  `receiptId/Number` from issued documents only (`PaymentFinancialDocumentReferences`, batched per page). Wallet
+  top-ups never reference an invoice.
+
+There is no automatic Overdue transition or overdue notification. No customer pay endpoint, admin summary totals,
+PDF, email, partial settlement, refund, chargeback or credit-note processing exists.

@@ -34,7 +34,11 @@ public sealed class GetBillingHistoryHandler(ICustomerSubscriptionReadModelRepos
                 item.PaymentProviderName,
                 item.PaidAtUtc,
                 item.MerchantReference,
-                item.CreatedAtUtc)).ToArray(),
+                item.CreatedAtUtc,
+                item.InvoiceId,
+                item.InvoiceNumber,
+                item.ReceiptId,
+                item.ReceiptNumber)).ToArray(),
             page.Page,
             page.PageSize,
             page.TotalCount);

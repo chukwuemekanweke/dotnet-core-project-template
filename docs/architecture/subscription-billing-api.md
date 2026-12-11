@@ -117,9 +117,15 @@ The response includes raw `paymentStatus` and `subscriptionStatus`, plus a prese
   "fulfilledAtUtc": null,
   "fulfillmentBlockedAtUtc": null,
   "fulfillmentBlockedReason": null,
-  "currentPeriodEndUtc": null
+  "currentPeriodEndUtc": null,
+  "invoiceId": "019...",
+  "invoiceNumber": "INV-2026-000041",
+  "receiptId": "019...",
+  "receiptNumber": "RCT-2026-000038"
 }
 ```
+
+`invoiceId`, `invoiceNumber`, `receiptId` and `receiptNumber` are `null` until the documents have actually been issued (issuance is asynchronous after payment success, so they can appear on a later poll). Use them to link to `GET /api/v1/invoices/{id}` and `GET /api/v1/receipts/{id}`; see [financial-documents-api.md](financial-documents-api.md).
 
 Poll only while `shouldContinuePolling` is true and impose a client-side time/count bound. The backend may activate asynchronously after a successful payment.
 
@@ -139,6 +145,8 @@ It returns `found`, `changed`, and `entitledUntilUtc`. Repeated requests are saf
 
 `GET /api/v1/subscriptions/billing-history?BillingAccountOwnerType=Stakeholder&Page=1&PageSize=20` is authenticated and owner-scoped. Page size is `1..100`. Initial purchases and renewal attempts are returned newest first with authoritative amount, currency, payment state, provider, merchant reference, and a billing period when known.
 
+`amount` here is in **minor units** (unchanged for compatibility), unlike invoice and receipt contracts, which use decimal major units. The nullable document references are present only for issued documents: a failed renewal attempt references its renewal's invoice but has no receipt, and a successful payment whose documents are not yet issued has all four `null`.
+
 ```json
 {
   "items": [
@@ -155,7 +163,11 @@ It returns `found`, `changed`, and `entitledUntilUtc`. Repeated requests are saf
       "paymentProviderName": "Bachs",
       "paidAtUtc": "2026-11-23T12:05:00Z",
       "merchantReference": "pay_019...",
-      "createdAtUtc": "2026-11-23T12:00:00Z"
+      "createdAtUtc": "2026-11-23T12:00:00Z",
+      "invoiceId": "019...",
+      "invoiceNumber": "INV-2026-000041",
+      "receiptId": "019...",
+      "receiptNumber": "RCT-2026-000038"
     }
   ],
   "page": 1,

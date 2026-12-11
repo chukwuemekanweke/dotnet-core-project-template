@@ -180,6 +180,34 @@ public static class EndpointUrl
         public static readonly string CurrentCancellationV1 = $"{CurrentV1}/cancellation-at-period-end";
     }
 
+    public static class Invoices
+    {
+        public const string Route = $"api/{Versions.V1Route}/invoices";
+        public static readonly string V1 = ToV1(Route);
+        public static string DetailV1(Guid invoiceId) => $"{V1}/{invoiceId}";
+    }
+
+    public static class Receipts
+    {
+        public const string Route = $"api/{Versions.V1Route}/receipts";
+        public static readonly string V1 = ToV1(Route);
+        public static string DetailV1(Guid receiptId) => $"{V1}/{receiptId}";
+    }
+
+    public static class AdminInvoices
+    {
+        public const string Route = $"api/{Versions.V1Route}/admin/invoices";
+        public static readonly string V1 = ToV1(Route);
+        public static string DetailV1(Guid invoiceId) => $"{V1}/{invoiceId}";
+    }
+
+    public static class AdminReceipts
+    {
+        public const string Route = $"api/{Versions.V1Route}/admin/receipts";
+        public static readonly string V1 = ToV1(Route);
+        public static string DetailV1(Guid receiptId) => $"{V1}/{receiptId}";
+    }
+
     public static class AdminSubscriptions
     {
         public const string Route = $"api/{Versions.V1Route}/admin/subscriptions";
