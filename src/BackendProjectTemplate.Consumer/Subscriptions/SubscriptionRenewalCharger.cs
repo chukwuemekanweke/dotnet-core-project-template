@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Commands.Subscriptions;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Contracts.Payments;
@@ -232,10 +233,18 @@ public sealed class SubscriptionRenewalCharger(
     {
         var now = timeProvider.GetUtcNow();
         var maximumAttempts = Math.Max(1, options.Value.MaximumRetryAttempts);
-        if (attempt.AttemptNumber >= maximumAttempts)
+        var collectionEnded = renewal.CollectionDeadlineUtc.HasValue && now >= renewal.CollectionDeadlineUtc.Value;
+        if (attempt.AttemptNumber >= maximumAttempts || collectionEnded)
         {
             attempt.MarkFailed(result.FailureCode, result.FailureReason, now, null);
             renewal.MarkExhausted(now);
+            await commandSender.SendAsync(
+                new VoidSubscriptionRenewalInvoiceCommand(renewal.Id, "Renewal collection attempts were exhausted.")
+                {
+                    TenantId = renewal.TenantId,
+                    StakeholderId = identitySource.StakeholderId
+                },
+                cancellationToken);
             return;
         }
 

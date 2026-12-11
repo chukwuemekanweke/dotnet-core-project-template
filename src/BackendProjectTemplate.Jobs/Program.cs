@@ -6,6 +6,7 @@ using BackendProjectTemplate.Infrastructure.Payments;
 using BackendProjectTemplate.Infrastructure.Persistence;
 using BackendProjectTemplate.Jobs;
 using BackendProjectTemplate.Jobs.Authentication;
+using BackendProjectTemplate.Jobs.FinancialDocuments;
 using BackendProjectTemplate.Jobs.HealthChecks;
 using BackendProjectTemplate.Jobs.Infrastructure.BackgroundServices;
 using BackendProjectTemplate.Jobs.Kyc;
@@ -36,6 +37,7 @@ builder.Services.AddRabbitMqOutboxDispatching(builder.Configuration, builder.Env
 builder.Services.AddOutboxMessageProcessing(builder.Configuration);
 builder.Services.AddIpAddressLocationEnrichment(builder.Configuration);
 builder.Services.AddPaymentReconciliation(builder.Configuration);
+builder.Services.AddFinancialDocumentReconciliation(builder.Configuration);
 builder.Services.AddKycReconciliation(builder.Configuration);
 builder.Services.AddJobsHealthChecks();
 builder.Services.AddJobsOpenTelemetry(builder.Configuration);

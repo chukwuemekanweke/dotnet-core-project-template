@@ -13,7 +13,8 @@ public sealed record InvoiceSourceRequest(
     Guid CurrencyId,
     FinancialDocumentSourceType SourceType,
     Guid? SubscriptionPurchaseId,
-    string? ExternalSourceId)
+    string? ExternalSourceId,
+    Guid? SubscriptionRenewalId = null)
 {
     public static InvoiceSourceRequest For(Invoice invoice) =>
         new(
@@ -22,5 +23,6 @@ public sealed record InvoiceSourceRequest(
             invoice.CurrencyId,
             invoice.SourceType,
             invoice.SubscriptionPurchaseId,
-            invoice.ExternalSourceId);
+            invoice.ExternalSourceId,
+            invoice.SubscriptionRenewalId);
 }

@@ -1,13 +1,9 @@
-using BackendProjectTemplate.Contracts.Payments;
-using BackendProjectTemplate.Domain.Common.Exceptions;
+using BackendProjectTemplate.Contracts.Events;
+using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 using BackendProjectTemplate.Domain.FinancialDocuments.Specifications;
-using BackendProjectTemplate.Domain.Payments.Entities;
-using BackendProjectTemplate.Domain.Payments.Specifications;
-using BackendProjectTemplate.Domain.Subscriptions.Entities;
-using BackendProjectTemplate.Domain.Subscriptions.Specifications;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
 
@@ -16,12 +12,10 @@ namespace BackendProjectTemplate.Application.FinancialDocuments.Features.IssueRe
 public sealed class IssueReceiptHandler(
     IRepository<Receipt> receiptRepository,
     IRepository<Invoice> invoiceRepository,
-    IRepository<BillingAccount> billingAccountRepository,
-    IRepository<PaymentTransaction> paymentRepository,
-    IRepository<Currency> currencyRepository,
-    IRepository<SubscriptionPurchase> subscriptionPurchaseRepository,
+    VerifiedSettlementEvidenceLoader evidenceLoader,
     IFinancialDocumentNumberAllocator numberAllocator,
     IUnitOfWork unitOfWork,
+    IEventPublisher eventPublisher,
     TimeProvider timeProvider,
     ILogger<IssueReceiptHandler> logger)
 {
@@ -31,7 +25,11 @@ public sealed class IssueReceiptHandler(
         var series = command.NumberSeries ?? timeProvider.GetUtcNow().Year.ToString(CultureInfo.InvariantCulture);
         FinancialDocumentNumbers.NormalizeSeries(series);
 
-        var evidence = await LoadEvidenceAsync(command, cancellationToken);
+        var evidence = await evidenceLoader.LoadAsync(
+            command.TenantId,
+            command.BillingAccountId,
+            command.PaymentTransactionId,
+            cancellationToken);
         if (evidence is null)
         {
             return null;
@@ -55,53 +53,6 @@ public sealed class IssueReceiptHandler(
             // state and decide from committed records only.
             unitOfWork.DiscardChanges();
             return await ReconcileAfterConflictAsync(command, evidence, exception, cancellationToken);
-        }
-    }
-
-    private async Task<VerifiedSettlementEvidence?> LoadEvidenceAsync(
-        IssueReceiptCommand command,
-        CancellationToken cancellationToken)
-    {
-        var billingAccount = await billingAccountRepository.FirstOrDefaultAsync(
-            new BillingAccountByTenantAndIdSpecification(command.TenantId, command.BillingAccountId),
-            cancellationToken);
-        var payment = await paymentRepository.FirstOrDefaultAsync(
-            new PaymentTransactionByTenantAndIdSpecification(command.TenantId, command.PaymentTransactionId),
-            cancellationToken);
-        if (billingAccount is null || payment is null)
-        {
-            logger.LogWarning(
-                "Receipt issuance was rejected because billing account {BillingAccountId} or payment {PaymentTransactionId} was not found for tenant {TenantId}.",
-                command.BillingAccountId,
-                command.PaymentTransactionId,
-                command.TenantId);
-            return null;
-        }
-
-        var purchase = payment.PaymentIntent == PaymentIntent.Subscription
-            ? await subscriptionPurchaseRepository.FirstOrDefaultAsync(
-                new SubscriptionPurchaseByTenantAndPaymentSpecification(command.TenantId, payment.Id),
-                cancellationToken)
-            : null;
-        var currencyRecord = await currencyRepository.GetByIdAsync(payment.CurrencyId, cancellationToken)
-            ?? throw new InvalidOperationException($"Currency '{payment.CurrencyId}' was not found.");
-
-        try
-        {
-            return VerifiedSettlementEvidence.FromSucceededPayment(
-                payment,
-                FinancialDocumentCurrency.FromReferenceData(currencyRecord),
-                billingAccount,
-                purchase);
-        }
-        catch (AggregateStateException exception)
-        {
-            logger.LogWarning(
-                "Receipt issuance was rejected for billing account {BillingAccountId} and payment {PaymentTransactionId}: {Reason}",
-                billingAccount.Id,
-                payment.Id,
-                exception.Message);
-            return null;
         }
     }
 
@@ -137,6 +88,18 @@ public sealed class IssueReceiptHandler(
                 command.IssuancePurpose,
                 invoice);
             await receiptRepository.AddAsync(receipt, cancellationToken);
+            await eventPublisher.PublishAsync(
+                new ReceiptIssued
+                {
+                    ReceiptId = receipt.Id,
+                    PublicNumber = receipt.PublicNumber,
+                    PaymentTransactionId = receipt.PaymentTransactionId,
+                    BillingAccountId = receipt.BillingAccountId,
+                    RelatedInvoiceId = receipt.RelatedInvoiceId,
+                    TenantId = receipt.TenantId,
+                    OccuredAt = issuedAtUtc
+                },
+                cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch
@@ -184,14 +147,17 @@ public sealed class IssueReceiptHandler(
         VerifiedSettlementEvidence evidence,
         CancellationToken cancellationToken)
     {
+        // A receipt issued before its invoice existed keeps no related invoice: receipts are immutable, so a later
+        // settlement of that invoice by the same payment must not turn a replay into a conflict.
         var invoice = await FindSettleableInvoiceAsync(evidence, cancellationToken);
-        var expectedRelatedInvoiceId = invoice is not null && invoice.IsSettledBy(evidence) ? invoice.Id : (Guid?)null;
+        var settledInvoiceId = invoice is not null && invoice.IsSettledBy(evidence) ? invoice.Id : (Guid?)null;
+        var acceptableRelatedInvoiceId = existing.RelatedInvoiceId is null ? null : settledInvoiceId;
         if (!existing.IsEquivalentTo(
                 evidence,
                 command.Issuer,
                 command.Recipient,
                 command.IssuancePurpose,
-                expectedRelatedInvoiceId))
+                acceptableRelatedInvoiceId))
         {
             throw new ReceiptIssuanceConflictException(
                 "The original receipt for this payment already exists with different immutable details.");
@@ -212,5 +178,9 @@ public sealed class IssueReceiptHandler(
             ? await invoiceRepository.FirstOrDefaultAsync(
                 new SettleableInvoiceBySubscriptionPurchaseSpecification(evidence.TenantId, purchaseId),
                 cancellationToken)
-            : null;
+            : evidence.SubscriptionRenewalId is { } renewalId
+                ? await invoiceRepository.FirstOrDefaultAsync(
+                    new SettleableInvoiceBySubscriptionRenewalSpecification(evidence.TenantId, renewalId),
+                    cancellationToken)
+                : null;
 }

@@ -1,10 +1,13 @@
+using BackendProjectTemplate.Application.FinancialDocuments;
 using BackendProjectTemplate.Consumer.Analytics;
 using BackendProjectTemplate.Consumer.Authentication;
+using BackendProjectTemplate.Consumer.FinancialDocuments;
 using BackendProjectTemplate.Consumer.Kyc;
 using BackendProjectTemplate.Consumer.Notifications;
 using BackendProjectTemplate.Consumer.Payments;
 using BackendProjectTemplate.Consumer.Storage;
 using BackendProjectTemplate.Consumer.Subscriptions;
+using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Commands.Payments;
 using BackendProjectTemplate.Contracts.Commands.Storage;
 using BackendProjectTemplate.Contracts.Commands.Subscriptions;
@@ -47,6 +50,7 @@ public static class ServiceCollectionExtensions
         reminderOptions.Validate();
         services.Configure<EmailConfirmationReminderOptions>(configuration.GetSection(EmailConfirmationReminderOptions.SectionName));
         services.Configure<SubscriptionRenewalOptions>(configuration.GetSection(SubscriptionRenewalOptions.SectionName));
+        services.Configure<FinancialDocumentIssuanceOptions>(configuration.GetSection(FinancialDocumentIssuanceOptions.SectionName));
         services.AddScoped<SubscriptionRenewalCharger>();
         services.AddScoped<SubscriptionNotificationRecipients>();
         var upcomingRenewalNoticeOptions = configuration.GetSection(UpcomingRenewalNoticeOptions.SectionName).Get<UpcomingRenewalNoticeOptions>()
@@ -116,6 +120,9 @@ public static class ServiceCollectionExtensions
                 .AddHandler<SendEmailConfirmationReminder, SendEmailConfirmationReminderHandler>()
                 .AddHandler<SendNotification, SendNotificationHandler>()
                 .AddHandler<CreditWalletCommand, CreditWalletHandler>()
+                .AddHandler<GenerateFinancialDocumentsForPaymentCommand, GenerateFinancialDocumentsForPaymentHandler>()
+                .AddHandler<IssueSubscriptionRenewalInvoiceCommand, IssueSubscriptionRenewalInvoiceHandler>()
+                .AddHandler<VoidSubscriptionRenewalInvoiceCommand, VoidSubscriptionRenewalInvoiceHandler>()
                 .AddHandler<ActivateSubscriptionCommand, ActivateSubscriptionHandler>()
                 .AddHandler<RenewSubscriptionCommand, RenewSubscriptionHandler>()
                 .AddHandler<RetrySubscriptionRenewalCommand, RetrySubscriptionRenewalHandler>()

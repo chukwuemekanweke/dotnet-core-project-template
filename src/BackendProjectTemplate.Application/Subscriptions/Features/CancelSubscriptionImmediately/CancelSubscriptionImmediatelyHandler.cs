@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Application.Subscriptions.Administration;
+using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Commands.Subscriptions;
 using BackendProjectTemplate.Domain.Auditing;
 using BackendProjectTemplate.Domain.Common.Exceptions;
@@ -78,6 +79,14 @@ public sealed class CancelSubscriptionImmediatelyHandler(
         foreach (var renewal in openRenewals)
         {
             renewal.MarkCancelled(now);
+            await commandSender.SendAsync(
+                new VoidSubscriptionRenewalInvoiceCommand(renewal.Id, "The subscription was cancelled and the renewal obligation was extinguished.")
+                {
+                    TenantId = renewal.TenantId,
+                    StakeholderId = command.ActorContext.StakeholderId,
+                    FlowId = command.ActorContext.FlowId
+                },
+                cancellationToken);
         }
 
         // Only a subscription the customer was actually using gets a cancellation email.

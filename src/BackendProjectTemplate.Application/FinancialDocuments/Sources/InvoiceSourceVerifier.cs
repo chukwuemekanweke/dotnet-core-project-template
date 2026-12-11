@@ -17,6 +17,7 @@ public sealed class InvoiceSourceVerifier(
     IRepository<BillingAccount> billingAccountRepository,
     IRepository<Currency> currencyRepository,
     IRepository<SubscriptionPurchase> subscriptionPurchaseRepository,
+    IRepository<SubscriptionRenewal> subscriptionRenewalRepository,
     IRepository<PaymentTransaction> paymentRepository)
 {
     public async Task<InvoiceSourceVerification> VerifyAsync(InvoiceSourceRequest request, CancellationToken cancellationToken)
@@ -50,7 +51,12 @@ public sealed class InvoiceSourceVerifier(
         {
             FinancialDocumentSourceType.SubscriptionPurchase =>
                 await VerifySubscriptionPurchaseAsync(request, billingAccount, currency, cancellationToken),
-            FinancialDocumentSourceType.ExternalBusinessOperation => VerifyExternalOperation(request, billingAccount, currency),
+            FinancialDocumentSourceType.SubscriptionRenewal =>
+                await VerifySubscriptionRenewalAsync(request, billingAccount, currency, cancellationToken),
+            FinancialDocumentSourceType.ExternalBusinessOperation =>
+                InvoiceSourceVerification.Rejected(
+                    InvoiceSourceVerificationFailure.SourceTypeUnsupported,
+                    "External business operations have no trusted commercial source verifier."),
             _ => InvoiceSourceVerification.Rejected(InvoiceSourceVerificationFailure.SourceTypeUnsupported)
         };
     }
@@ -61,7 +67,8 @@ public sealed class InvoiceSourceVerifier(
         FinancialDocumentCurrency currency,
         CancellationToken cancellationToken)
     {
-        if (!request.SubscriptionPurchaseId.HasValue || !string.IsNullOrWhiteSpace(request.ExternalSourceId))
+        if (!request.SubscriptionPurchaseId.HasValue || request.SubscriptionRenewalId.HasValue ||
+            !string.IsNullOrWhiteSpace(request.ExternalSourceId))
         {
             return InvoiceSourceVerification.Rejected(InvoiceSourceVerificationFailure.SourceMismatch, "Exactly a purchase reference is required.");
         }
@@ -94,25 +101,38 @@ public sealed class InvoiceSourceVerifier(
         }
     }
 
-    private static InvoiceSourceVerification VerifyExternalOperation(
+    private async Task<InvoiceSourceVerification> VerifySubscriptionRenewalAsync(
         InvoiceSourceRequest request,
         BillingAccount billingAccount,
-        FinancialDocumentCurrency currency)
+        FinancialDocumentCurrency currency,
+        CancellationToken cancellationToken)
     {
-        if (request.SubscriptionPurchaseId.HasValue)
+        if (!request.SubscriptionRenewalId.HasValue || request.SubscriptionPurchaseId.HasValue ||
+            !string.IsNullOrWhiteSpace(request.ExternalSourceId))
         {
-            return InvoiceSourceVerification.Rejected(InvoiceSourceVerificationFailure.SourceMismatch, "External operations carry no purchase.");
+            return InvoiceSourceVerification.Rejected(
+                InvoiceSourceVerificationFailure.SourceMismatch,
+                "Exactly a subscription renewal reference is required.");
+        }
+
+        var renewal = await subscriptionRenewalRepository.FirstOrDefaultAsync(
+            new SubscriptionRenewalByIdSpecification(request.SubscriptionRenewalId.Value),
+            cancellationToken);
+        if (renewal is null)
+        {
+            return InvoiceSourceVerification.Rejected(InvoiceSourceVerificationFailure.SubscriptionRenewalNotFound);
         }
 
         try
         {
             return InvoiceSourceVerification.Success(
-                InvoiceSourceAttribution.ForExternalBusinessOperation(billingAccount, request.ExternalSourceId!),
+                InvoiceSourceAttribution.ForSubscriptionRenewal(billingAccount, renewal, currency),
                 currency);
         }
-        catch (ArgumentException exception)
+        catch (AggregateStateException exception)
         {
             return InvoiceSourceVerification.Rejected(InvoiceSourceVerificationFailure.SourceMismatch, exception.Message);
         }
     }
+
 }

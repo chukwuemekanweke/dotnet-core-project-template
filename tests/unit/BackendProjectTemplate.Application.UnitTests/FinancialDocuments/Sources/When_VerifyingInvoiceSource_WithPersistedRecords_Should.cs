@@ -12,6 +12,7 @@ public sealed class When_VerifyingInvoiceSource_WithPersistedRecords_Should
     private readonly IRepository<BillingAccount> _accountRepository = Substitute.For<IRepository<BillingAccount>>();
     private readonly IRepository<Currency> _currencyRepository = Substitute.For<IRepository<Currency>>();
     private readonly IRepository<SubscriptionPurchase> _purchaseRepository = Substitute.For<IRepository<SubscriptionPurchase>>();
+    private readonly IRepository<SubscriptionRenewal> _renewalRepository = Substitute.For<IRepository<SubscriptionRenewal>>();
     private readonly IRepository<PaymentTransaction> _paymentRepository = Substitute.For<IRepository<PaymentTransaction>>();
 
     [Fact]
@@ -59,6 +60,11 @@ public sealed class When_VerifyingInvoiceSource_WithPersistedRecords_Should
             .Failure.ShouldBe(InvoiceSourceVerificationFailure.SourceTypeUnsupported);
         (await verifier.VerifyAsync(Request(account, currency, null) with { SourceType = FinancialDocumentSourceType.PaymentTransaction }, CancellationToken.None))
             .Failure.ShouldBe(InvoiceSourceVerificationFailure.SourceTypeUnsupported);
+        (await verifier.VerifyAsync(Request(account, currency, null) with
+        {
+            SourceType = FinancialDocumentSourceType.ExternalBusinessOperation,
+            ExternalSourceId = "untrusted-operation"
+        }, CancellationToken.None)).Failure.ShouldBe(InvoiceSourceVerificationFailure.SourceTypeUnsupported);
 
         _accountRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<BillingAccount>>(), Arg.Any<CancellationToken>())
             .Returns((BillingAccount?)null);
@@ -83,7 +89,7 @@ public sealed class When_VerifyingInvoiceSource_WithPersistedRecords_Should
     }
 
     private InvoiceSourceVerifier Verifier() =>
-        new(_accountRepository, _currencyRepository, _purchaseRepository, _paymentRepository);
+        new(_accountRepository, _currencyRepository, _purchaseRepository, _renewalRepository, _paymentRepository);
 
     private static InvoiceSourceRequest Request(BillingAccount account, Currency currency, Guid? purchaseId) =>
         new(account.TenantId, account.Id, currency.Id, FinancialDocumentSourceType.SubscriptionPurchase, purchaseId, null);

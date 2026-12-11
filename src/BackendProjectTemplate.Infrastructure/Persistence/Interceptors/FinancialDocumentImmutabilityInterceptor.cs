@@ -23,6 +23,7 @@ internal sealed class FinancialDocumentImmutabilityInterceptor : SaveChangesInte
         nameof(Invoice.BillingAccountOwnerType),
         nameof(Invoice.SourceType),
         nameof(Invoice.SubscriptionPurchaseId),
+        nameof(Invoice.SubscriptionRenewalId),
         nameof(Invoice.SourcePaymentTransactionId),
         nameof(Invoice.ExternalSourceId),
         nameof(Invoice.CurrencyId),
@@ -392,9 +393,10 @@ internal sealed class FinancialDocumentImmutabilityInterceptor : SaveChangesInte
                     invoice.GrandTotal > 0,
                 (InvoiceStatus.Issued or InvoiceStatus.Overdue, InvoiceStatus.Paid) =>
                     notBeforePrevious &&
-                    invoice.SourceType == FinancialDocumentSourceType.SubscriptionPurchase &&
+                    (invoice.SourceType == FinancialDocumentSourceType.SubscriptionRenewal ||
+                     (invoice.SourceType == FinancialDocumentSourceType.SubscriptionPurchase &&
+                      invoice.SettlementPaymentTransactionId == invoice.SourcePaymentTransactionId)) &&
                     invoice.SettlementPaymentTransactionId.HasValue &&
-                    invoice.SettlementPaymentTransactionId == invoice.SourcePaymentTransactionId &&
                     invoice.PaidAtUtc.HasValue &&
                     invoice.PaidAtUtc <= invoice.LastStatusTransitionAtUtc,
                 (InvoiceStatus.Issued, InvoiceStatus.Overdue) =>

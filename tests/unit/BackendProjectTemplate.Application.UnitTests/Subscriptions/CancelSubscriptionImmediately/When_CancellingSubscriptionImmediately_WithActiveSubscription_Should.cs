@@ -14,7 +14,7 @@ public sealed class When_CancellingSubscriptionImmediately_WithActiveSubscriptio
         var context = new AdminSubscriptionTestContext();
         var subscription = context.CreateActiveAllocation();
         context.ReturnSubscription(subscription);
-        var openRenewal = SubscriptionRenewal.Create(subscription, subscription.Periods.Single(), AdminSubscriptionTestContext.Now);
+        var openRenewal = SubscriptionRenewal.Create(subscription, subscription.Periods.Single(), AdminSubscriptionTestContext.Now, TimeSpan.FromDays(7));
         context.RenewalRepository.ListAsync(Arg.Any<ISpecification<SubscriptionRenewal>>(), Arg.Any<CancellationToken>())
             .Returns([openRenewal]);
 

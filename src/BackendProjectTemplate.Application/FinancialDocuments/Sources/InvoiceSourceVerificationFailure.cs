@@ -8,5 +8,6 @@ public enum InvoiceSourceVerificationFailure
     SourceTypeUnsupported = 4,
     SubscriptionPurchaseNotFound = 5,
     SourcePaymentNotFound = 6,
-    SourceMismatch = 7
+    SourceMismatch = 7,
+    SubscriptionRenewalNotFound = 8
 }

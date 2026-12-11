@@ -37,6 +37,35 @@ public sealed class When_TransitioningInvoiceLifecycle_Should
     }
 
     [Fact]
+    public void AllowPastDueDateOnlyWhenIssuedForVerifiedSettlement()
+    {
+        var currency = Naira();
+        var stakeholderId = Guid.CreateVersion7();
+        var account = StakeholderAccount(Guid.CreateVersion7(), stakeholderId);
+        var (purchase, payment) = Purchase(account, Plan(currency), stakeholderId);
+        var source = InvoiceSourceAttribution.ForSubscriptionPurchase(account, purchase, payment, Snapshot(currency));
+        var evidence = VerifiedSettlementEvidence.FromSucceededPayment(payment, Snapshot(currency), account, purchase);
+        var invoice = ReadyDraft(source, currency);
+
+        Should.Throw<AggregateStateException>(() =>
+            invoice.EnsureIssuable(source, Snapshot(currency), Now, Now.AddMinutes(-1)));
+        invoice.Issue(source, Snapshot(currency), "2026", 10, Now, Now.AddMinutes(-1), evidence);
+        invoice.RecordFullSettlement(evidence, Now).ShouldBeTrue();
+
+        invoice.DueAtUtc.ShouldBe(Now.AddMinutes(-1));
+        invoice.IssuedAtUtc.ShouldBe(Now);
+        invoice.PaidAtUtc.ShouldBe(payment.CompletedAtUtc);
+        invoice.Status.ShouldBe(InvoiceStatus.Paid);
+        var unsupported = CreateReadyDraft();
+        Should.Throw<AggregateStateException>(() =>
+            unsupported.Invoice.EnsureIssuable(
+                unsupported.Source,
+                unsupported.Currency,
+                Now,
+                Now.AddMinutes(-1)));
+    }
+
+    [Fact]
     public void VoidOnlyUnpaidInvoicesWithBoundedMetadata()
     {
         var (invoice, source, currency) = CreateReadyDraft();

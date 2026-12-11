@@ -40,6 +40,7 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
     private readonly string _planCode = $"FD{Guid.CreateVersion7():N}"[..20].ToUpperInvariant();
     private Guid _countryId;
     private Guid _planId;
+    private Guid _providerId;
 
     protected Guid TenantId { get; } = Guid.CreateVersion7();
     protected Guid ForeignTenantId { get; } = Guid.CreateVersion7();
@@ -52,6 +53,9 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
     protected Guid ForeignAccountId { get; private set; }
     protected Guid NairaId { get; private set; }
     protected Guid DollarId { get; private set; }
+    protected Guid PlanId => _planId;
+    protected Guid CountryId => _countryId;
+    protected Guid PaymentProviderId => _providerId;
 
     public virtual async Task InitializeAsync()
     {
@@ -71,7 +75,9 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         Guid tenantId,
         Guid accountId,
         Guid stakeholderId,
-        bool succeeded = true)
+        bool succeeded = true,
+        DateTimeOffset? completedAtUtc = null,
+        DateTimeOffset? expiresAtUtc = null)
     {
         using var scope = CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -93,7 +99,7 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
             tenantId, accountId, subscription.Id, plan, BillingInterval.Monthly, payment.Id, stakeholderId);
         if (succeeded)
         {
-            Succeed(payment, now.AddMinutes(-5));
+            Succeed(payment, completedAtUtc ?? now.AddMinutes(-5), expiresAtUtc);
         }
 
         dbContext.AddRange(subscription, payment, purchase);
@@ -120,7 +126,26 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
             stakeholderId,
             tenantId);
         Succeed(payment, DateTimeOffset.UtcNow.AddMinutes(-5));
-        dbContext.PaymentTransactions.Add(payment);
+        var resolvedCurrencyId = currencyId ?? NairaId;
+        var wallet = await dbContext.Wallets.SingleOrDefaultAsync(item =>
+            item.StakeholderId == stakeholderId && item.CurrencyId == resolvedCurrencyId);
+        if (wallet is null)
+        {
+            wallet = Wallet.Create(stakeholderId, tenantId, resolvedCurrencyId);
+            dbContext.Wallets.Add(wallet);
+        }
+
+        wallet.Credit(amountMinorUnits);
+        var credit = WalletTransaction.CreateCredit(
+            wallet.Id,
+            payment.Id,
+            payment.MerchantReference,
+            amountMinorUnits,
+            resolvedCurrencyId,
+            WalletTransactionCategory.WalletFunding,
+            "Wallet funding",
+            "Verified wallet funding credit");
+        dbContext.AddRange(payment, credit);
         await dbContext.SaveChangesAsync();
         return payment.Id;
     }
@@ -130,13 +155,6 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
             new InvoiceSourceRequest(
                 TenantId, StakeholderAccountId, NairaId, FinancialDocumentSourceType.SubscriptionPurchase, purchaseId, null),
             unitAmount ?? PlanPriceMajorUnits);
-
-    protected Task<Guid> CreateExternalDraftAsync(decimal unitAmount = 100.00m) =>
-        CreateDraftAsync(
-            new InvoiceSourceRequest(
-                TenantId, TenantAccountId, NairaId, FinancialDocumentSourceType.ExternalBusinessOperation, null,
-                Guid.CreateVersion7().ToString("N")),
-            unitAmount);
 
     protected async Task<IssueInvoiceResult> IssueInvoiceAsync(Guid invoiceId)
     {
@@ -202,9 +220,9 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         return invoice.Id;
     }
 
-    private static void Succeed(PaymentTransaction payment, DateTimeOffset completedAtUtc)
+    protected static void Succeed(PaymentTransaction payment, DateTimeOffset completedAtUtc, DateTimeOffset? expiresAtUtc = null)
     {
-        payment.MarkInitiated($"provider-{payment.Id:N}", null, completedAtUtc.AddHours(1), null);
+        payment.MarkInitiated($"provider-{payment.Id:N}", null, expiresAtUtc ?? completedAtUtc.AddHours(1), null);
         payment.MarkSucceeded(payment.ProviderReference, "verified", completedAtUtc);
     }
 
@@ -216,7 +234,12 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         NairaId = await ResolveCurrencyAsync(dbContext, "NGN", "Naira");
         DollarId = await ResolveCurrencyAsync(dbContext, "USD", "US Dollar");
 
-        var country = Country.Create("Financial Documents Country", $"Z{Guid.CreateVersion7():N}"[..3].ToUpperInvariant(), "+999", "https://example.com/fd.svg");
+        // A user-assigned ISO 3166 alpha-2 code: valid for document party snapshots and never seeded as a real country.
+        var usedCodes = await dbContext.Countries.IgnoreQueryFilters().Select(item => item.ShortCode).ToListAsync();
+        var countryCode = Enumerable.Range('A', 26).Select(letter => $"X{(char)letter}")
+            .Concat(Enumerable.Range('M', 14).Select(letter => $"Q{(char)letter}"))
+            .First(code => !usedCodes.Contains(code));
+        var country = Country.Create("Financial Documents Country", countryCode, "+999", "https://example.com/fd.svg");
         dbContext.Countries.Add(country);
         _countryId = country.Id;
         var stakeholderIds = new List<Guid>();
@@ -256,6 +279,9 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         var plan = SubscriptionPlan.Create(_planCode, "Financial documents plan", PlanPriceMinorUnits, NairaId, BillingInterval.Monthly, true);
         dbContext.SubscriptionPlans.Add(plan);
         _planId = plan.Id;
+        var provider = PaymentProvider.Create("Financial documents provider", $"fin-docs-{Guid.CreateVersion7():N}", true);
+        dbContext.PaymentProviders.Add(provider);
+        _providerId = provider.Id;
         await dbContext.SaveChangesAsync();
     }
 
@@ -295,6 +321,14 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
             await dbContext.OutboxMessages.Where(item => item.Payload.Contains(tenantText)).ExecuteDeleteAsync();
         }
 
+        await dbContext.TenantFinancialDocumentSettings.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
+        var renewalIds = await dbContext.SubscriptionRenewals.Where(item => tenantIds.Contains(item.TenantId)).Select(item => item.Id).ToListAsync();
+        await dbContext.SubscriptionRenewalAttempts.Where(item => renewalIds.Contains(item.RenewalId)).ExecuteDeleteAsync();
+        await dbContext.SubscriptionRenewals.Where(item => renewalIds.Contains(item.Id)).ExecuteDeleteAsync();
+        await dbContext.RecurringPaymentAuthorizations.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
+        var walletIds = await dbContext.Wallets.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).Select(item => item.Id).ToListAsync();
+        await dbContext.WalletTransactions.IgnoreQueryFilters().Where(item => walletIds.Contains(item.WalletId)).ExecuteDeleteAsync();
+        await dbContext.Wallets.IgnoreQueryFilters().Where(item => walletIds.Contains(item.Id)).ExecuteDeleteAsync();
         await dbContext.SubscriptionStatusHistory.Where(item => subscriptionIds.Contains(item.SubscriptionId)).ExecuteDeleteAsync();
         await dbContext.SubscriptionPeriods.Where(item => subscriptionIds.Contains(item.SubscriptionId)).ExecuteDeleteAsync();
         await dbContext.SubscriptionPurchases.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
@@ -307,6 +341,7 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         await dbContext.StakeholderTypes.IgnoreQueryFilters().Where(item => _stakeholderTypeIds.Contains(item.Id)).ExecuteDeleteAsync();
         await dbContext.Users.Where(item => _userIds.Contains(item.Id)).ExecuteDeleteAsync();
         await dbContext.Countries.IgnoreQueryFilters().Where(item => item.Id == _countryId).ExecuteDeleteAsync();
+        await dbContext.PaymentProviders.IgnoreQueryFilters().Where(item => item.Id == _providerId).ExecuteDeleteAsync();
         await dbContext.Currencies.IgnoreQueryFilters().Where(item => _createdCurrencyIds.Contains(item.Id)).ExecuteDeleteAsync();
         await dbContext.Tenants.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.Id)).ExecuteDeleteAsync();
         await transaction.CommitAsync();

@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Commands.Payments;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Contracts.Payments;
@@ -52,6 +53,14 @@ public sealed class SuccessfulPaymentConfirmedHandler(
                 break;
 
             case PaymentIntent.Subscription:
+                await commandSender.SendAsync(
+                    new GenerateFinancialDocumentsForPaymentCommand(message.PaymentTransactionId)
+                    {
+                        StakeholderId = message.StakeholderId,
+                        TenantId = message.TenantId,
+                        FlowId = message.FlowId
+                    },
+                    cancellationToken);
                 await commandSender.SendAsync(
                     new ActivateSubscriptionCommand(
                         message.PaymentTransactionId,

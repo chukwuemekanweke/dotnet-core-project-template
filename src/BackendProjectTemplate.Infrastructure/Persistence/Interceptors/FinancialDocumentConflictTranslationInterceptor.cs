@@ -86,6 +86,10 @@ internal sealed class FinancialDocumentConflictTranslationInterceptor : SaveChan
                 throw new InvoiceSourceConflictException(
                     "A live invoice already documents the subscription purchase.",
                     exception);
+            case { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: InvoiceConfiguration.SubscriptionRenewalUniqueIndexName }:
+                throw new InvoiceSourceConflictException(
+                    "An invoice already documents the subscription renewal.",
+                    exception);
             case { SqlState: PostgresErrorCodes.IntegrityConstraintViolation } when
                 postgresException.ConstraintName?.StartsWith(TriggerConstraintPrefix, StringComparison.Ordinal) == true:
                 throw new FinancialDocumentImmutabilityException(postgresException.MessageText, exception);

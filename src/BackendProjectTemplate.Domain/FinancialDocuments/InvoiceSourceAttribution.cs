@@ -19,6 +19,7 @@ public sealed class InvoiceSourceAttribution
         BillingAccount billingAccount,
         FinancialDocumentSourceType sourceType,
         Guid? subscriptionPurchaseId,
+        Guid? subscriptionRenewalId,
         Guid? sourcePaymentTransactionId,
         string? externalSourceId,
         Guid? requiredCurrencyId,
@@ -29,6 +30,7 @@ public sealed class InvoiceSourceAttribution
         BillingAccountOwnerType = billingAccount.OwnerType;
         SourceType = sourceType;
         SubscriptionPurchaseId = subscriptionPurchaseId;
+        SubscriptionRenewalId = subscriptionRenewalId;
         SourcePaymentTransactionId = sourcePaymentTransactionId;
         ExternalSourceId = externalSourceId;
         RequiredCurrencyId = requiredCurrencyId;
@@ -40,6 +42,7 @@ public sealed class InvoiceSourceAttribution
     public BillingAccountOwnerType BillingAccountOwnerType { get; }
     public FinancialDocumentSourceType SourceType { get; }
     public Guid? SubscriptionPurchaseId { get; }
+    public Guid? SubscriptionRenewalId { get; }
     public Guid? SourcePaymentTransactionId { get; }
     public string? ExternalSourceId { get; }
 
@@ -102,7 +105,48 @@ public sealed class InvoiceSourceAttribution
             billingAccount,
             FinancialDocumentSourceType.SubscriptionPurchase,
             purchase.Id,
+            null,
             sourcePayment.Id,
+            null,
+            currency.CurrencyId,
+            agreedAmount);
+    }
+
+    public static InvoiceSourceAttribution ForSubscriptionRenewal(
+        BillingAccount billingAccount,
+        SubscriptionRenewal renewal,
+        FinancialDocumentCurrency currency)
+    {
+        ArgumentNullException.ThrowIfNull(billingAccount);
+        ArgumentNullException.ThrowIfNull(renewal);
+        ArgumentNullException.ThrowIfNull(currency);
+        if (renewal.TenantId != billingAccount.TenantId || renewal.BillingAccountId != billingAccount.Id)
+        {
+            throw new AggregateStateException(
+                $"Subscription renewal '{renewal.Id}' does not belong to billing account '{billingAccount.Id}'.");
+        }
+
+        if (renewal.CurrencyId != currency.CurrencyId)
+        {
+            throw new AggregateStateException($"Subscription renewal '{renewal.Id}' currency does not match the invoice currency.");
+        }
+
+        decimal agreedAmount;
+        try
+        {
+            agreedAmount = FinancialDocumentMoney.FromWholeMinorUnits(renewal.ExpectedPrice, currency.MinorUnitExponent);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new AggregateStateException($"Subscription renewal '{renewal.Id}' does not have a valid agreed amount.");
+        }
+
+        return new InvoiceSourceAttribution(
+            billingAccount,
+            FinancialDocumentSourceType.SubscriptionRenewal,
+            null,
+            renewal.Id,
+            null,
             null,
             currency.CurrencyId,
             agreedAmount);
@@ -127,6 +171,7 @@ public sealed class InvoiceSourceAttribution
         return new InvoiceSourceAttribution(
             billingAccount,
             FinancialDocumentSourceType.ExternalBusinessOperation,
+            null,
             null,
             null,
             normalized,

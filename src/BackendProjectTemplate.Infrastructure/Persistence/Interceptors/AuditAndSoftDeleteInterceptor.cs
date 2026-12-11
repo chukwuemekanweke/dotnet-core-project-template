@@ -35,7 +35,7 @@ internal sealed class AuditAndSoftDeleteInterceptor(
         var now = timeProvider.GetUtcNow();
         var actorId = currentActor.ActorId;
 
-        foreach (var entry in context.ChangeTracker.Entries())
+        foreach (var entry in context.ChangeTracker.Entries().ToList())
         {
             if (entry.Entity is IAuditableEntity auditable)
             {
@@ -54,6 +54,15 @@ internal sealed class AuditAndSoftDeleteInterceptor(
             {
                 entry.State = EntityState.Modified;
                 softDelete.SetDeletedAudit(now, actorId);
+
+                // Owned values share the owner's row: left Deleted, EF would null their columns in the soft-delete UPDATE.
+                foreach (var owned in entry.References)
+                {
+                    if (owned.Metadata.TargetEntityType.IsOwned() && owned.TargetEntry is { State: EntityState.Deleted } ownedEntry)
+                    {
+                        ownedEntry.State = EntityState.Unchanged;
+                    }
+                }
 
                 if (entry.Entity is IAuditableEntity deletedAuditable)
                 {

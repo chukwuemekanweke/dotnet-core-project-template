@@ -20,11 +20,17 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
         decimal expectedPrice,
         Guid currencyId,
         BillingInterval billingInterval,
-        DateTimeOffset createdAtUtc)
+        DateTimeOffset createdAtUtc,
+        TimeSpan collectionGracePeriod)
     {
         if (targetPeriodEndUtc <= targetPeriodStartUtc)
         {
             throw new ArgumentException("Renewal period end must be after its start.", nameof(targetPeriodEndUtc));
+        }
+
+        if (collectionGracePeriod <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(collectionGracePeriod), "The renewal grace period must be positive.");
         }
 
         SubscriptionId = subscriptionId;
@@ -37,6 +43,7 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
         BillingInterval = billingInterval;
         Status = SubscriptionRenewalStatus.Pending;
         CreatedAtUtc = createdAtUtc;
+        CollectionDeadlineUtc = targetPeriodStartUtc.Add(collectionGracePeriod);
     }
 
     public Guid SubscriptionId { get; private set; }
@@ -50,11 +57,22 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
     public SubscriptionRenewalStatus Status { get; private set; }
     public DateTimeOffset? CompletedAtUtc { get; private set; }
     public DateTimeOffset? NextRetryAtUtc { get; private set; }
+
+    /// <summary>
+    /// End of the renewal grace period, fixed when the renewal obligation is created: collection stops and the
+    /// subscription expires here, and it is the renewal invoice's immutable due date. Null only for renewals created
+    /// before the deadline was persisted.
+    /// </summary>
+    public DateTimeOffset? CollectionDeadlineUtc { get; private set; }
     public int ReminderSequenceSent { get; private set; }
     public uint RowVersion { get; private set; }
     public IReadOnlyCollection<SubscriptionRenewalAttempt> Attempts => _attempts;
 
-    public static SubscriptionRenewal Create(Subscription subscription, SubscriptionPeriod currentPeriod, DateTimeOffset createdAtUtc)
+    public static SubscriptionRenewal Create(
+        Subscription subscription,
+        SubscriptionPeriod currentPeriod,
+        DateTimeOffset createdAtUtc,
+        TimeSpan collectionGracePeriod)
     {
         if (subscription.Id != currentPeriod.SubscriptionId || subscription.CurrentPeriodEndUtc != currentPeriod.PeriodEndUtc)
         {
@@ -77,7 +95,8 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
             currentPeriod.Price,
             currentPeriod.CurrencyId,
             currentPeriod.BillingInterval,
-            createdAtUtc);
+            createdAtUtc,
+            collectionGracePeriod);
     }
 
     public void MarkAwaitingAuthorization() => Status = SubscriptionRenewalStatus.AwaitingAuthorization;
@@ -123,6 +142,23 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
         CompletedAtUtc = completedAtUtc;
         NextRetryAtUtc = null;
     }
+
+    public bool HasUnresolvedAttempt => _attempts.Any(attempt => attempt.Status is
+        SubscriptionRenewalAttemptStatus.Pending or
+        SubscriptionRenewalAttemptStatus.Submitted or
+        SubscriptionRenewalAttemptStatus.Unknown);
+
+    public SubscriptionRenewalAttempt? SucceededAttempt =>
+        _attempts.SingleOrDefault(attempt => attempt.Status == SubscriptionRenewalAttemptStatus.Succeeded);
+
+    /// <summary>
+    /// Collection has conclusively ended without payment: the renewal was exhausted or cancelled, no attempt
+    /// succeeded and no attempt has an unresolved provider outcome.
+    /// </summary>
+    public bool IsObligationExtinguished =>
+        Status is (SubscriptionRenewalStatus.Exhausted or SubscriptionRenewalStatus.Cancelled) &&
+        SucceededAttempt is null &&
+        !HasUnresolvedAttempt;
 
     public void MarkFulfilled(DateTimeOffset completedAtUtc)
     {

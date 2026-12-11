@@ -14,6 +14,7 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
     public const string SequenceUniqueIndexName = "UX_Invoices_Tenant_Series_Sequence";
     public const string SettlementPaymentUniqueIndexName = "UX_Invoices_Tenant_SettlementPayment";
     public const string SubscriptionPurchaseUniqueIndexName = "UX_Invoices_Tenant_SubscriptionPurchase_NotVoid";
+    public const string SubscriptionRenewalUniqueIndexName = "UX_Invoices_Tenant_SubscriptionRenewal";
     public const string DocumentAlternateKeyName = "AK_Invoices_TenantId_BillingAccountId_Id_CurrencyId";
 
     private const int Draft = (int)InvoiceStatus.Draft;
@@ -23,6 +24,7 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
     private const int Void = (int)InvoiceStatus.Void;
     private const int SubscriptionSource = (int)FinancialDocumentSourceType.SubscriptionPurchase;
     private const int ExternalSource = (int)FinancialDocumentSourceType.ExternalBusinessOperation;
+    private const int RenewalSource = (int)FinancialDocumentSourceType.SubscriptionRenewal;
 
     private static readonly string NumberingConstraint = $"""
         ("Status" = {Draft} AND "PublicNumber" IS NULL AND "NumberSequence" IS NULL AND "NumberSeries" IS NULL)
@@ -36,17 +38,22 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
     private static readonly string SourceConstraint = $"""
         ("SourceType" = {SubscriptionSource}
             AND "SubscriptionPurchaseId" IS NOT NULL AND "SourcePaymentTransactionId" IS NOT NULL
-            AND "ExternalSourceId" IS NULL)
+            AND "SubscriptionRenewalId" IS NULL AND "ExternalSourceId" IS NULL)
+        OR ("SourceType" = {RenewalSource}
+            AND "SubscriptionRenewalId" IS NOT NULL AND "SubscriptionPurchaseId" IS NULL
+            AND "SourcePaymentTransactionId" IS NULL AND "ExternalSourceId" IS NULL)
         OR ("SourceType" = {ExternalSource}
-            AND "SubscriptionPurchaseId" IS NULL AND "SourcePaymentTransactionId" IS NULL
+            AND "SubscriptionPurchaseId" IS NULL AND "SubscriptionRenewalId" IS NULL
+            AND "SourcePaymentTransactionId" IS NULL
             AND "ExternalSourceId" IS NOT NULL AND char_length(btrim("ExternalSourceId")) > 0)
         """;
 
     private static readonly string SettlementConstraint = $"""
         ("Status" = {Paid}
             AND "SettlementPaymentTransactionId" IS NOT NULL AND "PaidAtUtc" IS NOT NULL
-            AND "SourceType" = {SubscriptionSource}
-            AND "SettlementPaymentTransactionId" = "SourcePaymentTransactionId")
+            AND (("SourceType" = {SubscriptionSource}
+                    AND "SettlementPaymentTransactionId" = "SourcePaymentTransactionId")
+                OR ("SourceType" = {RenewalSource} AND "SubscriptionRenewalId" IS NOT NULL)))
         OR ("Status" <> {Paid}
             AND "SettlementPaymentTransactionId" IS NULL AND "PaidAtUtc" IS NULL)
         """;
@@ -67,7 +74,9 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         """;
 
     private static readonly string TimestampsConstraint = $"""
-        ("DueAtUtc" IS NULL OR ("IssuedAtUtc" IS NOT NULL AND "DueAtUtc" >= "IssuedAtUtc"))
+        ("DueAtUtc" IS NULL OR ("IssuedAtUtc" IS NOT NULL AND
+            ("DueAtUtc" >= "IssuedAtUtc" OR
+             ("SourceType" IN ({SubscriptionSource}, {RenewalSource}) AND "Status" IN ({Issued}, {Paid})))))
         AND ("Status" <> {Draft} OR ("IssuedAtUtc" IS NULL AND "LastStatusTransitionAtUtc" IS NULL))
         AND ("Status" NOT IN ({Issued}, {Paid}, {Overdue})
             OR ("IssuedAtUtc" IS NOT NULL AND "LastStatusTransitionAtUtc" >= "IssuedAtUtc"))
@@ -132,11 +141,15 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .HasDatabaseName(SettlementPaymentUniqueIndexName)
             .HasFilter("\"SettlementPaymentTransactionId\" IS NOT NULL");
 
-        // One live (draft, issued, overdue or paid) invoice documents a purchase; a voided one may be replaced.
+        // An obligation keeps one invoice for its entire lifetime, including after voiding.
         builder.HasIndex(invoice => new { invoice.TenantId, invoice.SubscriptionPurchaseId })
             .IsUnique()
             .HasDatabaseName(SubscriptionPurchaseUniqueIndexName)
-            .HasFilter($"\"SubscriptionPurchaseId\" IS NOT NULL AND \"Status\" <> {Void}");
+            .HasFilter("\"SubscriptionPurchaseId\" IS NOT NULL");
+        builder.HasIndex(invoice => new { invoice.TenantId, invoice.SubscriptionRenewalId })
+            .IsUnique()
+            .HasDatabaseName(SubscriptionRenewalUniqueIndexName)
+            .HasFilter("\"SubscriptionRenewalId\" IS NOT NULL");
         builder.HasIndex(invoice => new { invoice.TenantId, invoice.BillingAccountId, invoice.CreatedAtUtc });
 
         builder.HasOne<BillingAccount>()
@@ -172,6 +185,24 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .HasForeignKey(invoice => new { invoice.TenantId, invoice.SourcePaymentTransactionId, invoice.CurrencyId })
             .HasPrincipalKey(payment => new { payment.TenantId, payment.Id, payment.CurrencyId })
             .HasConstraintName("FK_Invoices_PaymentTransactions_SourcePayment")
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<SubscriptionRenewal>()
+            .WithMany()
+            .HasForeignKey(invoice => new
+            {
+                invoice.TenantId,
+                invoice.BillingAccountId,
+                invoice.SubscriptionRenewalId,
+                invoice.CurrencyId
+            })
+            .HasPrincipalKey(renewal => new
+            {
+                renewal.TenantId,
+                renewal.BillingAccountId,
+                renewal.Id,
+                renewal.CurrencyId
+            })
+            .HasConstraintName("FK_Invoices_SubscriptionRenewals_Source")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<PaymentTransaction>()
             .WithMany()

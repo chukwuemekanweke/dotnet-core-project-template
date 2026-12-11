@@ -7,6 +7,7 @@ using BackendProjectTemplate.Domain.Authentication.ReadModels;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.FinancialDocuments;
+using BackendProjectTemplate.Domain.FinancialDocuments.ReadModels;
 using BackendProjectTemplate.Domain.Kyc.ReadModels;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.ReadModels;
@@ -83,6 +84,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRegistrationAnalyticsReadModelRepository, RegistrationAnalyticsReadModelRepository>();
         services.AddScoped<IActiveUserAnalyticsReadModelRepository, ActiveUserAnalyticsReadModelRepository>();
         services.AddScoped<IAdministrativeAuditReadModelRepository, AdministrativeAuditReadModelRepository>();
+        services.AddScoped<IFinancialDocumentReconciliationReadModelRepository, FinancialDocumentReconciliationReadModelRepository>();
 
         return services;
     }

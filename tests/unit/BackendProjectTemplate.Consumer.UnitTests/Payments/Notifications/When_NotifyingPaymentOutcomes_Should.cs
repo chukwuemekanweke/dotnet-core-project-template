@@ -102,6 +102,7 @@ public sealed class When_NotifyingPaymentOutcomes_Should
 
         var ids = _context.CommandSender.ReceivedCalls()
             .Where(call => call.GetMethodInfo().Name == nameof(ICommandSender.SendAsync))
+            .Where(call => call.GetArguments()[0] is SendNotificationCommand)
             .Select(call => ((SendNotificationCommand)call.GetArguments()[0]!).MessageId)
             .ToList();
         ids.Count.ShouldBe(2);
@@ -249,7 +250,8 @@ public sealed class When_NotifyingPaymentOutcomes_Should
 
     private SendNotificationCommand SingleNotification() =>
         (SendNotificationCommand)_context.CommandSender.ReceivedCalls()
-            .Single(call => call.GetMethodInfo().Name == nameof(ICommandSender.SendAsync))
+            .Single(call => call.GetMethodInfo().Name == nameof(ICommandSender.SendAsync) &&
+                call.GetArguments()[0] is SendNotificationCommand)
             .GetArguments()[0]!;
 
     private static IReadOnlyDictionary<string, string> Content(SendNotificationCommand command) =>

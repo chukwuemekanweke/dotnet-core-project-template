@@ -64,7 +64,8 @@ public sealed class When_BypassingFinancialDocumentImmutability_Should(Container
     [Fact]
     public async Task RefuseInsertingDocumentsThatSkipTheirLifecycle()
     {
-        var invoiceId = await CreateExternalDraftAsync();
+        var (purchaseId, _) = await CreatePurchaseAsync(TenantId, StakeholderAccountId, StakeholderId);
+        var invoiceId = await CreateSubscriptionDraftAsync(purchaseId);
         await IssueInvoiceAsync(invoiceId);
 
         await RefusedByDatabaseAsync(async db =>
@@ -75,7 +76,7 @@ public sealed class When_BypassingFinancialDocumentImmutability_Should(Container
                 SELECT * FROM financial_documents."Invoices" WHERE "Id" = {invoiceId}
                 """);
             await db.Database.ExecuteSqlRawAsync("""
-                UPDATE issued_copy SET "Id" = gen_random_uuid(), "ExternalSourceId" = gen_random_uuid()::text,
+                UPDATE issued_copy SET "Id" = gen_random_uuid(),
                     "NumberSequence" = "NumberSequence" + 1000, "PublicNumber" = "PublicNumber" || '-X'
                 """);
             return await db.Database.ExecuteSqlRawAsync("""INSERT INTO financial_documents."Invoices" SELECT * FROM issued_copy""");
@@ -85,14 +86,15 @@ public sealed class When_BypassingFinancialDocumentImmutability_Should(Container
     [Fact]
     public async Task RejectDetachedUpdatesThatForgeAnIssuedInvoice()
     {
-        var invoiceId = await CreateExternalDraftAsync();
+        var (purchaseId, _) = await CreatePurchaseAsync(TenantId, StakeholderAccountId, StakeholderId);
+        var invoiceId = await CreateSubscriptionDraftAsync(purchaseId);
         await IssueInvoiceAsync(invoiceId);
         var rowVersion = await QueryAsync(db => db.Invoices.AsNoTracking()
             .Where(item => item.Id == invoiceId).Select(item => item.RowVersion).SingleAsync());
 
         await ExecuteAsync(async db =>
         {
-            var account = await db.BillingAccounts.AsNoTracking().SingleAsync(item => item.Id == TenantAccountId);
+            var account = await db.BillingAccounts.AsNoTracking().SingleAsync(item => item.Id == StakeholderAccountId);
             var currency = await db.Currencies.AsNoTracking().SingleAsync(item => item.Id == NairaId);
             var forged = Invoice.CreateDraft(
                 InvoiceSourceAttribution.ForExternalBusinessOperation(account, "forged"),
@@ -112,7 +114,8 @@ public sealed class When_BypassingFinancialDocumentImmutability_Should(Container
     [Fact]
     public async Task KeepIssuedTotalsConsistentWhenADraftIsEditedConcurrently()
     {
-        var invoiceId = await CreateExternalDraftAsync();
+        var (purchaseId, _) = await CreatePurchaseAsync(TenantId, StakeholderAccountId, StakeholderId);
+        var invoiceId = await CreateSubscriptionDraftAsync(purchaseId);
         var sequenceBefore = await LastAllocatedAsync(FinancialDocumentType.Invoice);
 
         using var editorScope = CreateScope();
@@ -120,7 +123,10 @@ public sealed class When_BypassingFinancialDocumentImmutability_Should(Container
         await using (var transaction = await editor.Database.BeginTransactionAsync())
         {
             var draft = await editor.Invoices.Include(item => item.Lines).SingleAsync(item => item.Id == invoiceId);
-            draft.AddLine("Late line", 1, 50m, 0, TaxSnapshot.NoTax());
+            draft.RemoveLine(draft.Lines.Single().Id);
+            await editor.SaveChangesAsync();
+            draft.AddLine("First half", 1, PlanPriceMajorUnits / 2, 0, TaxSnapshot.NoTax());
+            draft.AddLine("Second half", 1, PlanPriceMajorUnits / 2, 0, TaxSnapshot.NoTax());
             await editor.SaveChangesAsync();
 
             var issuance = IssueInvoiceAsync(invoiceId);
@@ -136,12 +142,13 @@ public sealed class When_BypassingFinancialDocumentImmutability_Should(Container
         var stored = await QueryAsync(db => db.Invoices.AsNoTracking().Include(item => item.Lines).SingleAsync(item => item.Id == invoiceId));
         stored.Status.ShouldBe(InvoiceStatus.Draft);
         stored.Lines.Count.ShouldBe(2);
+        stored.GrandTotal.ShouldBe(PlanPriceMajorUnits);
         stored.GrandTotal.ShouldBe(stored.Lines.Sum(line => line.Total));
         (await LastAllocatedAsync(FinancialDocumentType.Invoice)).ShouldBe(sequenceBefore);
 
         var reissued = await IssueInvoiceAsync(invoiceId);
         reissued.PublicNumber.ShouldNotBeNull();
-        (await QueryAsync(db => db.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoiceId))).GrandTotal.ShouldBe(150m);
+        (await QueryAsync(db => db.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoiceId))).GrandTotal.ShouldBe(PlanPriceMajorUnits);
     }
 
     private Task RefusedByDatabaseAsync(Func<AppDbContext, Task<int>> write) =>

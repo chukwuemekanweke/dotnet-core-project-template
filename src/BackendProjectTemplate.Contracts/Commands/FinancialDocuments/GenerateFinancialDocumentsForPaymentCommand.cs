@@ -1,0 +1,3 @@
+namespace BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
+
+public sealed record GenerateFinancialDocumentsForPaymentCommand(Guid PaymentTransactionId) : BaseCommand;

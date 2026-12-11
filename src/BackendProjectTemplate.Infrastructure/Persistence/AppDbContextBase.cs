@@ -80,6 +80,7 @@ public abstract class AppDbContextBase<TContext>(DbContextOptions<TContext> opti
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
     public DbSet<FinancialDocumentNumberSequence> FinancialDocumentNumberSequences => Set<FinancialDocumentNumberSequence>();
+    public DbSet<TenantFinancialDocumentSettings> TenantFinancialDocumentSettings => Set<TenantFinancialDocumentSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
