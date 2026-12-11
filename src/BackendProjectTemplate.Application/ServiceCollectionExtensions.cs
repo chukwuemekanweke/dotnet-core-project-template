@@ -47,8 +47,11 @@ using BackendProjectTemplate.Application.Authentication.Features.VerifyStepUpMfa
 using BackendProjectTemplate.Application.Authentication.Features.VerifyTwoFactorEnrollment;
 using BackendProjectTemplate.Application.Authentication.Stakeholders;
 using BackendProjectTemplate.Application.Common.FileUploads;
+using BackendProjectTemplate.Application.FinancialDocuments;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.IssueInvoice;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.IssueReceipt;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.ReconcileFinancialDocuments;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.SettleInvoice;
 using BackendProjectTemplate.Application.FinancialDocuments.Sources;
 using BackendProjectTemplate.Application.Kyc.Features.GetAdminKycSummary;
 using BackendProjectTemplate.Application.Kyc.Features.GetAdminKycVerificationDetail;
@@ -123,6 +126,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IssueInvoiceHandler>();
         services.AddScoped<IssueReceiptHandler>();
         services.AddScoped<InvoiceSourceVerifier>();
+        services.AddScoped<FinancialDocumentIssuanceContextResolver>();
+        services.AddScoped<VerifiedSettlementEvidenceLoader>();
+        services.AddScoped<SettleInvoiceHandler>();
+        services.AddScoped<FinancialDocumentReconciliationService>();
         services.AddScoped<GetRegistrationAnalyticsHandler>();
         services.AddScoped<ListRegisteredUsersHandler>();
         services.AddScoped<GetActiveUserAnalyticsHandler>();

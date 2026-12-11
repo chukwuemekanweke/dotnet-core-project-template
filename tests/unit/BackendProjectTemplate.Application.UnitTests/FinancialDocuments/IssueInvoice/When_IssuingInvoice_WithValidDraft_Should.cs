@@ -1,6 +1,8 @@
+using BackendProjectTemplate.Application.FinancialDocuments;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.IssueInvoice;
 using BackendProjectTemplate.Application.FinancialDocuments.Sources;
 using BackendProjectTemplate.Domain.Common.Exceptions;
+using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 using BackendProjectTemplate.Domain.Payments.Entities;
@@ -17,6 +19,7 @@ public sealed class When_IssuingInvoice_WithValidDraft_Should
     private readonly IRepository<BillingAccount> _accountRepository = Substitute.For<IRepository<BillingAccount>>();
     private readonly IRepository<Currency> _currencyRepository = Substitute.For<IRepository<Currency>>();
     private readonly IRepository<SubscriptionPurchase> _purchaseRepository = Substitute.For<IRepository<SubscriptionPurchase>>();
+    private readonly IRepository<SubscriptionRenewal> _renewalRepository = Substitute.For<IRepository<SubscriptionRenewal>>();
     private readonly IRepository<PaymentTransaction> _paymentRepository = Substitute.For<IRepository<PaymentTransaction>>();
     private readonly IFinancialDocumentNumberAllocator _allocator = Substitute.For<IFinancialDocumentNumberAllocator>();
     private readonly IUnitOfWorkTransaction _transaction = Substitute.For<IUnitOfWorkTransaction>();
@@ -26,8 +29,12 @@ public sealed class When_IssuingInvoice_WithValidDraft_Should
     public async Task AllocateAndCommitNumberAtomically()
     {
         var currency = Naira();
-        var account = TenantAccount(Guid.CreateVersion7());
-        var invoice = ReadyDraft(External(account), currency, 1000);
+        var stakeholderId = Guid.CreateVersion7();
+        var account = StakeholderAccount(Guid.CreateVersion7(), stakeholderId);
+        var (purchase, payment) = Purchase(account, Plan(currency), stakeholderId);
+        _purchaseRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<SubscriptionPurchase>>(), Arg.Any<CancellationToken>()).Returns(purchase);
+        _paymentRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<PaymentTransaction>>(), Arg.Any<CancellationToken>()).Returns(payment);
+        var invoice = ReadyDraft(InvoiceSourceAttribution.ForSubscriptionPurchase(account, purchase, payment, Snapshot(currency)), currency, PlanPriceMajorUnits);
         var handler = CreateHandler(invoice, account, currency);
 
         var result = await handler.HandleAsync(new IssueInvoiceCommand(account.TenantId, invoice.Id), CancellationToken.None);
@@ -86,9 +93,18 @@ public sealed class When_IssuingInvoice_WithValidDraft_Should
         _unitOfWork.BeginTransactionAsync(Arg.Any<CancellationToken>()).Returns(_transaction);
         return new IssueInvoiceHandler(
             _invoiceRepository,
-            new InvoiceSourceVerifier(_accountRepository, _currencyRepository, _purchaseRepository, _paymentRepository),
+            new InvoiceSourceVerifier(_accountRepository, _currencyRepository, _purchaseRepository, _renewalRepository, _paymentRepository),
+            new VerifiedSettlementEvidenceLoader(
+                _accountRepository,
+                _paymentRepository,
+                Substitute.For<IRepository<WalletTransaction>>(),
+                Substitute.For<IRepository<Wallet>>(),
+                _currencyRepository,
+                _purchaseRepository,
+                _renewalRepository),
             _allocator,
             _unitOfWork,
+            Substitute.For<IEventPublisher>(),
             new FixedTimeProvider(Now),
             Substitute.For<ILogger<IssueInvoiceHandler>>());
     }

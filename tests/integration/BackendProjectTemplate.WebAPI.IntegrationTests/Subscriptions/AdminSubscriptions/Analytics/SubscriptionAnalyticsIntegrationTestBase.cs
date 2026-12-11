@@ -144,7 +144,7 @@ public abstract class SubscriptionAnalyticsIntegrationTestBase(ContainersFixture
         {
             // A scheduled renewal that has not been charged yet: current backlog, never a terminal outcome.
             dbContext.SubscriptionRenewals.Add(
-                SubscriptionRenewal.Create(subscription, firstPeriod, firstPeriod.PeriodEndUtc.AddDays(-3)));
+                SubscriptionRenewal.Create(subscription, firstPeriod, firstPeriod.PeriodEndUtc.AddDays(-3), TimeSpan.FromDays(7)));
         }
         else if (lifecycle.Renewal != RenewalOutcome.None)
         {
@@ -158,7 +158,7 @@ public abstract class SubscriptionAnalyticsIntegrationTestBase(ContainersFixture
                 initialPayment.Id,
                 activatedAtUtc,
                 activatedAtUtc);
-            var renewal = SubscriptionRenewal.Create(subscription, firstPeriod, boundary.AddDays(-3));
+            var renewal = SubscriptionRenewal.Create(subscription, firstPeriod, boundary.AddDays(-3), TimeSpan.FromDays(7));
             var declinedAttempt = renewal.StartAttempt(authorization.Id, NewPayment().Id, $"renewal-{renewal.Id}-1", boundary);
             declinedAttempt.MarkFailed("declined", "Card declined", boundary, boundary.AddDays(1));
             renewal.MarkRetryScheduled(boundary.AddDays(1));

@@ -30,7 +30,7 @@ public sealed class When_CreatingSubscriptionRenewal_Should
             Guid.CreateVersion7());
         var period = subscription.ActivateFromPayment(purchase, purchase.PaymentTransactionId, now, purchase.Id);
 
-        var renewal = SubscriptionRenewal.Create(subscription, period, now);
+        var renewal = SubscriptionRenewal.Create(subscription, period, now, TimeSpan.FromDays(7));
 
         renewal.SubscriptionId.ShouldBe(subscription.Id);
         renewal.TargetPeriodStartUtc.ShouldBe(new DateTimeOffset(2026, 2, 28, 12, 0, 0, TimeSpan.Zero));

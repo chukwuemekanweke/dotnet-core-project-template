@@ -156,6 +156,7 @@ public sealed class Receipt : Entity, IAggregateRoot
         evidence.PaymentIntent switch
         {
             PaymentIntent.WalletTopUp => "Payment received for wallet top-up",
+            PaymentIntent.Subscription when evidence.SubscriptionRenewalId.HasValue => "Payment received for subscription renewal",
             PaymentIntent.Subscription => "Payment received for subscription purchase",
             _ => throw new AggregateStateException($"Payment intent '{evidence.PaymentIntent}' is not supported for receipts.")
         };

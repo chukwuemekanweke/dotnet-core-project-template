@@ -1,4 +1,6 @@
 using BackendProjectTemplate.Application.FinancialDocuments.Sources;
+using BackendProjectTemplate.Contracts.Events;
+using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
@@ -11,8 +13,10 @@ namespace BackendProjectTemplate.Application.FinancialDocuments.Features.IssueIn
 public sealed class IssueInvoiceHandler(
     IRepository<Invoice> invoiceRepository,
     InvoiceSourceVerifier sourceVerifier,
+    VerifiedSettlementEvidenceLoader evidenceLoader,
     IFinancialDocumentNumberAllocator numberAllocator,
     IUnitOfWork unitOfWork,
+    IEventPublisher eventPublisher,
     TimeProvider timeProvider,
     ILogger<IssueInvoiceHandler> logger)
 {
@@ -40,21 +44,79 @@ public sealed class IssueInvoiceHandler(
             return null;
         }
 
+        VerifiedSettlementEvidence? settlement = null;
+        if (command.SettlementPaymentTransactionId is { } settlementPaymentId)
+        {
+            var loaded = await evidenceLoader.LoadAsync(
+                invoice.TenantId,
+                invoice.BillingAccountId,
+                settlementPaymentId,
+                cancellationToken);
+            if (loaded.Evidence is null)
+            {
+                logger.LogWarning(
+                    "Settled issuance of invoice {InvoiceId} was rejected: {Reason}",
+                    invoice.Id,
+                    loaded.RejectionReason);
+                return null;
+            }
+
+            settlement = loaded.Evidence;
+        }
+
         var issuedAtUtc = timeProvider.GetUtcNow();
         var series = command.NumberSeries ?? issuedAtUtc.Year.ToString(CultureInfo.InvariantCulture);
 
-        // Every source, currency and draft invariant is proven before a number is allocated.
-        invoice.EnsureIssuable(verification.Attribution!, verification.Currency!, issuedAtUtc, command.DueAtUtc);
+        // Every source, currency, settlement and draft invariant is proven before a number is allocated.
+        invoice.EnsureIssuable(verification.Attribution!, verification.Currency!, issuedAtUtc, command.DueAtUtc, settlement);
         FinancialDocumentNumbers.NormalizeSeries(series);
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var sequence = await numberAllocator.AllocateAsync(
-            command.TenantId,
-            FinancialDocumentType.Invoice,
-            series,
-            cancellationToken);
-        invoice.Issue(verification.Attribution!, verification.Currency!, series, sequence, issuedAtUtc, command.DueAtUtc);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            var sequence = await numberAllocator.AllocateAsync(
+                command.TenantId,
+                FinancialDocumentType.Invoice,
+                series,
+                cancellationToken);
+            invoice.Issue(
+                verification.Attribution!,
+                verification.Currency!,
+                series,
+                sequence,
+                issuedAtUtc,
+                command.DueAtUtc,
+                settlement);
+            await eventPublisher.PublishAsync(
+                new InvoiceIssued
+                {
+                    InvoiceId = invoice.Id,
+                    PublicNumber = invoice.PublicNumber!,
+                    SourceType = (int)invoice.SourceType,
+                    SourceId = invoice.SubscriptionPurchaseId ?? invoice.SubscriptionRenewalId ?? Guid.Empty,
+                    BillingAccountId = invoice.BillingAccountId,
+                    SettledByPaymentTransactionId = settlement?.PaymentTransactionId,
+                    TenantId = invoice.TenantId,
+                    OccuredAt = issuedAtUtc
+                },
+                cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+
+            // Issuance and settlement are separate lifecycle transitions, but they commit together: an already-paid
+            // obligation can never be left behind as an issued, unpaid (possibly past-due) invoice.
+            if (settlement is not null)
+            {
+                invoice.RecordFullSettlement(settlement, issuedAtUtc);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+        }
+        catch
+        {
+            // The number, issuance, settlement and outbox event disappear together.
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+
         await transaction.CommitAsync(cancellationToken);
         return new IssueInvoiceResult(invoice.Id, invoice.PublicNumber!);
     }

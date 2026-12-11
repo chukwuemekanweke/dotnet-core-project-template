@@ -119,6 +119,10 @@ TargetPeriodStartUtc)`, snapshots the authoritative period boundaries, price, cu
 `SubscriptionRenewalAttempt` is a separate financial-attempt identity. Consumers always re-read the
 subscription and treat stale renewal, reminder and expiry commands as no-ops. Renewal reminders flow
 through the generic notification command/outbox path and are sequence-deduplicated on the renewal.
+`SubscriptionRenewal.CollectionDeadlineUtc` (target period start + grace period, fixed at creation) is when
+collection stops, expiry is scheduled and the renewal invoice falls due; retries past it exhaust the renewal.
+Expiry exhausts a non-terminal renewal but never while an attempt is unresolved, and renewal creation, exhaustion
+and cancellation send financial-document commands (see `domains/financial-documents`).
 
 The Bachs adapter exposes the provider-agnostic recurring-charge boundary for NGN and USD. A renewal
 attempt and normal `PaymentTransaction` are saved before the provider call, including a stable key

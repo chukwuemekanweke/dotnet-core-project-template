@@ -8,7 +8,9 @@ namespace BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 
 /// <summary>
 /// A persisted request for payment. Timestamps distinguish financial events from document state changes:
-/// <see cref="IssuedAtUtc"/> is when the document was issued; <see cref="DueAtUtc"/> is never before issuance;
+/// <see cref="IssuedAtUtc"/> is when the document was issued; <see cref="DueAtUtc"/> is never before issuance unless the
+/// invoice is issued retrospectively for an obligation already settled by verified evidence (it then keeps the
+/// obligation's original deadline and is settled in the same transaction);
 /// <see cref="PaidAtUtc"/> is the verified collection instant of the settling payment (the financial event, which
 /// may precede issuance because a subscription invoice documents an already-collected purchase);
 /// <see cref="VoidedAtUtc"/> is when the void was recorded; and <see cref="LastStatusTransitionAtUtc"/> is when
@@ -43,6 +45,7 @@ public sealed class Invoice : Entity, IAggregateRoot
         BillingAccountOwnerType = source.BillingAccountOwnerType;
         SourceType = source.SourceType;
         SubscriptionPurchaseId = source.SubscriptionPurchaseId;
+        SubscriptionRenewalId = source.SubscriptionRenewalId;
         SourcePaymentTransactionId = source.SourcePaymentTransactionId;
         ExternalSourceId = source.ExternalSourceId;
         CurrencyId = currency.CurrencyId;
@@ -64,6 +67,7 @@ public sealed class Invoice : Entity, IAggregateRoot
     public InvoiceStatus Status { get; private set; }
     public FinancialDocumentSourceType SourceType { get; private set; }
     public Guid? SubscriptionPurchaseId { get; private set; }
+    public Guid? SubscriptionRenewalId { get; private set; }
 
     /// <summary>The payment that the source commits to; the only payment that may settle a subscription invoice.</summary>
     public Guid? SourcePaymentTransactionId { get; private set; }
@@ -137,13 +141,15 @@ public sealed class Invoice : Entity, IAggregateRoot
 
     /// <summary>
     /// Validates everything issuance requires except the number, so callers can reject an invalid draft, source or
-    /// currency before allocating a public document number.
+    /// currency before allocating a public document number. <paramref name="retrospectiveSettlement"/> is the verified
+    /// payment the caller will settle the invoice with in the same transaction; only then may the due date be past.
     /// </summary>
     public void EnsureIssuable(
         InvoiceSourceAttribution source,
         FinancialDocumentCurrency currency,
         DateTimeOffset issuedAtUtc,
-        DateTimeOffset? dueAtUtc)
+        DateTimeOffset? dueAtUtc,
+        VerifiedSettlementEvidence? retrospectiveSettlement = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(currency);
@@ -158,9 +164,21 @@ public sealed class Invoice : Entity, IAggregateRoot
             throw new AggregateStateException($"Invoice '{Id}' requires at least one positive line before issuance.");
         }
 
-        if (dueAtUtc.HasValue && dueAtUtc.Value < issuedAtUtc)
+        // Retrospective issuance keeps the obligation's original deadline, but only for an obligation that verified
+        // evidence has already settled; an unpaid invoice can never be issued already past due.
+        if (dueAtUtc.HasValue && dueAtUtc.Value < issuedAtUtc && retrospectiveSettlement is null)
         {
-            throw new AggregateStateException("Invoice due date cannot precede its issuance date.");
+            throw new AggregateStateException(
+                "Invoice due date cannot precede its issuance date unless the invoice is issued for a verified settlement.");
+        }
+
+        if (retrospectiveSettlement is not null)
+        {
+            EnsureEvidenceMatches(retrospectiveSettlement);
+            if (retrospectiveSettlement.VerifiedAtUtc > issuedAtUtc)
+            {
+                throw new AggregateStateException("An invoice cannot be issued as settled before its payment was verified.");
+            }
         }
 
         if (!currency.Matches(CurrencyId, CurrencyCode, CurrencyMinorUnitExponent))
@@ -173,6 +191,7 @@ public sealed class Invoice : Entity, IAggregateRoot
             source.BillingAccountOwnerType != BillingAccountOwnerType ||
             source.SourceType != SourceType ||
             source.SubscriptionPurchaseId != SubscriptionPurchaseId ||
+            source.SubscriptionRenewalId != SubscriptionRenewalId ||
             source.SourcePaymentTransactionId != SourcePaymentTransactionId ||
             !string.Equals(source.ExternalSourceId, ExternalSourceId, StringComparison.Ordinal) ||
             (source.RequiredCurrencyId.HasValue && source.RequiredCurrencyId.Value != CurrencyId))
@@ -193,9 +212,10 @@ public sealed class Invoice : Entity, IAggregateRoot
         string series,
         long sequence,
         DateTimeOffset issuedAtUtc,
-        DateTimeOffset? dueAtUtc)
+        DateTimeOffset? dueAtUtc,
+        VerifiedSettlementEvidence? retrospectiveSettlement = null)
     {
-        EnsureIssuable(source, currency, issuedAtUtc, dueAtUtc);
+        EnsureIssuable(source, currency, issuedAtUtc, dueAtUtc, retrospectiveSettlement);
         var normalizedSeries = FinancialDocumentNumbers.NormalizeSeries(series);
         var publicNumber = FinancialDocumentNumbers.Format(FinancialDocumentType.Invoice, normalizedSeries, sequence);
         NumberSeries = normalizedSeries;
@@ -224,9 +244,10 @@ public sealed class Invoice : Entity, IAggregateRoot
     }
 
     /// <summary>
-    /// Settles the full amount with verified evidence. Only the payment the invoice's source committed to may settle
-    /// it, and only when tenant, BillingAccount, purchase, currency (id, code and exponent) and amount all match.
-    /// External-operation invoices have no payment binding yet and cannot be settled in BE-DOC-01.
+    /// Settles the full amount with verified evidence. A purchase invoice accepts only the payment its purchase committed
+    /// to; a renewal invoice accepts only a payment attached to one of its renewal's attempts. Tenant, BillingAccount,
+    /// source, currency (id, code and exponent) and exact amount must all match. External-operation invoices have no
+    /// trusted payment binding and cannot be settled.
     /// </summary>
     public bool RecordFullSettlement(VerifiedSettlementEvidence evidence, DateTimeOffset recordedAtUtc)
     {
@@ -266,26 +287,7 @@ public sealed class Invoice : Entity, IAggregateRoot
             throw new AggregateStateException($"Invoice '{Id}' cannot be paid from status '{Status}'.");
         }
 
-        if (SourceType != FinancialDocumentSourceType.SubscriptionPurchase || !SourcePaymentTransactionId.HasValue)
-        {
-            throw new AggregateStateException($"Invoice '{Id}' has no payment binding that verified evidence can settle.");
-        }
-
-        if (evidence.PaymentTransactionId != SourcePaymentTransactionId.Value ||
-            evidence.PaymentIntent != PaymentIntent.Subscription ||
-            evidence.SubscriptionPurchaseId != SubscriptionPurchaseId)
-        {
-            throw new AggregateStateException($"Settlement payment does not belong to invoice '{Id}' source.");
-        }
-
-        if (evidence.TenantId != TenantId ||
-            evidence.BillingAccountId != BillingAccountId ||
-            !evidence.Currency.Matches(CurrencyId, CurrencyCode, CurrencyMinorUnitExponent) ||
-            evidence.Amount != GrandTotal)
-        {
-            throw new AggregateStateException($"Settlement evidence does not match invoice '{Id}'.");
-        }
-
+        EnsureEvidenceMatches(evidence);
         if (evidence.VerifiedAtUtc > recordedAtUtc)
         {
             throw new AggregateStateException("A settlement cannot be recorded before its payment was verified.");
@@ -329,6 +331,39 @@ public sealed class Invoice : Entity, IAggregateRoot
         VoidedAtUtc = voidedAtUtc;
         TransitionTo(InvoiceStatus.Void, voidedAtUtc);
         return true;
+    }
+
+    /// <summary>
+    /// The evidence must settle this invoice's own source: the purchase's committed payment, or a payment attempt of the
+    /// attributed renewal, with the same tenant, BillingAccount, currency snapshot and exact full amount.
+    /// </summary>
+    private void EnsureEvidenceMatches(VerifiedSettlementEvidence evidence)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+        if (SourceType is not (FinancialDocumentSourceType.SubscriptionPurchase or FinancialDocumentSourceType.SubscriptionRenewal))
+        {
+            throw new AggregateStateException($"Invoice '{Id}' has no payment binding that verified evidence can settle.");
+        }
+
+        var matchesPurchase = SourceType == FinancialDocumentSourceType.SubscriptionPurchase &&
+            SourcePaymentTransactionId.HasValue &&
+            evidence.PaymentTransactionId == SourcePaymentTransactionId.Value &&
+            evidence.SubscriptionPurchaseId == SubscriptionPurchaseId;
+        var matchesRenewal = SourceType == FinancialDocumentSourceType.SubscriptionRenewal &&
+            evidence.SubscriptionRenewalId.HasValue &&
+            evidence.SubscriptionRenewalId == SubscriptionRenewalId;
+        if (evidence.PaymentIntent != PaymentIntent.Subscription || (!matchesPurchase && !matchesRenewal))
+        {
+            throw new AggregateStateException($"Settlement payment does not belong to invoice '{Id}' source.");
+        }
+
+        if (evidence.TenantId != TenantId ||
+            evidence.BillingAccountId != BillingAccountId ||
+            !evidence.Currency.Matches(CurrencyId, CurrencyCode, CurrencyMinorUnitExponent) ||
+            evidence.Amount != GrandTotal)
+        {
+            throw new AggregateStateException($"Settlement evidence does not match invoice '{Id}'.");
+        }
     }
 
     private void EnsureDraft()

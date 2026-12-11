@@ -41,7 +41,11 @@ status: stable
 - Child entities with client-generated `Guid.CreateVersion7()` keys that are added through a tracked parent's
   collection need `ValueGeneratedNever()` on the key. Otherwise EF treats the new child as an existing row and issues
   an UPDATE that affects 0 rows. Map read-only collections as navigations with `HasField("_backingField")` so
-  specifications can `AddInclude(x => x.Collection)`.
+  specifications can `AddInclude(x => x.Collection)`. `SubscriptionRenewalAttemptConfiguration` and
+  `InvoiceLineConfiguration` follow this; check any new child collection for it.
+- `AuditAndSoftDeleteInterceptor` turns a Deleted `ISoftDelete` entity into a Modified one, and resets its owned
+  values (e.g. an invoice line's `TaxSnapshot`) from Deleted to Unchanged. Otherwise the soft-delete UPDATE nulls the
+  owned columns that share the owner's row.
 - Records that must stay immutable even outside EF (`ExecuteUpdate`, `ExecuteDelete`, raw SQL) use PostgreSQL
   BEFORE triggers created with `migrationBuilder.Sql` and dropped first in `Down`. They raise
   `integrity_constraint_violation` with a constraint-name prefix the conflict translator recognizes (see

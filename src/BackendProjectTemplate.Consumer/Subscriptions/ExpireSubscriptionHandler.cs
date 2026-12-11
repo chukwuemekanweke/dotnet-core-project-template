@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Commands.Subscriptions;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Messaging;
@@ -18,6 +19,7 @@ public sealed class ExpireSubscriptionHandler(
     IRepository<SubscriptionAggregate> subscriptionRepository,
     ISubscriptionLifecyclePersistence lifecyclePersistence,
     IRepository<SubscriptionAllocation> allocationRepository,
+    IRepository<SubscriptionRenewal> renewalRepository,
     ICommandSender commandSender,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
@@ -44,6 +46,43 @@ public sealed class ExpireSubscriptionHandler(
             now < message.ExpectedPeriodEndUtc)
         {
             return;
+        }
+
+        // Expiry ends collection: an open renewal with no unresolved attempt is conclusively exhausted, which
+        // extinguishes the obligation and voids its unpaid invoice. An attempt with an ambiguous provider outcome is
+        // left to its reconciliation, which exhausts the renewal (and requests the void) if it resolves as failed.
+        var renewal = await renewalRepository.FirstOrDefaultAsync(
+            new SubscriptionRenewalByIdentitySpecification(subscription.Id, message.ExpectedPeriodEndUtc),
+            cancellationToken);
+        if (renewal is not null)
+        {
+            if (renewal.HasUnresolvedAttempt)
+            {
+                logger.LogWarning(
+                    "Subscription {SubscriptionId} expired while renewal {RenewalId} has an unresolved payment attempt; its invoice is not voided yet.",
+                    subscription.Id,
+                    renewal.Id);
+            }
+            else if (renewal.Status is not (
+                SubscriptionRenewalStatus.Fulfilled or
+                SubscriptionRenewalStatus.FulfillmentBlocked or
+                SubscriptionRenewalStatus.Exhausted or
+                SubscriptionRenewalStatus.Cancelled))
+            {
+                renewal.MarkExhausted(now);
+            }
+
+            if (renewal.IsObligationExtinguished)
+            {
+                await commandSender.SendAsync(
+                    new VoidSubscriptionRenewalInvoiceCommand(renewal.Id, "The renewal grace period ended without payment.")
+                    {
+                        TenantId = renewal.TenantId,
+                        StakeholderId = message.StakeholderId,
+                        FlowId = message.FlowId
+                    },
+                    cancellationToken);
+            }
         }
 
         subscription.End(now, message.MessageId);

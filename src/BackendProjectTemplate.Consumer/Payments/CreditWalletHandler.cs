@@ -1,5 +1,6 @@
 using BackendProjectTemplate.Consumer.Notifications;
 using BackendProjectTemplate.Consumer.Notifications.Payloads;
+using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Commands.Payments;
 using BackendProjectTemplate.Domain.Common.Auditing;
@@ -82,6 +83,17 @@ public sealed class CreditWalletHandler(
 
         await walletTransactionRepository.AddAsync(
             WalletTransaction.CreateCredit(wallet.Id, message.PaymentTransactionId, message.MerchantReference, message.Amount, message.CurrencyId, WalletTransactionCategory.WalletFunding, walletFundingNarrative.Title, walletFundingNarrative.CreateDescription()),
+            cancellationToken);
+
+        // Document processing is independent: this outbox command is committed only with the wallet credit and
+        // generates a receipt later without being able to roll the credit back.
+        await commandSender.SendAsync(
+            new GenerateFinancialDocumentsForPaymentCommand(message.PaymentTransactionId)
+            {
+                StakeholderId = message.StakeholderId,
+                TenantId = message.TenantId,
+                FlowId = message.FlowId
+            },
             cancellationToken);
 
         // Written in the credit's transaction and keyed to the payment, so a top-up is announced once.

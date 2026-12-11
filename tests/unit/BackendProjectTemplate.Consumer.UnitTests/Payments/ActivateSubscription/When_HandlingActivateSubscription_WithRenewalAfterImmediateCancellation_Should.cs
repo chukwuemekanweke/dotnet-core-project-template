@@ -16,7 +16,7 @@ public sealed class When_HandlingActivateSubscription_WithRenewalAfterImmediateC
         var subscription = context.SeededSubscription!;
         var initialPaymentId = Guid.CreateVersion7();
         subscription.ActivateFromPayment(purchase, initialPaymentId, context.Clock.GetUtcNow().AddMonths(-1), purchase.Id);
-        var renewal = SubscriptionRenewal.Create(subscription, subscription.Periods.Single(), context.Clock.GetUtcNow());
+        var renewal = SubscriptionRenewal.Create(subscription, subscription.Periods.Single(), context.Clock.GetUtcNow(), TimeSpan.FromDays(7));
         var attempt = renewal.StartAttempt(Guid.CreateVersion7(), command.PaymentTransactionId, "renewal-key", context.Clock.GetUtcNow());
         subscription.CancelImmediately(context.Clock.GetUtcNow(), Guid.CreateVersion7(), Guid.CreateVersion7().ToString(), "Chargeback");
         context.SubscriptionPurchaseRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<SubscriptionPurchase>>(), Arg.Any<CancellationToken>())

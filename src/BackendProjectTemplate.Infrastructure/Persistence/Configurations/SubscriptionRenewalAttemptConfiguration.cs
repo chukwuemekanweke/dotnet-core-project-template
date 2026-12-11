@@ -11,6 +11,10 @@ public sealed class SubscriptionRenewalAttemptConfiguration : IEntityTypeConfigu
     {
         builder.ToTable("SubscriptionRenewalAttempts", SchemaNames.Payments);
         builder.HasKey(attempt => attempt.Id);
+
+        // Ids are assigned by the domain. Without this, EF treats an attempt added to an already-tracked renewal
+        // (StartAttempt on a loaded renewal) as an existing row and issues an UPDATE instead of an INSERT.
+        builder.Property(attempt => attempt.Id).ValueGeneratedNever();
         builder.Property(attempt => attempt.ProviderIdempotencyKey).HasMaxLength(200).IsRequired();
         builder.Property(attempt => attempt.FailureCode).HasMaxLength(100);
         builder.Property(attempt => attempt.FailureReason).HasMaxLength(500);

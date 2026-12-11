@@ -71,7 +71,8 @@ internal sealed class SubscriptionsConsumerTestContext
             Substitute.For<ILogger<ActivateAllocatedSubscriptionHandler>>());
 
     public ExpireSubscriptionHandler CreateExpireHandler() =>
-        new(Telemetry, ActorAccessor, MessageContext, SubscriptionRepository, LifecyclePersistence, AllocationRepository, CommandSender, UnitOfWork, Clock, InboxRepository,
+        new(Telemetry, ActorAccessor, MessageContext, SubscriptionRepository, LifecyclePersistence, AllocationRepository, RenewalRepository, CommandSender,
+            UnitOfWork, Clock, InboxRepository,
             Substitute.For<ILogger<ExpireSubscriptionHandler>>());
 
     public RenewSubscriptionHandler CreateRenewHandler()

@@ -20,5 +20,8 @@
   <ItemGroup>
     <ProjectReference Include="..\\..\\..\\src\\BackendProjectTemplate.Domain\\BackendProjectTemplate.Domain.csproj" />
     <ProjectReference Include="..\\..\\..\\src\\BackendProjectTemplate.WebAPI\\BackendProjectTemplate.WebAPI.csproj" />
+    <!-- The document consumer handlers run against this suite's PostgreSQL schema. The alias keeps the Consumer's
+         Program type from clashing with the WebAPI's. -->
+    <ProjectReference Include="..\\..\\..\\src\\BackendProjectTemplate.Consumer\\BackendProjectTemplate.Consumer.csproj" Aliases="consumer" />
   </ItemGroup>
 </Project>

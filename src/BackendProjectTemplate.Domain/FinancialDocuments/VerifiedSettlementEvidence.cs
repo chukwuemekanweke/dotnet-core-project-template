@@ -18,6 +18,7 @@ public sealed class VerifiedSettlementEvidence
         PaymentTransaction payment,
         BillingAccount billingAccount,
         Guid? subscriptionPurchaseId,
+        Guid? subscriptionRenewalId,
         FinancialDocumentCurrency currency,
         decimal amount)
     {
@@ -27,6 +28,7 @@ public sealed class VerifiedSettlementEvidence
         PaymentTransactionId = payment.Id;
         PaymentIntent = payment.PaymentIntent;
         SubscriptionPurchaseId = subscriptionPurchaseId;
+        SubscriptionRenewalId = subscriptionRenewalId;
         Currency = currency;
         Amount = amount;
         VerifiedAtUtc = payment.CompletedAtUtc!.Value;
@@ -39,6 +41,7 @@ public sealed class VerifiedSettlementEvidence
     public Guid PaymentTransactionId { get; }
     public PaymentIntent PaymentIntent { get; }
     public Guid? SubscriptionPurchaseId { get; }
+    public Guid? SubscriptionRenewalId { get; }
     public FinancialDocumentCurrency Currency { get; }
     public Guid CurrencyId => Currency.CurrencyId;
 
@@ -60,7 +63,8 @@ public sealed class VerifiedSettlementEvidence
         PaymentTransaction payment,
         FinancialDocumentCurrency currency,
         BillingAccount billingAccount,
-        SubscriptionPurchase? subscriptionPurchase)
+        SubscriptionPurchase? subscriptionPurchase,
+        SubscriptionRenewal? subscriptionRenewal = null)
     {
         ArgumentNullException.ThrowIfNull(payment);
         ArgumentNullException.ThrowIfNull(currency);
@@ -83,7 +87,7 @@ public sealed class VerifiedSettlementEvidence
         switch (payment.PaymentIntent)
         {
             case PaymentIntent.WalletTopUp:
-                if (subscriptionPurchase is not null ||
+                if (subscriptionPurchase is not null || subscriptionRenewal is not null ||
                     billingAccount.OwnerType != BillingAccountOwnerType.Stakeholder ||
                     billingAccount.StakeholderId != payment.StakeholderId)
                 {
@@ -93,21 +97,33 @@ public sealed class VerifiedSettlementEvidence
 
                 break;
             case PaymentIntent.Subscription:
-                if (subscriptionPurchase is null)
+                if ((subscriptionPurchase is null) == (subscriptionRenewal is null))
                 {
                     throw new AggregateStateException(
-                        $"Subscription payment '{payment.Id}' has no initial purchase; renewal receipts are not supported.");
+                        $"Subscription payment '{payment.Id}' must match exactly one purchase or renewal.");
                 }
 
-                if (subscriptionPurchase.PaymentTransactionId != payment.Id ||
-                    subscriptionPurchase.TenantId != payment.TenantId ||
-                    subscriptionPurchase.BillingAccountId != billingAccount.Id ||
-                    subscriptionPurchase.ExpectedCurrencyId != payment.CurrencyId ||
-                    subscriptionPurchase.ExpectedAmount != payment.Amount ||
-                    subscriptionPurchase.InitiatedByStakeholderId != payment.StakeholderId)
+                if (subscriptionPurchase is not null &&
+                    (subscriptionPurchase.PaymentTransactionId != payment.Id ||
+                     subscriptionPurchase.TenantId != payment.TenantId ||
+                     subscriptionPurchase.BillingAccountId != billingAccount.Id ||
+                     subscriptionPurchase.ExpectedCurrencyId != payment.CurrencyId ||
+                     subscriptionPurchase.ExpectedAmount != payment.Amount ||
+                     subscriptionPurchase.InitiatedByStakeholderId != payment.StakeholderId))
                 {
                     throw new AggregateStateException(
                         $"Subscription payment '{payment.Id}' does not match purchase '{subscriptionPurchase.Id}' and billing account '{billingAccount.Id}'.");
+                }
+
+                if (subscriptionRenewal is not null &&
+                    (subscriptionRenewal.TenantId != payment.TenantId ||
+                     subscriptionRenewal.BillingAccountId != billingAccount.Id ||
+                     subscriptionRenewal.CurrencyId != payment.CurrencyId ||
+                     subscriptionRenewal.ExpectedPrice != payment.Amount ||
+                     !subscriptionRenewal.Attempts.Any(attempt => attempt.PaymentTransactionId == payment.Id)))
+                {
+                    throw new AggregateStateException(
+                        $"Subscription payment '{payment.Id}' does not match renewal '{subscriptionRenewal.Id}' and billing account '{billingAccount.Id}'.");
                 }
 
                 break;
@@ -126,6 +142,12 @@ public sealed class VerifiedSettlementEvidence
                 $"Payment transaction '{payment.Id}' does not contain a valid whole-minor-unit amount.");
         }
 
-        return new VerifiedSettlementEvidence(payment, billingAccount, subscriptionPurchase?.Id, currency, amount);
+        return new VerifiedSettlementEvidence(
+            payment,
+            billingAccount,
+            subscriptionPurchase?.Id,
+            subscriptionRenewal?.Id,
+            currency,
+            amount);
     }
 }

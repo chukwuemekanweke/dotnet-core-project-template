@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Commands.Subscriptions;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Messaging;
@@ -20,6 +21,7 @@ public sealed class RetrySubscriptionRenewalHandler(
     IRepository<SubscriptionAggregate> subscriptionRepository,
     IRepository<RecurringPaymentAuthorization> authorizationRepository,
     IRepository<PaymentTransaction> paymentTransactionRepository,
+    ICommandSender commandSender,
     SubscriptionRenewalCharger renewalCharger,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
@@ -62,6 +64,14 @@ public sealed class RetrySubscriptionRenewalHandler(
             subscription.CurrentPeriodEndUtc != renewal.TargetPeriodStartUtc)
         {
             renewal.MarkCancelled(Clock.GetUtcNow());
+            await commandSender.SendAsync(
+                new VoidSubscriptionRenewalInvoiceCommand(renewal.Id, "The renewal obligation was cancelled before another attempt.")
+                {
+                    TenantId = renewal.TenantId,
+                    StakeholderId = message.StakeholderId,
+                    FlowId = message.FlowId
+                },
+                cancellationToken);
             return;
         }
 

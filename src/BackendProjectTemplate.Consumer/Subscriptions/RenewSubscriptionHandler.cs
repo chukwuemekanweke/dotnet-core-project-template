@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Commands.Subscriptions;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Messaging;
@@ -77,8 +78,16 @@ public sealed class RenewSubscriptionHandler(
 
         if (renewal is null)
         {
-            renewal = SubscriptionRenewal.Create(subscription, currentPeriod, now);
+            renewal = SubscriptionRenewal.Create(subscription, currentPeriod, now, options.Value.GracePeriod);
             await renewalRepository.AddAsync(renewal, cancellationToken);
+            await commandSender.SendAsync(
+                new IssueSubscriptionRenewalInvoiceCommand(renewal.Id)
+                {
+                    TenantId = renewal.TenantId,
+                    StakeholderId = message.StakeholderId,
+                    FlowId = message.FlowId
+                },
+                cancellationToken);
         }
 
         var unresolvedAttempt = renewal.Attempts.SingleOrDefault(attempt => attempt.Status is
@@ -115,7 +124,7 @@ public sealed class RenewSubscriptionHandler(
         }
         await commandSender.ScheduleSendAsync(
             new ExpireSubscriptionCommand(subscription.Id, message.TargetPeriodStartUtc),
-            message.TargetPeriodStartUtc.Add(options.Value.GracePeriod),
+            renewal.CollectionDeadlineUtc ?? message.TargetPeriodStartUtc.Add(options.Value.GracePeriod),
             cancellationToken);
 
         if (authorization is not null)
