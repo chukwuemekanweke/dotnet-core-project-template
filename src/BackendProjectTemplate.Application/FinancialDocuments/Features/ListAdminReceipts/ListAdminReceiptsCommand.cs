@@ -17,5 +17,5 @@ public sealed record ListAdminReceiptsCommand(
     DateTimeOffset? PaidToUtc,
     ReceiptSortField SortBy,
     FinancialDocumentSortDirection SortDirection,
-    int Page,
-    int PageSize);
+    string? Cursor,
+    int Limit);

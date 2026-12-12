@@ -60,7 +60,7 @@ public sealed class PendingKycReconciliationSpecification : Specification<KycVer
             value.StartedAtUtc <= staleThresholdUtc &&
             (!value.LastReconciledAtUtc.HasValue || value.LastReconciledAtUtc <= nextCheckThresholdUtc));
         ApplyOrderBy(value => value.StartedAtUtc);
-        ApplyPaging(0, batchSize);
+        ApplyLimit(batchSize);
         EnableTracking();
     }
 }

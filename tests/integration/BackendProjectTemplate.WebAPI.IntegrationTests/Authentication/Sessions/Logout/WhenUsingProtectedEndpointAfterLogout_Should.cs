@@ -212,7 +212,7 @@ public sealed class WhenUsingProtectedEndpointAfterLogout_Should(ContainersFixtu
     {
         public FirstCountrySpecification()
         {
-            ApplyPaging(0, 1);
+            ApplyLimit(1);
         }
     }
 

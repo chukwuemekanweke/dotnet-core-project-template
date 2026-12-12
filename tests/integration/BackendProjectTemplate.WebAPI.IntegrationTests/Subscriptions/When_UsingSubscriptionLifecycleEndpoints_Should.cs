@@ -272,12 +272,12 @@ public sealed class When_UsingSubscriptionLifecycleEndpoints_Should(ContainersFi
         }
 
         using (var response = await _client.GetAsync(
-                   $"{EndpointUrl.Subscriptions.BillingHistoryV1}?BillingAccountOwnerType=Stakeholder&Page=1&PageSize=20"))
+                   $"{EndpointUrl.Subscriptions.BillingHistoryV1}?BillingAccountOwnerType=Stakeholder&Limit=20"))
         {
             response.StatusCode.ShouldBe(HttpStatusCode.OK);
             var history = await response.Content.ReadFromJsonAsync<GetBillingHistoryResponse>();
             history.ShouldNotBeNull();
-            history.TotalCount.ShouldBe(1);
+            history.NextCursor.ShouldBeNull();
             history.Items.Single().PaymentTransactionId.ShouldBe(_paymentTransactionId);
             history.Items.Single().Amount.ShouldBe(750000m);
         }

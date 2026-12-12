@@ -1,7 +1,6 @@
 using Asp.Versioning;
 using BackendProjectTemplate.Application.Auditing.Features.ExportAdministrativeAudits;
 using BackendProjectTemplate.Application.Auditing.Features.ListAdministrativeAudits;
-using BackendProjectTemplate.Domain.Auditing.ReadModels;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.WebAPI.Infrastructure;
 using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
@@ -32,11 +31,11 @@ public sealed class AdminAuditLogsController(
 
     [HttpGet]
     [Authorize(Policy = PermissionPolicyNames.AuditRead)]
-    [ProducesResponseType<AdministrativeAuditListPage>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ListAdministrativeAuditsResult>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<ActionResult<AdministrativeAuditListPage>> List(
+    public async Task<ActionResult<ListAdministrativeAuditsResult>> List(
         [FromQuery] ListAdministrativeAuditLogsRequest request,
         CancellationToken cancellationToken)
     {
@@ -47,7 +46,7 @@ public sealed class AdminAuditLogsController(
         }
 
         return Ok(await listHandler.HandleAsync(
-            new ListAdministrativeAuditsQuery(AdministrativeAuditFilterMapper.ToFilter(request), request.Page, request.PageSize),
+            new ListAdministrativeAuditsQuery(AdministrativeAuditFilterMapper.ToFilter(request), request.Cursor, request.Limit),
             cancellationToken));
     }
 

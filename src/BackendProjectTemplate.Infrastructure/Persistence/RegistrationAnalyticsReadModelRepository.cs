@@ -72,7 +72,15 @@ public sealed class RegistrationAnalyticsReadModelRepository(AppReadDbContext db
         var stakeholders = ApplyTenant(dbContext.Stakeholders.AsNoTracking(), request.TenantId)
             .Where(stakeholder => stakeholder.CreatedAtUtc >= request.FromUtc &&
                 stakeholder.CreatedAtUtc < request.ToExclusiveUtc);
-        var totalCount = await stakeholders.CountAsync(cancellationToken);
+        if (request.CursorCreatedAtUtc.HasValue && request.CursorStakeholderId.HasValue)
+        {
+            var cursorCreatedAtUtc = request.CursorCreatedAtUtc.Value;
+            var cursorStakeholderId = request.CursorStakeholderId.Value;
+            stakeholders = stakeholders.Where(stakeholder =>
+                stakeholder.CreatedAtUtc < cursorCreatedAtUtc ||
+                (stakeholder.CreatedAtUtc == cursorCreatedAtUtc && stakeholder.Id.CompareTo(cursorStakeholderId) < 0));
+        }
+
         var items = await (
                 from stakeholder in stakeholders
                 join user in dbContext.Users.AsNoTracking() on stakeholder.AppUserId equals user.Id
@@ -90,11 +98,15 @@ public sealed class RegistrationAnalyticsReadModelRepository(AppReadDbContext db
                             login.ActivityType == SecurityActivityType.InitialLogin)
                         .Select(login => (DateTimeOffset?)login.OccurredAtUtc)
                         .Max()))
-            .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
+            .Take(request.Limit + 1)
             .ToListAsync(cancellationToken);
-        return new RegisteredUserListPage(
-            items, request.Page, request.PageSize, totalCount);
+        var hasMore = items.Count > request.Limit;
+        if (hasMore)
+        {
+            items.RemoveAt(items.Count - 1);
+        }
+
+        return new RegisteredUserListPage(items, hasMore);
     }
 
     private static IQueryable<Stakeholder> ApplyTenant(IQueryable<Stakeholder> query, Guid? tenantId) =>

@@ -20,7 +20,7 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
 
         var invoices = await GetOkAsync<ListInvoicesResponse>(client, EndpointUrl.Invoices.V1);
         var summary = invoices.Items.ShouldHaveSingleItem();
-        invoices.TotalCount.ShouldBe(1);
+        invoices.NextCursor.ShouldBeNull();
         summary.Id.ShouldBe(purchase.InvoiceId);
         summary.Number.ShouldBe(purchase.InvoiceNumber);
         summary.Status.ShouldBe("Paid");
@@ -71,7 +71,7 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
         var other = await SignInAsync(OtherStakeholderId);
 
         (await GetOkAsync<ListInvoicesResponse>(other, EndpointUrl.Invoices.V1)).Items.ShouldBeEmpty();
-        (await GetOkAsync<ListReceiptsResponse>(other, EndpointUrl.Receipts.V1)).TotalCount.ShouldBe(0);
+        (await GetOkAsync<ListReceiptsResponse>(other, EndpointUrl.Receipts.V1)).Items.ShouldBeEmpty();
         await ShouldBeNotFoundAsync(other, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId), FinancialDocumentErrorCodes.InvoiceNotFound);
         await ShouldBeNotFoundAsync(other, EndpointUrl.Receipts.DetailV1(purchase.ReceiptId), FinancialDocumentErrorCodes.ReceiptNotFound);
         await ShouldBeNotFoundAsync(other, EndpointUrl.Invoices.DetailV1(Guid.CreateVersion7()), FinancialDocumentErrorCodes.InvoiceNotFound);

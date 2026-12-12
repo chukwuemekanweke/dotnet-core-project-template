@@ -421,6 +421,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasDatabaseName("UserNameIndex")
                         .HasFilter("\"NormalizedUserName\" IS NOT NULL AND \"IsDeleted\" = FALSE");
 
+                    b.HasIndex("CreatedAtUtc", "Id");
+
                     b.ToTable("Users", "authentication");
                 });
 
@@ -3126,6 +3128,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.HasIndex("StakeholderTypeId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("CreatedAtUtc", "Id");
 
                     b.HasIndex("TenantId", "CreatedAtUtc", "Id");
 

@@ -173,7 +173,7 @@ public sealed class When_RequestingEmailConfirmationCode_WithNoActiveOtp_Should(
 
     private sealed class FirstCountrySpecification : Specification<Country>
     {
-        public FirstCountrySpecification() => ApplyPaging(0, 1);
+        public FirstCountrySpecification() => ApplyLimit(1);
     }
 
     private sealed class StakeholderByIdSpecification : Specification<Stakeholder>

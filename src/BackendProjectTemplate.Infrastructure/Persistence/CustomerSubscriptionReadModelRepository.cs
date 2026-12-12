@@ -140,12 +140,19 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
             };
 
         var query = purchases.Concat(renewals);
-        var totalCount = await query.CountAsync(cancellationToken);
+        if (request.CursorCreatedAtUtc.HasValue && request.CursorPaymentTransactionId.HasValue)
+        {
+            var cursorCreatedAtUtc = request.CursorCreatedAtUtc.Value;
+            var cursorPaymentTransactionId = request.CursorPaymentTransactionId.Value;
+            query = query.Where(item =>
+                item.CreatedAtUtc < cursorCreatedAtUtc ||
+                (item.CreatedAtUtc == cursorCreatedAtUtc && item.PaymentTransactionId.CompareTo(cursorPaymentTransactionId) < 0));
+        }
+
         var items = await query
             .OrderByDescending(item => item.CreatedAtUtc)
             .ThenByDescending(item => item.PaymentTransactionId)
-            .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
+            .Take(request.Limit + 1)
             .Select(item => new CustomerBillingHistoryItemReadModel(
                 item.PaymentTransactionId,
                 item.SubscriptionId,
@@ -161,6 +168,11 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
                 item.MerchantReference,
                 item.CreatedAtUtc))
             .ToListAsync(cancellationToken);
+        var hasMore = items.Count > request.Limit;
+        if (hasMore)
+        {
+            items.RemoveAt(items.Count - 1);
+        }
 
         // Document references are resolved for the page only, with batched lookups (no per-row queries).
         var references = await PaymentFinancialDocumentReferences.ForPaymentsAsync(
@@ -181,7 +193,7 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
                 };
             })
             .ToList();
-        return new CustomerBillingHistoryPage(enriched, request.Page, request.PageSize, totalCount);
+        return new CustomerBillingHistoryPage(enriched, hasMore);
     }
     private sealed class CustomerBillingHistoryProjection
     {

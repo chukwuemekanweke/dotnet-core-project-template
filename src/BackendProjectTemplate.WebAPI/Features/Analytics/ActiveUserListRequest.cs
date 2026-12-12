@@ -1,7 +1,9 @@
+using BackendProjectTemplate.Application.Common.Pagination;
+
 namespace BackendProjectTemplate.WebAPI.Features.Analytics;
 
 public sealed record ActiveUserListRequest(
     DateOnly? Date = null,
     Guid? TenantId = null,
-    int Page = 1,
-    int PageSize = 20);
+    string? Cursor = null,
+    int Limit = CursorPagination.DefaultLimit);

@@ -1,4 +1,6 @@
+using BackendProjectTemplate.Application.FinancialDocuments.Reading;
 using BackendProjectTemplate.Domain.FinancialDocuments;
+using BackendProjectTemplate.Domain.FinancialDocuments.ReadModels;
 using BackendProjectTemplate.WebAPI.Features.Subscriptions;
 using FluentValidation;
 
@@ -8,7 +10,12 @@ public sealed class ListInvoicesValidator : AbstractValidator<ListInvoicesReques
 {
     public ListInvoicesValidator()
     {
-        FinancialDocumentRequestRules.Paging(this, request => request.Page, request => request.PageSize);
+        FinancialDocumentRequestRules.Paging(
+            this,
+            request => request.Limit,
+            request => request.Cursor,
+            (request, cursor) => FinancialDocumentCursor.TryDecode(
+                cursor, InvoiceSortField.IssuedAt, FinancialDocumentSortDirection.Descending, out _));
         FinancialDocumentRequestRules.OwnerType(this, request => request.BillingAccountOwnerType);
         RuleFor(request => request.Status)
             .Must(value => string.IsNullOrWhiteSpace(value) ||

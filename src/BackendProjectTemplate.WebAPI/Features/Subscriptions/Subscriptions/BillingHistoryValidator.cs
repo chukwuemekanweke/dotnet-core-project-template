@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Application.Common.Pagination;
 using BackendProjectTemplate.Domain.Payments;
 using FluentValidation;
 
@@ -11,7 +12,7 @@ public sealed class BillingHistoryValidator : AbstractValidator<BillingHistoryRe
             .NotEmpty()
             .Must(value => Enum.TryParse<BillingAccountOwnerType>(value, true, out _))
             .WithMessage("BillingAccountOwnerType must be Tenant or Stakeholder.");
-        RuleFor(request => request.Page).GreaterThan(0);
-        RuleFor(request => request.PageSize).InclusiveBetween(1, 100);
+        RuleFor(request => request.Limit).InclusiveBetween(1, CursorPagination.MaxLimit);
+        RuleFor(request => request.Cursor).Must(CursorPagination.IsValid).WithMessage("Cursor is invalid.");
     }
 }
