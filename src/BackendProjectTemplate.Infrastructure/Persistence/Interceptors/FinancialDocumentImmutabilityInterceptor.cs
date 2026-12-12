@@ -28,7 +28,7 @@ internal sealed class FinancialDocumentImmutabilityInterceptor : SaveChangesInte
         nameof(Invoice.ExternalSourceId),
         nameof(Invoice.CurrencyId),
         nameof(Invoice.CurrencyCode),
-        nameof(Invoice.CurrencyMinorUnitExponent),
+        nameof(Invoice.CurrencyDecimalPlaces),
         nameof(Invoice.DocumentVersion),
         nameof(Invoice.MonetaryRepresentationVersion),
         nameof(Invoice.CreatedAtUtc),

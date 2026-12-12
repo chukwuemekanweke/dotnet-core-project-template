@@ -42,8 +42,6 @@ public sealed class GetInvoiceHandler(
             item.SourceType.ToString(),
             item.BillingAccountOwnerType.ToString(),
             item.CurrencyCode,
-            item.CurrencyMinorUnitExponent,
-            FinancialDocumentPaging.AmountUnit,
             item.Subtotal,
             item.TotalDiscount,
             item.TaxAmount,

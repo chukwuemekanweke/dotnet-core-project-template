@@ -7,7 +7,7 @@ Read contracts for customer and administrative invoices and receipts (BE-DOC-03)
 ## Conventions
 
 - Every route needs `X-Tenant-Id` and an active-session bearer token.
-- All amounts on invoices and receipts are **decimal major units** (`"amountUnit": "major"`): `12500.00` NGN means ₦12,500.00. Format them with `currencyCode` and `currencyMinorUnitExponent`. Billing history keeps its existing **minor-unit** `amount`.
+- All amounts are **actual currency amounts**: `12500.00` NGN means ₦12,500.00, as everywhere else in the API (billing history included). Format them with `currencyCode` and that currency's `decimalPlaces` from the currency directory. Responses carry no unit or exponent metadata.
 - Timestamps are UTC ISO 8601. Date filters are half-open `[from, to)`: `issuedFromUtc` is inclusive and `issuedToUtc` is exclusive. `to` must be later than `from`.
 - Enum query values are case-sensitive names, for example `Overdue`. Numeric enum values are rejected.
 - Paging is `page` (1–10000, default 1) and `pageSize` (1–100, default 20). Responses carry `items`, `page`, `pageSize` and `totalCount`. Past the last page, `items` is empty.
@@ -58,8 +58,6 @@ Customer lists are always sorted by issue date, newest first, with the ID as a t
       "sourceType": "SubscriptionRenewal",
       "billingAccountOwnerType": "Stakeholder",
       "currencyCode": "NGN",
-      "currencyMinorUnitExponent": 2,
-      "amountUnit": "major",
       "subtotal": 12500.00,
       "totalDiscount": 0,
       "taxAmount": 0,
@@ -122,8 +120,6 @@ Errors: `404` `invoice_not_found`.
   "source": "WalletTopUp",
   "billingAccountOwnerType": "Stakeholder",
   "currencyCode": "NGN",
-  "currencyMinorUnitExponent": 2,
-  "amountUnit": "major",
   "amountReceived": 50.00,
   "issuedAtUtc": "2026-12-11T10:00:05Z",
   "paidAtUtc": "2026-12-11T10:00:00Z",

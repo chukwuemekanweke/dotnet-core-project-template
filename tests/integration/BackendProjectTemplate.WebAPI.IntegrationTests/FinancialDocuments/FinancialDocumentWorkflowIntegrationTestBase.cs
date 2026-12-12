@@ -155,7 +155,7 @@ public abstract class FinancialDocumentWorkflowIntegrationTestBase(ContainersFix
                 null,
                 null,
                 renewalId),
-            PlanPriceMajorUnits);
+            PlanPrice);
 
     /// <summary>Issues a draft through the application handler, optionally settling it in the same transaction.</summary>
     protected async Task IssueDraftAsync(Guid invoiceId, DateTimeOffset dueAtUtc, Guid? settlementPaymentId = null)

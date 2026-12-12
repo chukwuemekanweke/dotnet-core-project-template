@@ -33,13 +33,15 @@ public sealed class When_RunningMigrator_WithDatabaseBeforeFinancialDocumentWork
         // A renewal created before the collection deadline was persisted.
         await _database.ExecuteAsync($"""
             SET session_replication_role = replica;
+            {SubscriptionParentRows.InsertSql}
             INSERT INTO payments."SubscriptionRenewals" (
                 "Id", "BillingAccountId", "BillingInterval", "CreatedAtUtc", "CurrencyId", "ExpectedPrice", "IsDeleted",
                 "ReminderSequenceSent", "Status", "SubscriptionId", "TargetPeriodEndUtc", "TargetPeriodStartUtc",
                 "TenantId", "UpdatedAtUtc")
             VALUES
-                ('{RenewalId}', gen_random_uuid(), 1, NOW(), gen_random_uuid(), 500000, FALSE, 0, 1, gen_random_uuid(),
-                 NOW() + INTERVAL '1 month', NOW(), gen_random_uuid(), NOW());
+                ('{RenewalId}', '{SubscriptionParentRows.BillingAccountId}', 1, NOW(), (SELECT "Id" FROM payments."Currencies" WHERE "CurrencyCode" = 'NGN'), 500000, FALSE, 0, 1,
+                 '{SubscriptionParentRows.SubscriptionId}', NOW() + INTERVAL '1 month', NOW(),
+                 '{SubscriptionParentRows.TenantId}', NOW());
             SET session_replication_role = origin;
             """);
     }

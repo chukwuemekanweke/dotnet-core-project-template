@@ -121,7 +121,7 @@ public sealed class When_DocumentingSubscriptionPurchasePayment_Should(Container
     [Fact]
     public async Task DeadLetterASubscriptionPaymentWithoutAPurchaseOrRenewal()
     {
-        var payment = NewSubscriptionPayment(PlanPriceMinorUnits);
+        var payment = NewSubscriptionPayment(PlanPrice);
         Succeed(payment, DateTimeOffset.UtcNow.AddMinutes(-5));
         await ExecuteAsync(async db =>
         {

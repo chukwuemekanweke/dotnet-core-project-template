@@ -10,8 +10,8 @@ namespace BackendProjectTemplate.Infrastructure.UnitTests.Payments.Bachs;
 public sealed class When_ChargingBachsSavedCard_Should
 {
     [Theory]
-    [InlineData("NGN", 250000, "2500.00")]
-    [InlineData("USD", 2599, "25.99")]
+    [InlineData("NGN", 2500.00, "2500.00")]
+    [InlineData("USD", 25.99, "25.99")]
     public async Task UseSavedReferencesAndStableIdempotencyKey(string currency, decimal amount, string majorAmount)
     {
         var client = Substitute.For<IBachsClient>();

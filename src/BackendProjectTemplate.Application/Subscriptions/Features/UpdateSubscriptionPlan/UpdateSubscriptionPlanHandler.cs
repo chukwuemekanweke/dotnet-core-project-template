@@ -31,6 +31,13 @@ public sealed class UpdateSubscriptionPlanHandler(
             return new UpdateSubscriptionPlanResult(UpdateSubscriptionPlanStatus.NotFound, null, $"Subscription plan '{command.PlanId}' was not found.");
         }
 
+        var currency = await currencyRepository.GetByIdAsync(plan.CurrencyId, cancellationToken)
+            ?? throw new InvalidOperationException($"Currency '{plan.CurrencyId}' was not found for plan '{plan.Code}'.");
+        if (SubscriptionPlanPricePrecision.FindError(command.Prices, currency.CurrencyCode) is { } precisionError)
+        {
+            return new UpdateSubscriptionPlanResult(UpdateSubscriptionPlanStatus.Invalid, null, precisionError);
+        }
+
         var previousName = plan.Name;
         var previousDescription = plan.Description;
         var previousFeatures = SubscriptionPlanAuditFields.Features(plan);
@@ -74,8 +81,6 @@ public sealed class UpdateSubscriptionPlanHandler(
                     }));
         }
 
-        var currency = await currencyRepository.GetByIdAsync(plan.CurrencyId, cancellationToken)
-            ?? throw new InvalidOperationException($"Currency '{plan.CurrencyId}' was not found for plan '{plan.Code}'.");
         return new UpdateSubscriptionPlanResult(
             changed ? UpdateSubscriptionPlanStatus.Updated : UpdateSubscriptionPlanStatus.Unchanged,
             AdminSubscriptionResponseMapper.ToResponse(plan, currency),

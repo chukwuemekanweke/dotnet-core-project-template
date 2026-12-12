@@ -65,8 +65,9 @@ pricing are the same plan, not separate plans; the price collection is auto-incl
 Offered intervals can be added and repriced but never withdrawn, so existing subscriptions always resolve the
 terms of their interval. `Subscription.BillingInterval` records the interval the subscription was bought or
 granted on. Plans also carry optional card content (`Description`, ordered `Features` stored as `text[]`) that
-never affects billing. Plan codes are normalized, stable and globally unique. Prices are positive whole minor
-currency units for paid purchases, matching `PaymentTransaction.Amount`; floating-point money is not
+never affects billing. Plan codes are normalized, stable and globally unique. Prices are actual currency
+amounts (`decimal`, NGN 5,000.50 is `5000.50`) matching `PaymentTransaction.Amount`, limited to the plan
+currency's decimal places (`SubscriptionPlanPricePrecision`; rejected, never rounded); floating-point money is not
 used. Monthly and yearly periods use calendar arithmetic. The `0002.subscription-plans` post-deploy seed is
 deterministic, idempotent and authoritative for the packages it lists (Basic, Standard, Premium with monthly
 and annual prices); it deactivates the legacy single-interval `STARTER_MONTHLY`/`STARTER_YEARLY` plans without
@@ -277,13 +278,13 @@ persisted or entitlement ended. `PaidPurchase` and `PaidRenewal` are eligible re
 nominal `AdministrativeAllocation` prices are excluded. `SubscriptionRevenueMath` is the only interval rule
 (`MonthsPerInterval`: Monthly 1, Yearly 12; ARR = MRR × 12). The database sums prices per currency and
 interval and the rule is applied to those sums, which is exact because it is linear. Values remain decimal
-minor-currency units without intermediate rounding, and revenue is always grouped by currency with no
+currency amounts without intermediate rounding, and revenue is always grouped by currency with no
 conversion. Summary, timeline and plans share the activity projection so they reconcile (final bucket ==
 summary). The timeline aggregates every series in PostgreSQL per UTC day as baseline + daily start/end
 deltas and rolls days into buckets in memory, so it is bounded by the range (≤ 366 days) and never loads
 history or queries per bucket. Revenue is never rounded per subscription or before ARR; JSON carries the
-full `decimal` and display rounding (with the currency's `minorUnitExponent`) is the client's job.
-`CurrencyMinorUnits.TryFormat` stays whole-minor-unit only for transactional money and is not an analytics
+full `decimal` and display rounding (with the currency's `decimalPlaces`) is the client's job.
+`CurrencyPrecision.TryFormat` rejects amounts beyond the currency's precision and is not an analytics
 formatter. Endpoint-specific cache keys include every effective filter and use short TTLs,
 Redis-failure fallback and keyed single-flight coordination.
 Each Application query handler owns its endpoint's repository orchestration, calculations and response
@@ -302,8 +303,8 @@ combines initial-purchase and renewal-attempt payments and applies the same owne
 also require the stakeholder to persist in the billing account's tenant, because `X-Tenant-Id` is client-supplied
 (purchase, current-subscription and cancellation for tenant-owned accounts do not yet check this). Both return
 nullable `invoiceId/invoiceNumber/receiptId/receiptNumber` of issued documents only (null until issued; a failed
-renewal attempt references its renewal invoice but no receipt). Billing-history `amount` stays in minor units, unlike
-financial-document read contracts (decimal major units).
+renewal attempt references its renewal invoice but no receipt). Billing-history `amount`, like every other
+contract amount, is an actual currency amount.
 
 `GET /subscriptions/current` retains 404 for no pending/active subscription and now returns currency code, a
 read-model `LifecycleStatus` (`PastDue` when an active entitlement crossed its paid boundary with a non-terminal

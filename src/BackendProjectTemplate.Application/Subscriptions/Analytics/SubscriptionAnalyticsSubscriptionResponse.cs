@@ -5,7 +5,7 @@ namespace BackendProjectTemplate.Application.Subscriptions.Analytics;
 /// <paramref name="Status"/>, cancellation fields and billing dates are current values.
 /// </summary>
 /// <param name="RecurringPrice">
-/// Decimal minor units of the latest period persisted before the boundary; <see langword="null"/> when no period
+/// Actual currency amount of the latest period persisted before the boundary; <see langword="null"/> when no period
 /// existed then. When <paramref name="IsComplimentary"/> it is a nominal allocation price, not revenue.
 /// </param>
 public sealed record SubscriptionAnalyticsSubscriptionResponse(

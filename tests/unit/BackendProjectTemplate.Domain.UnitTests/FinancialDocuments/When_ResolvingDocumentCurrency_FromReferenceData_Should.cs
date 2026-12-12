@@ -13,8 +13,8 @@ public sealed class When_ResolvingDocumentCurrency_FromReferenceData_Should
         var cfa = FinancialDocumentCurrency.FromReferenceData(Currency.Create("XOF", "CFA franc", true));
 
         naira.CurrencyCode.ShouldBe("NGN");
-        naira.MinorUnitExponent.ShouldBe((byte)2);
-        cfa.MinorUnitExponent.ShouldBe((byte)0);
+        naira.DecimalPlaces.ShouldBe((byte)2);
+        cfa.DecimalPlaces.ShouldBe((byte)0);
         naira.Matches(naira.CurrencyId, "NGN", 2).ShouldBeTrue();
         naira.Matches(naira.CurrencyId, "NGN", 0).ShouldBeFalse();
         naira.Matches(naira.CurrencyId, "USD", 2).ShouldBeFalse();
@@ -26,14 +26,16 @@ public sealed class When_ResolvingDocumentCurrency_FromReferenceData_Should
     {
         Should.Throw<AggregateStateException>(() => FinancialDocumentCurrency.FromReferenceData(Currency.Create("TST", "Test", true)));
         Should.Throw<AggregateStateException>(() => FinancialDocumentCurrency.FromReferenceData(Currency.Create("NG1", "Bad", true)));
-        Should.Throw<ArgumentOutOfRangeException>(() => FinancialDocumentMoney.ValidateCurrencyExponent(5));
+        Should.Throw<ArgumentOutOfRangeException>(() => FinancialDocumentMoney.ValidateCurrencyDecimalPlaces(5));
     }
 
     [Fact]
-    public void RejectFractionalMinorUnitPayments()
+    public void KeepSourceAmountsAsActualCurrencyValues()
     {
-        Should.Throw<ArgumentOutOfRangeException>(() => FinancialDocumentMoney.FromWholeMinorUnits(100.5m, 2));
-        FinancialDocumentMoney.FromWholeMinorUnits(12_345m, 2).ShouldBe(123.45m);
-        FinancialDocumentMoney.FromWholeMinorUnits(12_345m, 0).ShouldBe(12_345m);
+        FinancialDocumentMoney.FromSourceAmount(1_500.50m, 2, "amount").ShouldBe(1_500.50m);
+        FinancialDocumentMoney.FromSourceAmount(1_500m, 0, "amount").ShouldBe(1_500m);
+        Should.Throw<ArgumentOutOfRangeException>(() => FinancialDocumentMoney.FromSourceAmount(1_500.505m, 2, "amount"));
+        Should.Throw<ArgumentOutOfRangeException>(() => FinancialDocumentMoney.FromSourceAmount(1_500.5m, 0, "amount"));
+        Should.Throw<ArgumentOutOfRangeException>(() => FinancialDocumentMoney.FromSourceAmount(0m, 2, "amount"));
     }
 }

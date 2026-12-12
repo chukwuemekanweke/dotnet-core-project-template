@@ -79,21 +79,55 @@ internal sealed class PaymentsConsumerTestContext
             MessageInboxRepository,
             ActivateSubscriptionLogger);
 
-    public CreditWalletCommand CreateCreditWalletCommand(decimal amount, Guid currencyId)
+    /// <summary>
+    /// Creates a wallet-credit command and arranges the verified wallet top-up payment it refers to. The handler credits
+    /// the persisted payment's amount (or its collected amount when <paramref name="amountPaid"/> marks it underpaid).
+    /// </summary>
+    public CreditWalletCommand CreateCreditWalletCommand(
+        decimal amount,
+        Guid currencyId,
+        Guid? stakeholderId = null,
+        Guid? tenantId = null,
+        Guid? paymentProviderId = null,
+        decimal? amountPaid = null)
     {
-        var command = new CreditWalletCommand(Guid.CreateVersion7(), $"pay_{Guid.CreateVersion7():N}", amount, currencyId)
+        var command = new CreditWalletCommand(Guid.CreateVersion7(), $"pay_{Guid.CreateVersion7():N}", currencyId)
         {
-            StakeholderId = Guid.CreateVersion7(),
-            TenantId = Guid.CreateVersion7(),
+            StakeholderId = stakeholderId ?? Guid.CreateVersion7(),
+            TenantId = tenantId ?? Guid.CreateVersion7(),
             FlowId = Guid.CreateVersion7().ToString("N")
         };
 
+        var payment = PaymentTransaction.Create(
+            command.MerchantReference,
+            Contracts.Payments.PaymentIntent.WalletTopUp,
+            paymentProviderId ?? Guid.CreateVersion7(),
+            amount,
+            currencyId,
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            command.StakeholderId.Value,
+            command.TenantId);
+        typeof(Domain.Common.Entities.Entity)
+            .GetProperty(nameof(Domain.Common.Entities.Entity.Id))!
+            .SetValue(payment, command.PaymentTransactionId);
+        payment.MarkInitiated("provider-reference", null, null, "initiated");
+        if (amountPaid.HasValue)
+        {
+            payment.MarkUnderpaid("provider-reference", amountPaid.Value, "underpaid", Clock.GetUtcNow());
+        }
+        else
+        {
+            payment.MarkSucceeded("provider-reference", "confirmed", Clock.GetUtcNow());
+        }
+
+        PaymentTransactionRepository.GetByIdAsync(command.PaymentTransactionId, Arg.Any<CancellationToken>()).Returns(payment);
         return command;
     }
 
     public ActivateSubscriptionCommand CreateActivateSubscriptionCommand(decimal amount, Guid currencyId, bool autoRenew = true)
     {
-        var command = new ActivateSubscriptionCommand(Guid.CreateVersion7(), $"pay_{Guid.CreateVersion7():N}", amount, currencyId)
+        var command = new ActivateSubscriptionCommand(Guid.CreateVersion7(), $"pay_{Guid.CreateVersion7():N}", currencyId)
         {
             StakeholderId = Guid.CreateVersion7(),
             TenantId = Guid.CreateVersion7(),

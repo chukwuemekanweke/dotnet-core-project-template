@@ -39,7 +39,7 @@ The post-deploy template seeder creates the `bachs` payment provider and enables
 `Subscription` checkout with `PaymentLink` for the configured currencies. Activate additional
 provider/currency/intent combinations only after confirming the Bachs account has the corresponding corridor.
 
-Internal payment amounts are whole minor units. Bachs receives decimal strings in major units, so an internal NGN amount of `2500` is sent as `"25.00"`. Verification converts the provider amount back to minor units and requires an exact merchant-reference, currency, and amount match.
+Payment amounts are actual currency amounts, and Bachs takes the same unit as a decimal string, so NGN `25.00` is sent as `"25.00"` with no rescaling (`BachsAmountConverter.FormatAmount`). Verification parses the provider amount (`ParseAmount`), rejects more decimal places than the currency allows, and requires an exact merchant-reference, currency, and amount match. Only NGN and USD are supported.
 
 ## Webhook registration
 

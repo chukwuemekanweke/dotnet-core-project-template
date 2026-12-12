@@ -4,8 +4,8 @@ using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Contracts.Payments;
 using BackendProjectTemplate.Domain.Common.Auditing;
-using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Messaging;
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Payments.Entities;
@@ -82,7 +82,7 @@ public sealed class UnsuccessfulPaymentConcludedHandler(
             return;
         }
 
-        if (!CurrencyMinorUnits.TryFormat(payment.Amount, currency?.CurrencyCode, payer.Language, out var amount))
+        if (!CurrencyPrecision.TryFormat(payment.Amount, currency?.CurrencyCode, payer.Language, out var amount))
         {
             logger.LogWarning("Skipped payment failed email for {PaymentTransactionId}: the amount cannot be displayed for its currency.", payment.Id);
             return;

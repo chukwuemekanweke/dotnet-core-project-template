@@ -13,7 +13,7 @@ public sealed record ReceiptListItemReadModel(
     string RecipientName,
     string? RecipientEmail,
     string CurrencyCode,
-    byte CurrencyMinorUnitExponent,
+    byte CurrencyDecimalPlaces,
     decimal AmountReceived,
     DateTimeOffset IssuedAtUtc,
     DateTimeOffset VerifiedPaymentAtUtc,

@@ -11,8 +11,7 @@ namespace BackendProjectTemplate.Domain.UnitTests.FinancialDocuments;
 
 internal static class FinancialDocumentTestData
 {
-    public const decimal PlanPriceMinorUnits = 1_250_000m;
-    public const decimal PlanPriceMajorUnits = 12_500.00m;
+    public const decimal PlanPrice = 12_500.00m;
     public static readonly DateTimeOffset Now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
 
     public static Currency Naira() => Currency.Create("NGN", "Naira", true);
@@ -25,8 +24,8 @@ internal static class FinancialDocumentTestData
     public static BillingAccount StakeholderAccount(Guid tenantId, Guid stakeholderId) =>
         BillingAccount.Create(tenantId, BillingAccountOwnerType.Stakeholder, stakeholderId, "Customer account");
 
-    public static SubscriptionPlan Plan(Currency currency, decimal priceMinorUnits = PlanPriceMinorUnits) =>
-        SubscriptionPlan.Create($"FD_{Guid.CreateVersion7():N}"[..20], "Plan", priceMinorUnits, currency.Id, BillingInterval.Monthly, true);
+    public static SubscriptionPlan Plan(Currency currency, decimal price = PlanPrice) =>
+        SubscriptionPlan.Create($"FD_{Guid.CreateVersion7():N}"[..20], "Plan", price, currency.Id, BillingInterval.Monthly, true);
 
     public static (SubscriptionPurchase Purchase, PaymentTransaction Payment) Purchase(
         BillingAccount account,
@@ -64,14 +63,14 @@ internal static class FinancialDocumentTestData
         Guid tenantId,
         Guid stakeholderId,
         Guid currencyId,
-        decimal amountMinorUnits = 5_000m,
+        decimal amount = 50.00m,
         bool succeeded = true)
     {
         var payment = PaymentTransaction.Create(
             Guid.CreateVersion7().ToString("N"),
             PaymentIntent.WalletTopUp,
             Guid.CreateVersion7(),
-            amountMinorUnits,
+            amount,
             currencyId,
             Guid.CreateVersion7(),
             Guid.CreateVersion7(),
@@ -96,7 +95,7 @@ internal static class FinancialDocumentTestData
     public static InvoiceSourceAttribution External(BillingAccount account) =>
         InvoiceSourceAttribution.ForExternalBusinessOperation(account, Guid.CreateVersion7().ToString("N"));
 
-    public static Invoice ReadyDraft(InvoiceSourceAttribution source, Currency currency, decimal unitAmount = PlanPriceMajorUnits)
+    public static Invoice ReadyDraft(InvoiceSourceAttribution source, Currency currency, decimal unitAmount = PlanPrice)
     {
         var invoice = Invoice.CreateDraft(source, Snapshot(currency));
         invoice.SetParties(Party("Issuer"), Party("Recipient"));

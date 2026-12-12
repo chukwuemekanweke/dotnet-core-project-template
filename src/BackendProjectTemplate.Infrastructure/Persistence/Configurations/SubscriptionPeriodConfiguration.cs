@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Subscriptions;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
@@ -16,7 +17,7 @@ public sealed class SubscriptionPeriodConfiguration : IEntityTypeConfiguration<S
             tableBuilder =>
             {
                 tableBuilder.HasCheckConstraint("CK_SubscriptionPeriods_Boundaries", "\"PeriodEndUtc\" > \"PeriodStartUtc\"");
-                tableBuilder.HasCheckConstraint("CK_SubscriptionPeriods_Price", "\"Price\" >= 0 AND \"Price\" = trunc(\"Price\")");
+                tableBuilder.HasCheckConstraint("CK_SubscriptionPeriods_Price", "\"Price\" >= 0");
                 tableBuilder.HasCheckConstraint(
                     "CK_SubscriptionPeriods_BillingInterval",
                     $"\"BillingInterval\" IN ({(int)BillingInterval.Monthly}, {(int)BillingInterval.Yearly})");
@@ -27,7 +28,7 @@ public sealed class SubscriptionPeriodConfiguration : IEntityTypeConfiguration<S
 
         builder.HasKey(period => period.Id);
         builder.Property(period => period.PlanCode).HasMaxLength(SubscriptionPlan.MaxCodeLength).IsRequired();
-        builder.Property(period => period.Price).HasPrecision(18, 0).IsRequired();
+        builder.Property(period => period.Price).HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale).IsRequired();
         builder.Property(period => period.ActivationSource).IsRequired();
         builder.HasIndex(period => new { period.SubscriptionId, period.PeriodStartUtc });
         builder.HasIndex(period => period.PaymentTransactionId)

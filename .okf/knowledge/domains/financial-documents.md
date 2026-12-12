@@ -96,10 +96,10 @@ return the equivalent winner or raise a domain conflict. Propagate everything el
 
 ## Money and numbering
 
-Amounts are `decimal(28,9)` major units within ±`FinancialDocumentMoney.MaximumAmount`. Quantities are
+Amounts are `decimal(28,9)` actual currency amounts within ±`FinancialDocumentMoney.MaximumAmount`. Quantities are
 `decimal(18,6)` within `MaximumQuantity`. Validate inputs and running totals before mutating; a failed `AddLine`
 leaves the draft unchanged. Currency comes from reference data through `FinancialDocumentCurrency.FromReferenceData`
-(ISO table in `CurrencyMinorUnits`, exponent ≤ 4) and must match at creation and issuance. Rounding is
+(`CurrencyPrecision`, `CurrencyDecimalPlaces` ≤ 4, column still named `CurrencyMinorUnitExponent`) and must match at creation and issuance. Rounding is
 midpoint-to-even at the line boundary. Receipts carry `MonetaryRepresentationVersion = 1`. Tax is always an explicit
 `TaxSnapshot`.
 

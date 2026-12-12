@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -24,7 +25,7 @@ public sealed class WalletTransactionConfiguration : IEntityTypeConfiguration<Wa
             .HasMaxLength(1000);
 
         builder.Property(transaction => transaction.Amount)
-            .HasPrecision(18, 2)
+            .HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale)
             .IsRequired();
 
         builder.HasIndex(transaction => transaction.PaymentTransactionId)

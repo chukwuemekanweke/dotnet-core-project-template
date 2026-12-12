@@ -21,7 +21,8 @@ internal sealed class CredoPaymentProviderService(
 
         var response = await client.InitializeTransactionAsync(
             new CredoInitializeTransactionRequest(
-                ConvertAmount(request.Amount),
+                // Credo takes whole lowest currency units (kobo for NGN); the conversion stays inside this adapter.
+                ProviderMinorUnits.FromAmount(request.Amount, request.CurrencyCode, "Credo"),
                 string.IsNullOrWhiteSpace(stakeholder.EmailAddress)
                     ? throw new InvalidOperationException(
                         $"Stakeholder '{stakeholder.StakeholderId}' does not have an email for Credo payment initiation.")
@@ -107,21 +108,6 @@ internal sealed class CredoPaymentProviderService(
                 null,
                 KnownPaymentTransactionChangeReasons.ReconciliationStillProcessing)
         };
-    }
-
-    private static long ConvertAmount(decimal amount)
-    {
-        if (amount <= 0)
-        {
-            throw new InvalidOperationException("Credo amount must be greater than zero.");
-        }
-
-        if (decimal.Truncate(amount) != amount)
-        {
-            throw new InvalidOperationException("Credo amount must be provided in the lowest currency unit.");
-        }
-
-        return decimal.ToInt64(amount);
     }
 
     private static string NormalizeRequired(string? value, string errorMessage) =>

@@ -12,7 +12,7 @@ public sealed class When_HandlingActivateSubscription_WithNewPayment_Should
     {
         var context = new PaymentsConsumerTestContext();
         context.SetCorrelationId();
-        var command = context.CreateActivateSubscriptionCommand(5000m, Guid.CreateVersion7());
+        var command = context.CreateActivateSubscriptionCommand(5000.50m, Guid.CreateVersion7());
         SubscriptionActivation? capturedActivation = null;
 
         context.SubscriptionActivationRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<SubscriptionActivation>>(), Arg.Any<CancellationToken>())
@@ -25,7 +25,7 @@ public sealed class When_HandlingActivateSubscription_WithNewPayment_Should
         capturedActivation.ShouldNotBeNull();
         capturedActivation.PaymentTransactionId.ShouldBe(command.PaymentTransactionId);
         capturedActivation.BillingAccountId.ShouldNotBe(Guid.Empty);
-        capturedActivation.Amount.ShouldBe(command.Amount);
+        capturedActivation.Amount.ShouldBe(5000.50m);
         capturedActivation.SubscriptionId.ShouldNotBeNull();
         capturedActivation.SubscriptionPeriodId.ShouldNotBeNull();
         await context.SubscriptionLifecyclePersistence.Received(1).AddPeriodAsync(

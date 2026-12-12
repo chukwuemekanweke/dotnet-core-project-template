@@ -204,7 +204,6 @@ public sealed class SubscriptionRenewalCharger(
                         MerchantReference = payment.MerchantReference,
                         PaymentIntent = payment.PaymentIntent,
                         PaymentProviderId = payment.PaymentProviderId,
-                        Amount = payment.Amount,
                         CurrencyId = payment.CurrencyId,
                         StakeholderId = payment.StakeholderId,
                         TenantId = payment.TenantId,

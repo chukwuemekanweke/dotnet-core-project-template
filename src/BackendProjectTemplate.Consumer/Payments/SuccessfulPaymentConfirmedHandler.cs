@@ -32,7 +32,6 @@ public sealed class SuccessfulPaymentConfirmedHandler(
                     new CreditWalletCommand(
                         message.PaymentTransactionId,
                         message.MerchantReference,
-                        message.Amount,
                         message.CurrencyId)
                     {
                         StakeholderId = message.StakeholderId,
@@ -65,7 +64,6 @@ public sealed class SuccessfulPaymentConfirmedHandler(
                     new ActivateSubscriptionCommand(
                         message.PaymentTransactionId,
                         message.MerchantReference,
-                        message.Amount,
                         message.CurrencyId)
                     {
                         StakeholderId = message.StakeholderId,

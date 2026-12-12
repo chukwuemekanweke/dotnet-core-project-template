@@ -65,23 +65,23 @@ public sealed class When_GettingCurrencies_WithRecognizedCatalog_Should(Containe
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var items = document.RootElement.EnumerateArray().ToList();
         items.ShouldAllBe(item => item.EnumerateObject().Select(property => property.Name)
-            .SequenceEqual(new[] { "currencyId", "currencyCode", "name", "minorUnitExponent", "isActive" }));
+            .SequenceEqual(new[] { "currencyId", "currencyCode", "name", "decimalPlaces", "isActive" }));
         var codes = items.Select(item => item.GetProperty("currencyCode").GetString()!).ToList();
         codes.ShouldBe(codes.Order(StringComparer.Ordinal).ToList());
         codes.ShouldBeUnique();
 
         var zeroDecimal = Single(items, _zeroDecimalId);
         zeroDecimal.GetProperty("currencyCode").GetString().ShouldBe("XOF");
-        zeroDecimal.GetProperty("minorUnitExponent").GetInt32().ShouldBe(0);
+        zeroDecimal.GetProperty("decimalPlaces").GetInt32().ShouldBe(0);
 
         var deactivated = Single(items, _deactivatedId);
-        deactivated.GetProperty("minorUnitExponent").GetInt32().ShouldBe(2);
+        deactivated.GetProperty("decimalPlaces").GetInt32().ShouldBe(2);
         deactivated.GetProperty("isActive").GetBoolean().ShouldBeFalse();
 
         var unlisted = Single(items, _unlistedId);
         unlisted.GetProperty("currencyCode").GetString().ShouldBe(_unlistedCode);
         unlisted.GetProperty("name").GetString().ShouldBe("Unlisted Test Currency");
-        unlisted.GetProperty("minorUnitExponent").ValueKind.ShouldBe(JsonValueKind.Null);
+        unlisted.GetProperty("decimalPlaces").ValueKind.ShouldBe(JsonValueKind.Null);
         unlisted.GetProperty("isActive").GetBoolean().ShouldBeTrue();
 
         // Then: the order is stable across requests.

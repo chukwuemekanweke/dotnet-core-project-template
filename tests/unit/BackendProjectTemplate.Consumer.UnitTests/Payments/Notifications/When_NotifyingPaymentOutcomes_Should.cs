@@ -6,6 +6,7 @@ using BackendProjectTemplate.Contracts.Payments;
 using BackendProjectTemplate.Domain.Common.Notifications;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
+using Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions;
 using Shouldly;
 
 namespace BackendProjectTemplate.Consumer.UnitTests.Payments.Notifications;
@@ -62,18 +63,29 @@ public sealed class When_NotifyingPaymentOutcomes_Should
     }
 
     [Fact]
-    public async Task NotNameAProviderFromAPaymentInAnotherTenant()
+    public async Task AnnounceTheExactDecimalAmountCredited()
     {
-        var command = ArrangeTopUpCredit();
-        var foreignPayment = PaymentTransaction.Create(
-            command.MerchantReference, PaymentIntent.WalletTopUp, _provider.Id, command.Amount, _currency.Id, Guid.CreateVersion7(),
-            Guid.CreateVersion7(), _payer.StakeholderId, Guid.CreateVersion7());
-        _context.PaymentTransactionRepository.GetByIdAsync(command.PaymentTransactionId, Arg.Any<CancellationToken>()).Returns(foreignPayment);
+        var command = ArrangeTopUpCredit(1_500.50m);
 
         await _context.CreateCreditWalletHandler().HandleAsync(command, CancellationToken.None);
 
-        Content(SingleNotification())["PaymentProvider"].ShouldBeEmpty();
-        await _context.PaymentProviderRepository.DidNotReceiveWithAnyArgs().GetByIdAsync(default, default);
+        Content(SingleNotification())["AmountCredited"].ShouldBe("NGN 1,500.50");
+    }
+
+    [Fact]
+    public async Task NeitherCreditNorAnnounceAPaymentFromAnotherTenant()
+    {
+        var command = ArrangeTopUpCredit();
+        var foreignPayment = PaymentTransaction.Create(
+            command.MerchantReference, PaymentIntent.WalletTopUp, _provider.Id, 20_000m, _currency.Id, Guid.CreateVersion7(),
+            Guid.CreateVersion7(), _payer.StakeholderId, Guid.CreateVersion7());
+        _context.PaymentTransactionRepository.GetByIdAsync(command.PaymentTransactionId, Arg.Any<CancellationToken>()).Returns(foreignPayment);
+
+        await Should.ThrowAsync<CannotProcessMessageNonTransientException>(
+            () => _context.CreateCreditWalletHandler().HandleAsync(command, CancellationToken.None));
+
+        await _context.CommandSender.DidNotReceiveWithAnyArgs().SendAsync<SendNotificationCommand>(default!, default);
+        await _context.WalletTransactionRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
     [Fact]
@@ -82,7 +94,7 @@ public sealed class When_NotifyingPaymentOutcomes_Should
         var command = ArrangeTopUpCredit();
         _context.WalletTransactionRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<WalletTransaction>>(), Arg.Any<CancellationToken>())
             .Returns(WalletTransaction.CreateCredit(
-                Guid.CreateVersion7(), command.PaymentTransactionId, command.MerchantReference, command.Amount, command.CurrencyId,
+                Guid.CreateVersion7(), command.PaymentTransactionId, command.MerchantReference, 20_000m, command.CurrencyId,
                 WalletTransactionCategory.WalletFunding, "title", "description"));
 
         await _context.CreateCreditWalletHandler().HandleAsync(command, CancellationToken.None);
@@ -112,8 +124,7 @@ public sealed class When_NotifyingPaymentOutcomes_Should
     [Fact]
     public async Task NotAnnounceATopUpToAStakeholderOutsideTheCommandTenant()
     {
-        var command = _context.CreateCreditWalletCommand(2_000_000m, _currency.Id);
-        command.StakeholderId = _payer.StakeholderId;
+        var command = _context.CreateCreditWalletCommand(20_000m, _currency.Id, _payer.StakeholderId);
 
         await _context.CreateCreditWalletHandler().HandleAsync(command, CancellationToken.None);
 
@@ -179,22 +190,13 @@ public sealed class When_NotifyingPaymentOutcomes_Should
         await _context.CommandSender.DidNotReceiveWithAnyArgs().SendAsync<SendNotificationCommand>(default!, default);
     }
 
-    private CreditWalletCommand ArrangeTopUpCredit()
-    {
-        var command = _context.CreateCreditWalletCommand(2_000_000m, _currency.Id);
-        command.StakeholderId = _payer.StakeholderId;
-        command.TenantId = _payer.TenantId;
-        var payment = PaymentTransaction.Create(
-            command.MerchantReference, PaymentIntent.WalletTopUp, _provider.Id, command.Amount, _currency.Id, Guid.CreateVersion7(),
-            Guid.CreateVersion7(), _payer.StakeholderId, _payer.TenantId);
-        _context.PaymentTransactionRepository.GetByIdAsync(command.PaymentTransactionId, Arg.Any<CancellationToken>()).Returns(payment);
-        return command;
-    }
+    private CreditWalletCommand ArrangeTopUpCredit(decimal amount = 20_000m) =>
+        _context.CreateCreditWalletCommand(amount, _currency.Id, _payer.StakeholderId, _payer.TenantId, _provider.Id);
 
     private PaymentTransaction ArrangePayment(PaymentIntent intent, PaymentStatus status)
     {
         var payment = PaymentTransaction.Create(
-            $"pay_{Guid.CreateVersion7():N}", intent, _provider.Id, 1_000_000m, _currency.Id, Guid.CreateVersion7(),
+            $"pay_{Guid.CreateVersion7():N}", intent, _provider.Id, 10_000m, _currency.Id, Guid.CreateVersion7(),
             Guid.CreateVersion7(), _payer.StakeholderId, _payer.TenantId);
         payment.MarkInitiated("provider-reference", null, null, "initiated");
         switch (status)
@@ -206,7 +208,7 @@ public sealed class When_NotifyingPaymentOutcomes_Should
                 payment.MarkExpired("provider-reference", "checkout_expired", "expired");
                 break;
             case PaymentStatus.Underpaid:
-                payment.MarkUnderpaid("provider-reference", 500_000m, "underpaid", _context.Clock.GetUtcNow());
+                payment.MarkUnderpaid("provider-reference", 5_000m, "underpaid", _context.Clock.GetUtcNow());
                 break;
             default:
                 // No domain transition records a cancellation today; set the terminal status directly.

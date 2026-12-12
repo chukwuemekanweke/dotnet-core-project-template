@@ -30,8 +30,7 @@ namespace BackendProjectTemplate.WebAPI.IntegrationTests.FinancialDocuments;
 public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fixture)
     : WebApiIntegrationTestBase(fixture), IAsyncLifetime
 {
-    protected const decimal PlanPriceMinorUnits = 1_250_000m;
-    protected const decimal PlanPriceMajorUnits = 12_500.00m;
+    protected const decimal PlanPrice = 12_500.00m;
     private const string Password = "P@ssw0rd123!";
 
     private readonly List<Guid> _userIds = [];
@@ -121,7 +120,7 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
     protected async Task<Guid> CreateWalletTopUpAsync(
         Guid tenantId,
         Guid stakeholderId,
-        decimal amountMinorUnits = 5_000m,
+        decimal amount = 50.00m,
         Guid? currencyId = null)
     {
         using var scope = CreateScope();
@@ -130,7 +129,7 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
             Guid.CreateVersion7().ToString("N"),
             PaymentIntent.WalletTopUp,
             Guid.CreateVersion7(),
-            amountMinorUnits,
+            amount,
             currencyId ?? NairaId,
             _countryId,
             Guid.CreateVersion7(),
@@ -146,12 +145,12 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
             dbContext.Wallets.Add(wallet);
         }
 
-        wallet.Credit(amountMinorUnits);
+        wallet.Credit(amount);
         var credit = WalletTransaction.CreateCredit(
             wallet.Id,
             payment.Id,
             payment.MerchantReference,
-            amountMinorUnits,
+            amount,
             resolvedCurrencyId,
             WalletTransactionCategory.WalletFunding,
             "Wallet funding",
@@ -165,7 +164,7 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         CreateDraftAsync(
             new InvoiceSourceRequest(
                 TenantId, StakeholderAccountId, NairaId, FinancialDocumentSourceType.SubscriptionPurchase, purchaseId, null),
-            unitAmount ?? PlanPriceMajorUnits);
+            unitAmount ?? PlanPrice);
 
     protected async Task<IssueInvoiceResult> IssueInvoiceAsync(Guid invoiceId)
     {
@@ -295,7 +294,7 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         TenantAccountId = tenantAccount.Id;
         ForeignAccountId = foreignAccount.Id;
 
-        var plan = SubscriptionPlan.Create(_planCode, "Financial documents plan", PlanPriceMinorUnits, NairaId, BillingInterval.Monthly, true);
+        var plan = SubscriptionPlan.Create(_planCode, "Financial documents plan", PlanPrice, NairaId, BillingInterval.Monthly, true);
         dbContext.SubscriptionPlans.Add(plan);
         _planId = plan.Id;
         var provider = PaymentProvider.Create("Financial documents provider", $"fin-docs-{Guid.CreateVersion7():N}", true);

@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Subscriptions;
 using FluentValidation;
 
@@ -22,8 +23,9 @@ public sealed class SubscriptionPlanPricesValidator : AbstractValidator<IReadOnl
                 .WithMessage("BillingInterval must be Monthly or Yearly.");
             price.RuleFor(item => item.Price)
                 .GreaterThanOrEqualTo(0)
-                .Must(value => decimal.Truncate(value) == value)
-                .WithMessage("Price must be a whole number of minor currency units.");
+                .LessThanOrEqualTo(MonetaryAmount.MaximumValue)
+                .Must(value => CurrencyPrecision.HasSupportedPrecision(value, CurrencyPrecision.MaximumDecimalPlaces))
+                .WithMessage($"Price is an actual currency amount and cannot have more than {CurrencyPrecision.MaximumDecimalPlaces} decimal places.");
         });
     }
 

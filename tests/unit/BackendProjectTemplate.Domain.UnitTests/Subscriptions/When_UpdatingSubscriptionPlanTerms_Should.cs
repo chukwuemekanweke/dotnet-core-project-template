@@ -21,7 +21,7 @@ public sealed class When_UpdatingSubscriptionPlanTerms_Should
         plan.GetPrice(BillingInterval.Monthly).ShouldBe(650000m);
         plan.Code.ShouldBe(code);
         subscription.Periods.ShouldHaveSingleItem().Price.ShouldBe(500000m);
-        Should.Throw<ArgumentOutOfRangeException>(() => plan.UpdateTerms("Premium", Monthly(10.5m), null, []));
+        Should.Throw<ArgumentOutOfRangeException>(() => plan.UpdateTerms("Premium", Monthly(10.12345m), null, []));
         Should.Throw<ArgumentException>(() => plan.UpdateTerms(" ", Monthly(100m), null, []));
         plan.GetPrice(BillingInterval.Monthly).ShouldBe(650000m);
     }

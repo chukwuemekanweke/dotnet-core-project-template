@@ -67,7 +67,7 @@ internal sealed class BachsPaymentProviderService(
             new BachsCreateCheckoutSessionRequest(
                 new BachsCheckoutPricing(
                     request.CurrencyCode.ToUpperInvariant(),
-                    BachsAmountConverter.ToMajorUnitString(request.Amount, request.CurrencyCode)),
+                    BachsAmountConverter.FormatAmount(request.Amount, request.CurrencyCode)),
                 request.SavePaymentMethod
                     ? new BachsCheckoutCustomer(null, null, customerId)
                     : new BachsCheckoutCustomer(email, string.IsNullOrWhiteSpace(customerName) ? null : customerName),
@@ -178,7 +178,7 @@ internal sealed class BachsPaymentProviderService(
             new BachsCreateChargeRequest(
                 request.ProviderCustomerReference,
                 request.PaymentMethodReference,
-                BachsAmountConverter.ToMajorUnitString(request.Amount, request.CurrencyCode),
+                BachsAmountConverter.FormatAmount(request.Amount, request.CurrencyCode),
                 request.CurrencyCode.ToUpperInvariant(),
                 "Subscription renewal",
                 request.MerchantReference,
@@ -303,7 +303,7 @@ internal sealed class BachsPaymentProviderService(
 
         try
         {
-            var amountPaid = BachsAmountConverter.ToMinorUnits(charge.AmountPaid, request.CurrencyCode);
+            var amountPaid = BachsAmountConverter.ParseAmount(charge.AmountPaid, request.CurrencyCode);
             return amountPaid > 0 && amountPaid < request.Amount ? amountPaid : null;
         }
         catch (InvalidOperationException)
@@ -329,7 +329,7 @@ internal sealed class BachsPaymentProviderService(
         try
         {
             if (string.IsNullOrWhiteSpace(response.Amount) ||
-                BachsAmountConverter.ToMinorUnits(response.Amount, request.CurrencyCode) != request.Amount)
+                BachsAmountConverter.ParseAmount(response.Amount, request.CurrencyCode) != request.Amount)
             {
                 return "provider_amount_mismatch";
             }
@@ -362,7 +362,7 @@ internal sealed class BachsPaymentProviderService(
         if (!string.Equals(NormalizeOptional(response.Reference), merchantReference, StringComparison.Ordinal) ||
             !string.Equals(NormalizeOptional(response.Currency), currencyCode, StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(response.Amount) ||
-            BachsAmountConverter.ToMinorUnits(response.Amount, currencyCode) != amount)
+            BachsAmountConverter.ParseAmount(response.Amount, currencyCode) != amount)
         {
             return new RecurringChargeResult(
                 RecurringChargeStatus.Failed,

@@ -35,7 +35,6 @@ public static class UnderpaidPaymentSettlement
                 MerchantReference = transaction.MerchantReference,
                 PaymentIntent = transaction.PaymentIntent,
                 PaymentProviderId = transaction.PaymentProviderId,
-                Amount = amountPaid,
                 CurrencyId = transaction.CurrencyId,
                 StakeholderId = transaction.StakeholderId,
                 TenantId = transaction.TenantId,

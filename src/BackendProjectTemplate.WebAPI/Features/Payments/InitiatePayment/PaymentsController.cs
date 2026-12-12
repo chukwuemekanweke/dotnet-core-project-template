@@ -3,6 +3,7 @@ using BackendProjectTemplate.Application.Payments.Features.InitiatePayment;
 using BackendProjectTemplate.Contracts.Payments;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.WebAPI.Infrastructure;
 using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
@@ -35,14 +36,25 @@ public sealed class PaymentsController(
 
         _ = Enum.TryParse<PaymentIntent>(request.PaymentIntent, true, out var paymentIntent);
 
-        var result = await handler.HandleAsync(
-            new InitiatePaymentCommand(
-                request.Amount,
-                request.CurrencyId,
-                paymentIntent,
-                request.PaymentProviderId,
-                ActorContext.FromCurrentActor(currentActor)),
-            cancellationToken);
+        InitiatePaymentResult result;
+        try
+        {
+            result = await handler.HandleAsync(
+                new InitiatePaymentCommand(
+                    request.Amount,
+                    request.CurrencyId,
+                    paymentIntent,
+                    request.PaymentProviderId,
+                    ActorContext.FromCurrentActor(currentActor)),
+                cancellationToken);
+        }
+        catch (UnsupportedMonetaryAmountException exception)
+        {
+            // Precision depends on the resolved currency, so it can only be checked after the request validator.
+            return ApiProblem.Validation(
+                HttpContext,
+                new Dictionary<string, string[]> { [nameof(request.Amount)] = [exception.Message] });
+        }
 
         return Ok(new InitiatePaymentResponse(
             result.MerchantReference,

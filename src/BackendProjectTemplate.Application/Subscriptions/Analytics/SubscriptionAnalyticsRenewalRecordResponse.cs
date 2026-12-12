@@ -1,7 +1,7 @@
 namespace BackendProjectTemplate.Application.Subscriptions.Analytics;
 
 /// <summary>
-/// One terminal renewal event. <paramref name="ExpectedPrice"/> is decimal minor units in
+/// One terminal renewal event. <paramref name="ExpectedPrice"/> is an actual currency amount in
 /// <paramref name="CurrencyCode"/>. Failure fields are set only for failed (exhausted) renewals.
 /// </summary>
 public sealed record SubscriptionAnalyticsRenewalRecordResponse(

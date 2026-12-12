@@ -4,7 +4,7 @@ namespace BackendProjectTemplate.Application.FinancialDocuments.Features.ListInv
 
 /// <summary>
 /// A customer's issued invoice. <c>Status</c> is the persisted lifecycle state; <c>DisplayStatus</c> additionally derives
-/// <c>Overdue</c> from the due date. Amounts are decimal major units of <c>CurrencyCode</c>.
+/// <c>Overdue</c> from the due date. Amounts are actual <c>CurrencyCode</c> amounts.
 /// </summary>
 public sealed record InvoiceSummaryResponse(
     Guid Id,
@@ -16,8 +16,6 @@ public sealed record InvoiceSummaryResponse(
     string SourceType,
     string BillingAccountOwnerType,
     string CurrencyCode,
-    byte CurrencyMinorUnitExponent,
-    string AmountUnit,
     decimal Subtotal,
     decimal TotalDiscount,
     decimal TaxAmount,

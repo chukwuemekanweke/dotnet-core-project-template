@@ -14,7 +14,7 @@ public sealed record InvoiceListItemReadModel(
     string? RecipientName,
     string? RecipientEmail,
     string CurrencyCode,
-    byte CurrencyMinorUnitExponent,
+    byte CurrencyDecimalPlaces,
     decimal Subtotal,
     decimal TotalDiscount,
     decimal TaxAmount,

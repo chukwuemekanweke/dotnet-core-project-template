@@ -26,9 +26,8 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
         summary.Status.ShouldBe("Paid");
         summary.DisplayStatus.ShouldBe("Paid");
         summary.SourceType.ShouldBe("SubscriptionPurchase");
-        summary.AmountUnit.ShouldBe("major");
-        summary.Total.ShouldBe(PlanPriceMajorUnits);
-        summary.AmountPaid.ShouldBe(PlanPriceMajorUnits);
+        summary.Total.ShouldBe(PlanPrice);
+        summary.AmountPaid.ShouldBe(PlanPrice);
         summary.AmountDue.ShouldBe(0m);
         summary.Payment.IsPayable.ShouldBeFalse();
         summary.Payment.Availability.ShouldBe("Paid");
@@ -38,22 +37,30 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
 
         var invoice = await GetOkAsync<InvoiceDetailResponse>(client, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId));
         invoice.Issuer!.Name.ShouldBe(TenantIssuerName);
-        invoice.Lines.ShouldHaveSingleItem().Total.ShouldBe(PlanPriceMajorUnits);
+        invoice.Lines.ShouldHaveSingleItem().Total.ShouldBe(PlanPrice);
         invoice.TaxBreakdown.ShouldHaveSingleItem().TaxAmount.ShouldBe(0m);
         invoice.Settlement.ShouldNotBeNull();
         invoice.Settlement.ProviderName.ShouldNotBeNullOrWhiteSpace();
         var invoiceJson = await GetJsonAsync(client, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId));
         invoiceJson.ShouldNotContain("providerReference", Case.Insensitive);
         invoiceJson.ShouldNotContain($"provider-{purchase.PaymentId:N}");
+        // Amounts are actual currency values; no representation metadata is ever exposed alongside them.
+        var receiptJson = await GetJsonAsync(client, EndpointUrl.Receipts.DetailV1(purchase.ReceiptId));
+        foreach (var json in new[] { invoiceJson, receiptJson, await GetJsonAsync(client, EndpointUrl.Invoices.V1), await GetJsonAsync(client, EndpointUrl.Receipts.V1) })
+        {
+            json.ShouldNotContain("amountUnit", Case.Insensitive);
+            json.ShouldNotContain("minorUnit", Case.Insensitive);
+            json.ShouldNotContain("currencyDecimalPlaces", Case.Insensitive);
+        }
 
         var receipts = await GetOkAsync<ListReceiptsResponse>(client, EndpointUrl.Receipts.V1);
         var receiptSummary = receipts.Items.ShouldHaveSingleItem();
         receiptSummary.Source.ShouldBe("SubscriptionPurchase");
         receiptSummary.Invoice!.Id.ShouldBe(purchase.InvoiceId);
-        receiptSummary.AmountReceived.ShouldBe(PlanPriceMajorUnits);
+        receiptSummary.AmountReceived.ShouldBe(PlanPrice);
         var receipt = await GetOkAsync<ReceiptDetailResponse>(client, EndpointUrl.Receipts.DetailV1(purchase.ReceiptId));
         receipt.Number.ShouldBe(purchase.ReceiptNumber);
-        receipt.InvoiceBreakdown!.Total.ShouldBe(PlanPriceMajorUnits);
+        receipt.InvoiceBreakdown!.Total.ShouldBe(PlanPrice);
         receipt.InvoiceBreakdown.Lines.ShouldHaveSingleItem();
     }
 

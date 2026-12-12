@@ -455,7 +455,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                         invoice.Recipient.Phone,
                         invoice.Recipient.TaxIdentifier),
                 CurrencyCode = invoice.CurrencyCode,
-                CurrencyMinorUnitExponent = invoice.CurrencyMinorUnitExponent,
+                CurrencyDecimalPlaces = invoice.CurrencyDecimalPlaces,
                 Subtotal = invoice.Subtotal,
                 TotalDiscount = invoice.TotalDiscount,
                 TaxAmount = invoice.TaxAmount,
@@ -561,7 +561,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                 row.Recipient?.Name,
                 row.Recipient?.Email,
                 row.CurrencyCode,
-                row.CurrencyMinorUnitExponent,
+                row.CurrencyDecimalPlaces,
                 row.Subtotal,
                 row.TotalDiscount,
                 row.TaxAmount,
@@ -611,7 +611,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                     receipt.Recipient.Phone,
                     receipt.Recipient.TaxIdentifier),
                 CurrencyCode = receipt.CurrencyCode,
-                CurrencyMinorUnitExponent = receipt.CurrencyMinorUnitExponent,
+                CurrencyDecimalPlaces = receipt.CurrencyDecimalPlaces,
                 AmountReceived = receipt.AmountReceived,
                 IssuedAtUtc = receipt.IssuedAtUtc,
                 VerifiedPaymentAtUtc = receipt.VerifiedPaymentAtUtc,
@@ -741,7 +741,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                 row.Recipient.Name,
                 row.Recipient.Email,
                 row.CurrencyCode,
-                row.CurrencyMinorUnitExponent,
+                row.CurrencyDecimalPlaces,
                 row.AmountReceived,
                 row.IssuedAtUtc,
                 row.VerifiedPaymentAtUtc,
@@ -943,7 +943,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
         public DocumentPartyReadModel? Issuer { get; init; }
         public DocumentPartyReadModel? Recipient { get; init; }
         public string CurrencyCode { get; init; } = string.Empty;
-        public byte CurrencyMinorUnitExponent { get; init; }
+        public byte CurrencyDecimalPlaces { get; init; }
         public decimal Subtotal { get; init; }
         public decimal TotalDiscount { get; init; }
         public decimal TaxAmount { get; init; }
@@ -972,7 +972,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
         public DocumentPartyReadModel Issuer { get; init; } = null!;
         public DocumentPartyReadModel Recipient { get; init; } = null!;
         public string CurrencyCode { get; init; } = string.Empty;
-        public byte CurrencyMinorUnitExponent { get; init; }
+        public byte CurrencyDecimalPlaces { get; init; }
         public decimal AmountReceived { get; init; }
         public DateTimeOffset IssuedAtUtc { get; init; }
         public DateTimeOffset VerifiedPaymentAtUtc { get; init; }

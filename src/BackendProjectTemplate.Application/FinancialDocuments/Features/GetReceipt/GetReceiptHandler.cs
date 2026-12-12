@@ -36,8 +36,6 @@ public sealed class GetReceiptHandler(
             item.Source.ToString(),
             item.BillingAccountOwnerType.ToString(),
             item.CurrencyCode,
-            item.CurrencyMinorUnitExponent,
-            FinancialDocumentPaging.AmountUnit,
             item.AmountReceived,
             item.IssuedAtUtc,
             item.VerifiedPaymentAtUtc,

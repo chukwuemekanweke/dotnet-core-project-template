@@ -50,7 +50,7 @@ public sealed class When_InitiatingBachsPayment_WithMalformedCheckoutResponse_Sh
         var action = () => sut.InitiatePaymentAsync(
             new PaymentProviderInitiationRequest(
                 "pay_merchant_reference",
-                2500m,
+                25.00m,
                 "NGN",
                 PaymentIntent.WalletTopUp,
                 stakeholderId,

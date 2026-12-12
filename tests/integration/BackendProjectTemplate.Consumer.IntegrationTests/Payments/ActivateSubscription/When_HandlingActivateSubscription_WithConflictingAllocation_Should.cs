@@ -151,7 +151,7 @@ public sealed class When_HandlingActivateSubscription_WithConflictingAllocation_
     {
         using var scope = CreateScope();
         await scope.ServiceProvider.GetRequiredService<ActivateSubscriptionHandler>().HandleAsync(
-            new ActivateSubscriptionCommand(_paymentId, _merchantReference, 5000m, _currencyId)
+            new ActivateSubscriptionCommand(_paymentId, _merchantReference, _currencyId)
             {
                 MessageId = _messageId,
                 TenantId = _tenantId,

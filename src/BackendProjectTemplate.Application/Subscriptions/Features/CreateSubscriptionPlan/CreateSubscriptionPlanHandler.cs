@@ -49,6 +49,12 @@ public sealed class CreateSubscriptionPlanHandler(
                 $"Currency '{command.CurrencyId}' was not found or is inactive.");
         }
 
+        var precisionError = SubscriptionPlanPricePrecision.FindError(command.Prices, currency.CurrencyCode);
+        if (precisionError is not null)
+        {
+            return new CreateSubscriptionPlanResult(CreateSubscriptionPlanStatus.Invalid, null, precisionError);
+        }
+
         if (await planRepository.AnyAsync(new SubscriptionPlanByCodeSpecification(plan.Code), cancellationToken))
         {
             return CodeConflict(plan.Code);

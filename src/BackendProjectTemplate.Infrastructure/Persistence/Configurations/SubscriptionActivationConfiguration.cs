@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +20,7 @@ public sealed class SubscriptionActivationConfiguration : IEntityTypeConfigurati
             .HasMaxLength(200);
 
         builder.Property(activation => activation.Amount)
-            .HasPrecision(18, 2)
+            .HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale)
             .IsRequired();
 
         builder.HasIndex(activation => activation.PaymentTransactionId)

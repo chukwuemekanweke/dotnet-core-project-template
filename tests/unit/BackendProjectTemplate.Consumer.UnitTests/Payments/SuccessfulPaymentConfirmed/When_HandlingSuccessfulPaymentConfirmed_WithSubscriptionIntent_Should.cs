@@ -22,7 +22,6 @@ public sealed class When_HandlingSuccessfulPaymentConfirmed_WithSubscriptionInte
                     MerchantReference = "merchant-ref",
                 PaymentIntent = PaymentIntent.Subscription,
                 PaymentProviderId = Guid.CreateVersion7(),
-                Amount = 1500m,
                 CurrencyId = currencyId,
                 StakeholderId = stakeholderId,
                 TenantId = tenantId,
@@ -34,7 +33,6 @@ public sealed class When_HandlingSuccessfulPaymentConfirmed_WithSubscriptionInte
             Arg.Is<ActivateSubscriptionCommand>(command =>
                 command.PaymentTransactionId == paymentTransactionId &&
                 command.MerchantReference == "merchant-ref" &&
-                command.Amount == 1500m &&
                 command.CurrencyId == currencyId &&
                 command.StakeholderId == stakeholderId &&
                 command.TenantId == tenantId &&

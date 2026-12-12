@@ -65,8 +65,6 @@ public sealed class ListAdminInvoicesHandler(
             item.RecipientName,
             item.RecipientEmail,
             item.CurrencyCode,
-            item.CurrencyMinorUnitExponent,
-            FinancialDocumentPaging.AmountUnit,
             item.Subtotal,
             item.TotalDiscount,
             item.TaxAmount,

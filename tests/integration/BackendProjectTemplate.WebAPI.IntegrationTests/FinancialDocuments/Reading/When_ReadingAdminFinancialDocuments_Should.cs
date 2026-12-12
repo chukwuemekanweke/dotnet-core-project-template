@@ -57,7 +57,7 @@ public sealed class When_ReadingAdminFinancialDocuments_Should(ContainersFixture
         var draftId = await CreateDraftAsync(
             new InvoiceSourceRequest(
                 TenantId, OtherStakeholderAccountId, NairaId, FinancialDocumentSourceType.SubscriptionPurchase, unissuedPurchaseId, null),
-            PlanPriceMajorUnits);
+            PlanPrice);
         var admin = await SignInAsAdminAsync(ApplicationRoles.FinanceOfficer);
         var scope = $"{EndpointUrl.AdminInvoices.V1}?tenantId={TenantId}";
 
@@ -135,7 +135,7 @@ public sealed class When_ReadingAdminFinancialDocuments_Should(ContainersFixture
     public async Task SearchReceiptsAndExposeOnlyOperationalPaymentFields()
     {
         var purchase = await CreatePaidPurchaseAsync(StakeholderAccountId, StakeholderId);
-        var walletPaymentId = await CreateWalletTopUpAsync(TenantId, OtherStakeholderId, 10_000m, DollarId);
+        var walletPaymentId = await CreateWalletTopUpAsync(TenantId, OtherStakeholderId, 100.00m, DollarId);
         await UseSeededProviderAsync(walletPaymentId);
         await ProcessPaymentAsync(walletPaymentId);
         var walletReceipt = (await ReceiptsForPaymentAsync(walletPaymentId)).ShouldHaveSingleItem();

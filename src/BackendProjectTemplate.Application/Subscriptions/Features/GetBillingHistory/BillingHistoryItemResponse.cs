@@ -1,7 +1,7 @@
 namespace BackendProjectTemplate.Application.Subscriptions.Features.GetBillingHistory;
 
 /// <summary>
-/// A subscription payment. <c>Amount</c> is in whole minor currency units. The invoice and receipt fields are null until
+/// A subscription payment. <c>Amount</c> is an actual currency amount. The invoice and receipt fields are null until
 /// those documents have actually been issued (issuance is asynchronous after the payment is verified).
 /// </summary>
 public sealed record BillingHistoryItemResponse(

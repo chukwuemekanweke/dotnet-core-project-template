@@ -50,7 +50,7 @@ public sealed class When_ReconcilingPayments_WithUnderpaidVerification_Should
         transaction.AmountPaid.ShouldBe(1000m);
         transaction.StatusChangeReason.ShouldBe(KnownPaymentTransactionChangeReasons.ReconciliationConfirmedUnderpayment);
         await context.EventPublisher.Received(expectedPublications).PublishAsync(
-            Arg.Is<SuccessfulPaymentConfirmed>(message => message.Amount == 1000m),
+            Arg.Is<SuccessfulPaymentConfirmed>(message => message.PaymentTransactionId == transaction.Id),
             Arg.Any<CancellationToken>());
     }
 }

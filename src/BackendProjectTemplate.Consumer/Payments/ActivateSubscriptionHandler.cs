@@ -61,7 +61,6 @@ public sealed class ActivateSubscriptionHandler(
         }
 
         if (payment.TenantId != message.TenantId ||
-            payment.Amount != message.Amount ||
             payment.CurrencyId != message.CurrencyId ||
             !string.Equals(payment.MerchantReference, message.MerchantReference, StringComparison.Ordinal))
         {
@@ -80,7 +79,8 @@ public sealed class ActivateSubscriptionHandler(
 
         try
         {
-            purchase.ValidatePayment(message.TenantId, message.Amount, message.CurrencyId);
+            // The amount always comes from the persisted payment, never from the message (see ActivateSubscriptionCommand).
+            purchase.ValidatePayment(message.TenantId, payment.Amount, message.CurrencyId);
         }
         catch (Exception exception)
         {

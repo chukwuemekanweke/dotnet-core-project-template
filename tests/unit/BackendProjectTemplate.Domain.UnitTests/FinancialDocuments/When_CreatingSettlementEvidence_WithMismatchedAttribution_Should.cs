@@ -53,7 +53,7 @@ public sealed class When_CreatingSettlementEvidence_WithMismatchedAttribution_Sh
         Should.Throw<AggregateStateException>(() => VerifiedSettlementEvidence.FromSucceededPayment(topUp, Snapshot(dollar), account, null));
         var evidence = VerifiedSettlementEvidence.FromSucceededPayment(topUp, Snapshot(naira), account, null);
         evidence.Currency.CurrencyCode.ShouldBe("NGN");
-        evidence.Currency.MinorUnitExponent.ShouldBe((byte)2);
+        evidence.Currency.DecimalPlaces.ShouldBe((byte)2);
         evidence.Amount.ShouldBe(50.00m);
     }
 }

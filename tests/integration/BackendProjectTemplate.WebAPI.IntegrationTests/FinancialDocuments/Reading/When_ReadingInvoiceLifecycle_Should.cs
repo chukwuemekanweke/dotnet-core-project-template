@@ -21,7 +21,7 @@ public sealed class When_ReadingInvoiceLifecycle_Should(ContainersFixture fixtur
         invoice.Status.ShouldBe("Issued");
         invoice.DisplayStatus.ShouldBe("Issued");
         invoice.IsOverdue.ShouldBeFalse();
-        invoice.AmountDue.ShouldBe(PlanPriceMajorUnits);
+        invoice.AmountDue.ShouldBe(PlanPrice);
         invoice.AmountPaid.ShouldBe(0m);
         invoice.Receipt.ShouldBeNull();
         invoice.Settlement.ShouldBeNull();

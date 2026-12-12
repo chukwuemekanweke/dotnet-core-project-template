@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -13,7 +14,7 @@ public sealed class WalletConfiguration : IEntityTypeConfiguration<Wallet>
         builder.HasKey(wallet => wallet.Id);
 
         builder.Property(wallet => wallet.Balance)
-            .HasPrecision(18, 2)
+            .HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale)
             .IsRequired();
 
         builder.Property(x => x.RowVersion)

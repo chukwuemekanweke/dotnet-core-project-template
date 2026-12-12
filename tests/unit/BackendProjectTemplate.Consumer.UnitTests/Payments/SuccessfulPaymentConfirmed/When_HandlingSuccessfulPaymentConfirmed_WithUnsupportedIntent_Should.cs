@@ -19,7 +19,6 @@ public sealed class When_HandlingSuccessfulPaymentConfirmed_WithUnsupportedInten
                     MerchantReference = "merchant-ref",
                     PaymentIntent = (Contracts.Payments.PaymentIntent)999,
                     PaymentProviderId = Guid.CreateVersion7(),
-                    Amount = 1500m,
                     CurrencyId = Guid.CreateVersion7(),
                     StakeholderId = Guid.CreateVersion7(),
                     TenantId = Guid.CreateVersion7()

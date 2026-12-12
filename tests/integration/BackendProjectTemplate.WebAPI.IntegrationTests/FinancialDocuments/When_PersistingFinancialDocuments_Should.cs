@@ -25,13 +25,13 @@ public sealed class When_PersistingFinancialDocuments_Should(ContainersFixture f
         var payment = await QueryAsync(db => db.PaymentTransactions.AsNoTracking().SingleAsync(item => item.Id == paymentId));
         var storedReceipt = await QueryAsync(db => db.Receipts.AsNoTracking().SingleAsync(item => item.Id == receipt.ReceiptId));
         invoice.Status.ShouldBe(InvoiceStatus.Paid);
-        invoice.GrandTotal.ShouldBe(PlanPriceMajorUnits);
+        invoice.GrandTotal.ShouldBe(PlanPrice);
         invoice.SourcePaymentTransactionId.ShouldBe(paymentId);
         invoice.SettlementPaymentTransactionId.ShouldBe(paymentId);
         invoice.PaidAtUtc.ShouldBe(payment.CompletedAtUtc);
-        invoice.Lines.ShouldHaveSingleItem().Total.ShouldBe(PlanPriceMajorUnits);
+        invoice.Lines.ShouldHaveSingleItem().Total.ShouldBe(PlanPrice);
         storedReceipt.RelatedInvoiceId.ShouldBe(invoiceId);
-        storedReceipt.AmountReceived.ShouldBe(PlanPriceMajorUnits);
+        storedReceipt.AmountReceived.ShouldBe(PlanPrice);
         storedReceipt.CurrencyCode.ShouldBe("NGN");
         storedReceipt.IssuancePurpose.ShouldBe(ReceiptIssuancePurpose.OriginalVerifiedPayment);
         storedReceipt.MonetaryRepresentationVersion.ShouldBe(1);
@@ -96,7 +96,7 @@ public sealed class When_PersistingFinancialDocuments_Should(ContainersFixture f
 
         var stored = await QueryAsync(db => db.Invoices.AsNoTracking().IgnoreQueryFilters().SingleAsync(item => item.Id == invoiceId));
         stored.Status.ShouldBe(InvoiceStatus.Paid);
-        stored.GrandTotal.ShouldBe(PlanPriceMajorUnits);
+        stored.GrandTotal.ShouldBe(PlanPrice);
         stored.IsDeleted.ShouldBeFalse();
     }
 

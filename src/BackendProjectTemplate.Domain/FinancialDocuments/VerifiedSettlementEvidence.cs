@@ -45,7 +45,7 @@ public sealed class VerifiedSettlementEvidence
     public FinancialDocumentCurrency Currency { get; }
     public Guid CurrencyId => Currency.CurrencyId;
 
-    /// <summary>Decimal major units: the payment's whole minor units divided by the currency exponent.</summary>
+    /// <summary>The payment's actual currency amount, unchanged.</summary>
     public decimal Amount { get; }
 
     /// <summary>The financial event instant: when the payment was verified as collected.</summary>
@@ -134,12 +134,12 @@ public sealed class VerifiedSettlementEvidence
         decimal amount;
         try
         {
-            amount = FinancialDocumentMoney.FromWholeMinorUnits(payment.Amount, currency.MinorUnitExponent);
+            amount = FinancialDocumentMoney.FromSourceAmount(payment.Amount, currency.DecimalPlaces, nameof(payment));
         }
         catch (ArgumentOutOfRangeException)
         {
             throw new AggregateStateException(
-                $"Payment transaction '{payment.Id}' does not contain a valid whole-minor-unit amount.");
+                $"Payment transaction '{payment.Id}' does not contain a valid amount for its currency.");
         }
 
         return new VerifiedSettlementEvidence(

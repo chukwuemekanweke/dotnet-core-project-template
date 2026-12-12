@@ -22,7 +22,6 @@ public sealed class When_HandlingSuccessfulPaymentConfirmed_WithWalletTopUpInten
                     MerchantReference = "merchant-ref",
                 PaymentIntent = PaymentIntent.WalletTopUp,
                 PaymentProviderId = Guid.CreateVersion7(),
-                Amount = 500m,
                 CurrencyId = currencyId,
                 StakeholderId = stakeholderId,
                 TenantId = tenantId,
@@ -34,7 +33,6 @@ public sealed class When_HandlingSuccessfulPaymentConfirmed_WithWalletTopUpInten
             Arg.Is<CreditWalletCommand>(command =>
                 command.PaymentTransactionId == paymentTransactionId &&
                 command.MerchantReference == "merchant-ref" &&
-                command.Amount == 500m &&
                 command.CurrencyId == currencyId &&
                 command.StakeholderId == stakeholderId &&
                 command.TenantId == tenantId &&

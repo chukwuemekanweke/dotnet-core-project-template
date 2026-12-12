@@ -77,7 +77,6 @@ public sealed class PaymentReconciliationService(
                             MerchantReference = transaction.MerchantReference,
                             PaymentIntent = transaction.PaymentIntent,
                             PaymentProviderId = transaction.PaymentProviderId,
-                            Amount = transaction.Amount,
                             CurrencyId = transaction.CurrencyId,
                             StakeholderId = transaction.StakeholderId,
                             TenantId = transaction.TenantId,

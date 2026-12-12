@@ -1,51 +1,59 @@
+using BackendProjectTemplate.Domain.Common.Money;
+
 namespace BackendProjectTemplate.Domain.FinancialDocuments;
 
 /// <summary>
-/// Monetary representation version 1: decimal major units persisted as <c>numeric(28,9)</c>, rounded to the
-/// snapshotted ISO 4217 minor-unit exponent with midpoint-to-even. Quantities are <c>numeric(18,6)</c>.
+/// Monetary representation version 1: actual currency amounts persisted as <c>numeric(28,9)</c>, rounded to the
+/// snapshotted currency decimal places with midpoint-to-even. Quantities are <c>numeric(18,6)</c>.
 /// Every amount and every calculated total is validated against these bounds before persistence.
 /// </summary>
 public static class FinancialDocumentMoney
 {
-    public const int AmountPrecision = 28;
-    public const int AmountScale = 9;
+    public const int AmountPrecision = MonetaryAmount.Precision;
+    public const int AmountScale = MonetaryAmount.Scale;
     public const int QuantityPrecision = 18;
     public const int QuantityScale = 6;
 
-    /// <summary>ISO 4217 defines no exponent above four; larger exponents are unsupported.</summary>
-    public const byte MaximumCurrencyExponent = 4;
+    /// <summary>ISO 4217 defines no currency with more than four decimal places; larger values are unsupported.</summary>
+    public const byte MaximumCurrencyDecimalPlaces = CurrencyPrecision.MaximumDecimalPlaces;
 
     /// <summary>The largest value representable by <c>numeric(28,9)</c>: 19 integer and 9 fractional digits.</summary>
-    public const decimal MaximumAmount = 9_999_999_999_999_999_999.999999999m;
+    public const decimal MaximumAmount = MonetaryAmount.MaximumValue;
 
     /// <summary>The largest value representable by <c>numeric(18,6)</c>: 12 integer and 6 fractional digits.</summary>
     public const decimal MaximumQuantity = 999_999_999_999.999999m;
 
-    public static decimal FromWholeMinorUnits(decimal amount, byte currencyMinorUnitExponent)
+    /// <summary>
+    /// Validates a positive amount taken from a payment or subscription snapshot. Amounts are already actual currency
+    /// values, so nothing is rescaled; an amount the currency cannot represent is rejected, never rounded.
+    /// </summary>
+    public static decimal FromSourceAmount(decimal amount, byte currencyDecimalPlaces, string parameterName)
     {
-        ValidateCurrencyExponent(currencyMinorUnitExponent);
-        if (amount <= 0 || decimal.Truncate(amount) != amount)
+        ValidateCurrencyDecimalPlaces(currencyDecimalPlaces);
+        if (amount <= 0 || !HasSupportedScale(EnsureWithinRange(amount, parameterName), currencyDecimalPlaces))
         {
-            throw new ArgumentOutOfRangeException(nameof(amount), "Payment amounts must be positive whole minor units.");
+            throw new ArgumentOutOfRangeException(
+                parameterName,
+                $"Source amounts must be positive with at most {currencyDecimalPlaces} decimal places.");
         }
 
-        return EnsureWithinRange(amount / PowerOfTen(currencyMinorUnitExponent), nameof(amount));
+        return amount;
     }
 
-    public static decimal Round(decimal amount, byte currencyMinorUnitExponent)
+    public static decimal Round(decimal amount, byte currencyDecimalPlaces)
     {
-        ValidateCurrencyExponent(currencyMinorUnitExponent);
-        return decimal.Round(amount, currencyMinorUnitExponent, MidpointRounding.ToEven);
+        ValidateCurrencyDecimalPlaces(currencyDecimalPlaces);
+        return decimal.Round(amount, currencyDecimalPlaces, MidpointRounding.ToEven);
     }
 
-    public static bool HasSupportedScale(decimal amount, byte currencyMinorUnitExponent)
+    public static bool HasSupportedScale(decimal amount, byte currencyDecimalPlaces)
     {
-        ValidateCurrencyExponent(currencyMinorUnitExponent);
-        return Round(amount, currencyMinorUnitExponent) == amount;
+        ValidateCurrencyDecimalPlaces(currencyDecimalPlaces);
+        return Round(amount, currencyDecimalPlaces) == amount;
     }
 
     public static decimal EnsureWithinRange(decimal amount, string parameterName) =>
-        amount is >= 0 and <= MaximumAmount
+        MonetaryAmount.IsWithinRange(amount)
             ? amount
             : throw new ArgumentOutOfRangeException(
                 parameterName,
@@ -76,24 +84,13 @@ public static class FinancialDocumentMoney
         }
     }
 
-    public static void ValidateCurrencyExponent(byte currencyMinorUnitExponent)
+    public static void ValidateCurrencyDecimalPlaces(byte currencyDecimalPlaces)
     {
-        if (currencyMinorUnitExponent > MaximumCurrencyExponent)
+        if (currencyDecimalPlaces > MaximumCurrencyDecimalPlaces)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(currencyMinorUnitExponent),
-                $"Currency precision cannot exceed {MaximumCurrencyExponent} decimal places.");
+                nameof(currencyDecimalPlaces),
+                $"Currency precision cannot exceed {MaximumCurrencyDecimalPlaces} decimal places.");
         }
-    }
-
-    private static decimal PowerOfTen(byte exponent)
-    {
-        var result = 1m;
-        for (var index = 0; index < exponent; index++)
-        {
-            result *= 10m;
-        }
-
-        return result;
     }
 }

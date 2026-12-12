@@ -4,7 +4,7 @@ namespace BackendProjectTemplate.Consumer.Notifications.Payloads;
 /// Only sent for <c>Failed</c> payments. The provider's failure text is not customer-safe, so the template shows
 /// generic, server-owned wording instead of a reason, and makes no claim about whether the customer was charged.
 /// </summary>
-/// <param name="Amount">Already formatted from the payment's minor-unit amount.</param>
+/// <param name="Amount">Already formatted from the payment's amount.</param>
 /// <param name="PaymentProvider">The provider's display name; null or blank omits the row.</param>
 internal sealed record PaymentFailedPayload(
     string? FirstName,

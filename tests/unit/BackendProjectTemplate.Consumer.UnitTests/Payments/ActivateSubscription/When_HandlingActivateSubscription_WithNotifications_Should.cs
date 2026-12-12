@@ -12,7 +12,7 @@ namespace BackendProjectTemplate.Consumer.UnitTests.Payments.ActivateSubscriptio
 
 public sealed class When_HandlingActivateSubscription_WithNotifications_Should
 {
-    private const decimal PriceInMinorUnits = 1_500_000m;
+    private const decimal Price = 15_000m;
 
     private readonly PaymentsConsumerTestContext _context = new();
     private readonly Guid _currencyId = Guid.CreateVersion7();
@@ -26,7 +26,7 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
     [Fact]
     public async Task RequestTheActivationEmailAndScheduleTheRenewalNoticeThreeDaysAheadByDefault()
     {
-        var command = _context.CreateActivateSubscriptionCommand(PriceInMinorUnits, _currencyId);
+        var command = _context.CreateActivateSubscriptionCommand(Price, _currencyId);
 
         await _context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
 
@@ -47,7 +47,7 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
     public async Task ScheduleTheRenewalNoticeAtAnOverriddenLeadTime()
     {
         _context.UpcomingRenewalNoticeOptions.LeadTime = TimeSpan.FromDays(7);
-        var command = _context.CreateActivateSubscriptionCommand(PriceInMinorUnits, _currencyId);
+        var command = _context.CreateActivateSubscriptionCommand(Price, _currencyId);
 
         await _context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
 
@@ -62,7 +62,7 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
     public async Task ScheduleNoRenewalNoticeWhenDisabled()
     {
         _context.UpcomingRenewalNoticeOptions.LeadTime = null;
-        var command = _context.CreateActivateSubscriptionCommand(PriceInMinorUnits, _currencyId);
+        var command = _context.CreateActivateSubscriptionCommand(Price, _currencyId);
 
         await _context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
 
@@ -73,7 +73,7 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
     [Fact]
     public async Task ScheduleTheNextRenewalNoticeWhenARenewalIsFulfilled()
     {
-        var command = _context.CreateActivateSubscriptionCommand(PriceInMinorUnits, _currencyId);
+        var command = _context.CreateActivateSubscriptionCommand(Price, _currencyId);
         var purchase = _context.SeededPurchase!;
         var subscription = _context.SeededSubscription!;
         subscription.ActivateFromPayment(purchase, Guid.CreateVersion7(), _context.Clock.GetUtcNow().AddMonths(-1), purchase.Id);
@@ -97,7 +97,7 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
     [Fact]
     public async Task ScheduleNoRenewalNoticeForASubscriptionThatDoesNotAutoRenew()
     {
-        var command = _context.CreateActivateSubscriptionCommand(PriceInMinorUnits, _currencyId, autoRenew: false);
+        var command = _context.CreateActivateSubscriptionCommand(Price, _currencyId, autoRenew: false);
 
         await _context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
 
@@ -194,7 +194,7 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
         bool withAuthorization = true,
         string currencyCode = "NGN")
     {
-        var command = _context.CreateActivateSubscriptionCommand(PriceInMinorUnits, _currencyId);
+        var command = _context.CreateActivateSubscriptionCommand(Price, _currencyId);
         await _context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
         _context.CommandSender.ClearReceivedCalls();
         var subscription = _context.SeededSubscription!;
@@ -206,7 +206,7 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
         _billingAccountRepository.GetByIdAsync(subscription.BillingAccountId, Arg.Any<CancellationToken>())
             .Returns(BillingAccount.Create(command.TenantId, BillingAccountOwnerType.Stakeholder, owner.StakeholderId, "Ada"));
         _planRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<SubscriptionPlan>>(), Arg.Any<CancellationToken>())
-            .Returns(SubscriptionPlan.Create("TEST_MONTHLY", "Test Monthly", PriceInMinorUnits, _currencyId, Domain.Subscriptions.BillingInterval.Monthly, true));
+            .Returns(SubscriptionPlan.Create("TEST_MONTHLY", "Test Monthly", Price, _currencyId, Domain.Subscriptions.BillingInterval.Monthly, true));
         _context.CurrencyRepository.GetByIdAsync(_currencyId, Arg.Any<CancellationToken>())
             .Returns(_context.CreateCurrency(_currencyId, currencyCode));
         if (withAuthorization)

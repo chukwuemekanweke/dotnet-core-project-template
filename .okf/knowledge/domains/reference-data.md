@@ -13,7 +13,7 @@ code_refs:
     - src/BackendProjectTemplate.Domain/ReferenceData/**
     - src/BackendProjectTemplate.WebAPI/Features/ReferenceData/**
     - src/BackendProjectTemplate.Domain/Payments/Entities/Currency.cs
-    - src/BackendProjectTemplate.Domain/Common/Formatting/CurrencyMinorUnits.cs
+    - src/BackendProjectTemplate.Domain/Common/Money/CurrencyPrecision.cs
     - tests/unit/BackendProjectTemplate.WebAPI.UnitTests/Features/ReferenceData/**
     - tests/unit/BackendProjectTemplate.Application.UnitTests/ReferenceData/**
     - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/ReferenceData/**
@@ -41,8 +41,8 @@ permission) and is not cached so `IsActive` never goes stale. Rules:
 
 - Recognized is not enabled: `isActive` is only the catalog flag and is never payment eligibility (that also
   needs `CountryCurrency` and provider configurations, which the directory must not expose).
-- `minorUnitExponent` comes only from `Domain.Common.Formatting.CurrencyMinorUnits`; unknown codes are `null`,
-  never a guessed `2`. Do not add a second exponent mapping; add new codes to `CurrencyMinorUnits`.
+- `decimalPlaces` comes only from `Domain.Common.Money.CurrencyPrecision`; unknown codes are `null`,
+  never a guessed `2`. Do not add a second precision mapping; add new codes to `CurrencyPrecision`.
 - Historical currencies stay resolvable because currencies are deactivated, never hard-deleted; soft-deleted
   rows are omitted by the global filter.
 

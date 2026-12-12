@@ -13,7 +13,7 @@ public sealed class When_IssuingReceipt_WithVerifiedPayment_Should
         var currency = Naira();
         var stakeholderId = Guid.CreateVersion7();
         var account = StakeholderAccount(Guid.CreateVersion7(), stakeholderId);
-        var topUp = WalletTopUp(account.TenantId, stakeholderId, currency.Id, 12_345m);
+        var topUp = WalletTopUp(account.TenantId, stakeholderId, currency.Id, 123.45m);
         var evidence = VerifiedSettlementEvidence.FromSucceededPayment(topUp, Snapshot(currency), account, null);
 
         var receipt = Receipt.IssueForVerifiedPayment(
@@ -22,7 +22,7 @@ public sealed class When_IssuingReceipt_WithVerifiedPayment_Should
         receipt.PublicNumber.ShouldBe("RCT-2026-000007");
         receipt.AmountReceived.ShouldBe(123.45m);
         receipt.CurrencyCode.ShouldBe("NGN");
-        receipt.CurrencyMinorUnitExponent.ShouldBe((byte)2);
+        receipt.CurrencyDecimalPlaces.ShouldBe((byte)2);
         receipt.MonetaryRepresentationVersion.ShouldBe(Receipt.CurrentMonetaryRepresentationVersion);
         receipt.BillingAccountId.ShouldBe(account.Id);
         receipt.VerifiedPaymentAtUtc.ShouldBe(topUp.CompletedAtUtc!.Value);

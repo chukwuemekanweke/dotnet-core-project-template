@@ -48,7 +48,6 @@ public sealed class When_RetryingBlockedPurchaseFulfillment_Should
             Arg.Is<ActivateSubscriptionCommand>(activation =>
                 activation.PaymentTransactionId == payment.Id &&
                 activation.TenantId == tenantId &&
-                activation.Amount == payment.Amount &&
                 activation.MerchantReference == payment.MerchantReference),
             Arg.Any<CancellationToken>());
         await unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
