@@ -21,5 +21,5 @@ public sealed record ListAdminInvoicesCommand(
     DateTimeOffset? PaidToUtc,
     InvoiceSortField SortBy,
     FinancialDocumentSortDirection SortDirection,
-    int Page,
-    int PageSize);
+    string? Cursor,
+    int Limit);

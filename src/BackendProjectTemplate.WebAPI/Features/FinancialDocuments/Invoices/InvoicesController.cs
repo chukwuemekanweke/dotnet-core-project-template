@@ -49,8 +49,8 @@ public sealed class InvoicesController(
                 StrictEnumParser.ParseOptional<InvoiceDisplayStatus>(request.Status),
                 request.IssuedFromUtc,
                 request.IssuedToUtc,
-                request.Page,
-                request.PageSize),
+                request.Cursor,
+                request.Limit),
             cancellationToken));
     }
 

@@ -48,8 +48,8 @@ public sealed class ReceiptsController(
                 StrictEnumParser.ParseOptional<ReceiptSource>(request.Source),
                 request.IssuedFromUtc,
                 request.IssuedToUtc,
-                request.Page,
-                request.PageSize),
+                request.Cursor,
+                request.Limit),
             cancellationToken));
     }
 

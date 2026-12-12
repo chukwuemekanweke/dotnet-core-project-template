@@ -60,8 +60,8 @@ public sealed class AdminInvoicesController(
                 StrictEnumParser.ParseOptional<InvoiceSortField>(request.SortBy) ?? InvoiceSortField.IssuedAt,
                 StrictEnumParser.ParseOptional<FinancialDocumentSortDirection>(request.SortDirection)
                     ?? FinancialDocumentSortDirection.Descending,
-                request.Page,
-                request.PageSize),
+                request.Cursor,
+                request.Limit),
             cancellationToken));
     }
 

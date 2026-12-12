@@ -176,7 +176,7 @@ public sealed class WhenSigningInWithVerifiedUser_Should(ContainersFixture fixtu
     {
         public FirstCountrySpecification()
         {
-            ApplyPaging(0, 1);
+            ApplyLimit(1);
         }
     }
 

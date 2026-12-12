@@ -110,6 +110,6 @@ public abstract class SessionManagementIntegrationTestBase(ContainersFixture fix
 
     private sealed class FirstCountrySpecification : Specification<Country>
     {
-        public FirstCountrySpecification() => ApplyPaging(0, 1);
+        public FirstCountrySpecification() => ApplyLimit(1);
     }
 }

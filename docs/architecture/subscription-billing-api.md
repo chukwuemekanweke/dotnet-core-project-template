@@ -143,7 +143,7 @@ It returns `found`, `changed`, and `entitledUntilUtc`. Repeated requests are saf
 
 ### Billing history
 
-`GET /api/v1/subscriptions/billing-history?BillingAccountOwnerType=Stakeholder&Page=1&PageSize=20` is authenticated and owner-scoped. Page size is `1..100`. Initial purchases and renewal attempts are returned newest first with authoritative amount, currency, payment state, provider, merchant reference, and a billing period when known.
+`GET /api/v1/subscriptions/billing-history?BillingAccountOwnerType=Stakeholder&Limit=20` is authenticated and owner-scoped. `Limit` is `1..100` (default 20); pass the previous page's `nextCursor` as `Cursor` to continue. `nextCursor` is `null` on the last page. Initial purchases and renewal attempts are returned newest first with authoritative amount, currency, payment state, provider, merchant reference, and a billing period when known.
 
 `amount` is an actual currency amount, like invoice and receipt amounts. The nullable document references are present only for issued documents: a failed renewal attempt references its renewal's invoice but has no receipt, and a successful payment whose documents are not yet issued has all four `null`.
 
@@ -170,9 +170,7 @@ It returns `found`, `changed`, and `entitledUntilUtc`. Repeated requests are saf
       "receiptNumber": "RCT-2026-000038"
     }
   ],
-  "page": 1,
-  "pageSize": 20,
-  "totalCount": 1
+  "nextCursor": null
 }
 ```
 

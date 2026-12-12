@@ -29,8 +29,8 @@ public sealed class AdminUsersController(
 {
     [HttpGet]
     [Authorize(Policy = PermissionPolicyNames.UsersRead)]
-    [ProducesResponseType<AdminUserListPage>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<AdminUserListPage>> List(
+    [ProducesResponseType<ListAdminUsersResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ListAdminUsersResult>> List(
         [FromQuery] ListAdminUsersRequest request,
         CancellationToken cancellationToken)
     {
@@ -41,7 +41,7 @@ public sealed class AdminUsersController(
         }
 
         return Ok(await listHandler.HandleAsync(new ListAdminUsersQuery(
-            request.Search, request.Role, request.IsLocked, request.TenantId, request.Page, request.PageSize), cancellationToken));
+            request.Search, request.Role, request.IsLocked, request.TenantId, request.Cursor, request.Limit), cancellationToken));
     }
 
     [HttpGet("{userId:guid}")]

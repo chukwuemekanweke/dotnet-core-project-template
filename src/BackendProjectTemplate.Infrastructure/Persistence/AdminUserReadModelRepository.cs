@@ -54,7 +54,15 @@ public sealed class AdminUserReadModelRepository(AppReadDbContext dbContext, Tim
             users = users.Where(user => tenantUserIds.Contains(user.Id));
         }
 
-        var totalCount = await users.CountAsync(cancellationToken);
+        if (request.CursorCreatedAtUtc.HasValue && request.CursorUserId.HasValue)
+        {
+            var cursorCreatedAtUtc = request.CursorCreatedAtUtc.Value;
+            var cursorUserId = request.CursorUserId.Value;
+            users = users.Where(user =>
+                user.CreatedAtUtc < cursorCreatedAtUtc ||
+                (user.CreatedAtUtc == cursorCreatedAtUtc && user.Id.CompareTo(cursorUserId) < 0));
+        }
+
         var rows = await (
                 from user in users
                 join stakeholder in dbContext.Stakeholders.AsNoTracking()
@@ -82,9 +90,13 @@ public sealed class AdminUserReadModelRepository(AppReadDbContext dbContext, Tim
                             stakeholder.AvatarUrl,
                             stakeholder.IsVerified)
                 })
-            .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
+            .Take(request.Limit + 1)
             .ToListAsync(cancellationToken);
+        var hasMore = rows.Count > request.Limit;
+        if (hasMore)
+        {
+            rows.RemoveAt(rows.Count - 1);
+        }
 
         var userIds = rows.Select(row => row.User.Id).ToArray();
         var roles = await (
@@ -132,7 +144,7 @@ public sealed class AdminUserReadModelRepository(AppReadDbContext dbContext, Tim
                 ? kyc
                 : null)).ToArray();
 
-        return new AdminUserListPage(items, request.Page, request.PageSize, totalCount);
+        return new AdminUserListPage(items, hasMore);
     }
 
     public async Task<AdminUserDetail?> GetDetailAsync(Guid userId, CancellationToken cancellationToken)

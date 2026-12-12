@@ -202,7 +202,7 @@ public sealed class WhenRefreshingSessionWithValidRefreshToken_Should(Containers
     {
         public FirstCountrySpecification()
         {
-            ApplyPaging(0, 1);
+            ApplyLimit(1);
         }
     }
 

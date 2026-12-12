@@ -26,6 +26,14 @@ status: stable
 - PostgreSQL via EF Core. `AppDbContext` (writes) and `AppReadDbContext` (read models) both derive from `AppDbContextBase`; entity configurations live under `Persistence/Configurations/` (one `IEntityTypeConfiguration<T>` per entity).
 - Domain code depends on repository/specification abstractions defined in `Domain` (e.g. `IAggregateRoot`-based repositories, `SpecificationEvaluator`); `Infrastructure` provides
   `EfRepository`/`EfReadRepository` implementations. Do not query `DbContext` directly from Application — go through a repository or read-model repository.
+- List endpoints use keyset (cursor) pagination, never offset paging: request `cursor` + `limit`
+  (`CursorPagination.DefaultLimit` 20, `MaxLimit` 100), response `items` + `nextCursor` (`null` on the last page), no
+  total count. Repositories order by a key plus a unique `Id` tie-breaker in the same direction, filter strictly past
+  the cursor position, `Take(limit + 1)` to detect `HasMore`, and handlers encode the last returned item.
+  `CursorPagination` encodes `(DateTimeOffset, Guid)` positions; financial documents use the sort-aware
+  `FinancialDocumentCursor`, which rejects a cursor replayed with another sort. Validators reject undecodable cursors
+  with 400. `Specification` has `ApplyLimit` only (no `Skip`). Back each keyset order with a matching
+  `(key, Id)` index. External provider paging contracts (e.g. SafeHaven) are separate and unchanged.
 - Cross-cutting persistence behavior (audit fields, soft delete, observability spans around commands) is implemented via `SaveChangesInterceptor`s (`AuditAndSoftDeleteInterceptor`,
   `ObservabilityCommandInterceptor`), not by repeating that logic in each handler.
 - Database-enforced domain invariants surface to Application/Consumer code as domain exceptions through a

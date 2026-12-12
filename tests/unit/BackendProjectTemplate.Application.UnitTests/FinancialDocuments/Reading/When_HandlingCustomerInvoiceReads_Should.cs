@@ -22,12 +22,13 @@ public sealed class When_HandlingCustomerInvoiceReads_Should
     {
         InvoiceListRequest? captured = null;
         var overdue = Invoice(dueAtUtc: Now.AddMinutes(-1), collection: Collection(SubscriptionRenewalStatus.RetryScheduled));
+        var next = new FinancialDocumentListPosition(Now.AddDays(-3), null, null, overdue.Id);
         repository.ListInvoicesAsync(Arg.Do<InvoiceListRequest>(request => captured = request), Arg.Any<CancellationToken>())
-            .Returns(new InvoiceListPage([overdue], 41));
+            .Returns(new InvoiceListPage([overdue], next));
         var handler = new ListInvoicesHandler(repository, new FixedTimeProvider(Now));
 
         var response = await handler.HandleAsync(
-            new ListInvoicesCommand(Actor(), BillingAccountOwnerType.Tenant, InvoiceDisplayStatus.Overdue, null, null, 3, 20),
+            new ListInvoicesCommand(Actor(), BillingAccountOwnerType.Tenant, InvoiceDisplayStatus.Overdue, null, null, null, 20),
             CancellationToken.None);
 
         captured.ShouldNotBeNull();
@@ -37,8 +38,11 @@ public sealed class When_HandlingCustomerInvoiceReads_Should
         captured.Scope.CustomerOwnerType.ShouldBe(BillingAccountOwnerType.Tenant);
         captured.NowUtc.ShouldBe(Now);
         captured.Status.ShouldBe(InvoiceDisplayStatus.Overdue);
-        response.TotalCount.ShouldBe(41);
-        response.Page.ShouldBe(3);
+        captured.Limit.ShouldBe(20);
+        captured.After.ShouldBeNull();
+        captured.SortBy.ShouldBe(InvoiceSortField.IssuedAt);
+        captured.SortDirection.ShouldBe(FinancialDocumentSortDirection.Descending);
+        response.NextCursor.ShouldNotBeNull();
         var item = response.Items.ShouldHaveSingleItem();
         item.Status.ShouldBe(nameof(InvoiceStatus.Issued));
         item.DisplayStatus.ShouldBe(nameof(InvoiceDisplayStatus.Overdue));
@@ -73,7 +77,7 @@ public sealed class When_HandlingCustomerInvoiceReads_Should
         var handler = new ListInvoicesHandler(repository, new FixedTimeProvider(Now));
 
         await Should.ThrowAsync<InvalidOperationException>(() => handler.HandleAsync(
-            new ListInvoicesCommand(new ActorContext(StakeholderId, null, "c", "f"), null, null, null, null, 1, 20),
+            new ListInvoicesCommand(new ActorContext(StakeholderId, null, "c", "f"), null, null, null, null, null, 20),
             CancellationToken.None));
         await repository.DidNotReceiveWithAnyArgs().ListInvoicesAsync(default!, default);
     }

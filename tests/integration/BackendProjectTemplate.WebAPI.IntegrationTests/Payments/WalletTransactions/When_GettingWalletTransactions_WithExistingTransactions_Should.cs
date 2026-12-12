@@ -239,6 +239,6 @@ public sealed class When_GettingWalletTransactions_WithExistingTransactions_Shou
 
     private sealed class FirstCountrySpecification : Specification<Country>
     {
-        public FirstCountrySpecification() => ApplyPaging(0, 1);
+        public FirstCountrySpecification() => ApplyLimit(1);
     }
 }

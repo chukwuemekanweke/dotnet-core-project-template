@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Application.Authentication.Features.GetAdminUserRoles;
+using BackendProjectTemplate.Application.Authentication.Features.ListAdminUsers;
 using BackendProjectTemplate.Application.Authentication.Features.SignIn;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Auditing;
@@ -79,12 +80,12 @@ public sealed class When_ManagingAdministrativeUsers_Should(ContainersFixture fi
         await GrantRoleAsync(ApplicationRoles.Administrator);
 
         using (var list = await Client.GetAsync(
-            $"{EndpointUrl.AdminUsers.V1}?Search={Uri.EscapeDataString(_targetEmail)}&TenantId={TargetTenantId}&Page=1&PageSize=10"))
+            $"{EndpointUrl.AdminUsers.V1}?Search={Uri.EscapeDataString(_targetEmail)}&TenantId={TargetTenantId}&Limit=10"))
         {
             list.StatusCode.ShouldBe(HttpStatusCode.OK, await list.Content.ReadAsStringAsync());
-            var page = await list.Content.ReadFromJsonAsync<AdminUserListPage>();
+            var page = await list.Content.ReadFromJsonAsync<ListAdminUsersResult>();
             page.ShouldNotBeNull();
-            page.TotalCount.ShouldBe(1);
+            page.NextCursor.ShouldBeNull();
             page.Items.Single().UserId.ShouldBe(_targetUserId);
         }
 

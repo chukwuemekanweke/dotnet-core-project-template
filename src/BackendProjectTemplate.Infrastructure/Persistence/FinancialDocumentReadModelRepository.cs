@@ -12,7 +12,7 @@ namespace BackendProjectTemplate.Infrastructure.Persistence;
 
 /// <summary>
 /// Reads invoices and receipts in two phases. Phase one applies the access scope, filters, ordering (always completed by
-/// the document id) and paging in a single query that returns only ids, plus a count over the same filters. Phase two
+/// the document id) and keyset continuation in a single query that returns only ids and sort keys, with no count. Phase two
 /// loads the page's documents and their references with a fixed number of batched lookups keyed by those ids, so a
 /// page never issues per-row queries. Every lookup re-checks the document's tenant before a reference is attached.
 /// </summary>
@@ -23,21 +23,16 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
     public async Task<InvoiceListPage> ListInvoicesAsync(InvoiceListRequest request, CancellationToken cancellationToken)
     {
         var query = FilterInvoices(ScopeInvoices(request.Scope), request);
-        var totalCount = await query.CountAsync(cancellationToken);
-        if (totalCount == 0)
+        var (ids, next) = await PageInvoicesAsync(query, request, cancellationToken);
+        if (ids.Count == 0)
         {
-            return new InvoiceListPage([], 0);
+            return new InvoiceListPage([], null);
         }
 
-        var ids = await OrderInvoices(query, request.SortBy, request.SortDirection)
-            .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
-            .Select(invoice => invoice.Id)
-            .ToListAsync(cancellationToken);
         var rows = await LoadInvoiceRowsAsync(dbContext.Invoices.AsNoTracking().Where(invoice => ids.Contains(invoice.Id)), cancellationToken);
         var items = await BuildInvoiceItemsAsync(rows, cancellationToken);
         var byId = items.ToDictionary(item => item.Id);
-        return new InvoiceListPage(ids.Where(byId.ContainsKey).Select(id => byId[id]).ToArray(), totalCount);
+        return new InvoiceListPage(ids.Where(byId.ContainsKey).Select(id => byId[id]).ToArray(), next);
     }
 
     public async Task<InvoiceDetailReadModel?> GetInvoiceAsync(
@@ -83,21 +78,16 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
     public async Task<ReceiptListPage> ListReceiptsAsync(ReceiptListRequest request, CancellationToken cancellationToken)
     {
         var query = FilterReceipts(ScopeReceipts(request.Scope), request);
-        var totalCount = await query.CountAsync(cancellationToken);
-        if (totalCount == 0)
+        var (ids, next) = await PageReceiptsAsync(query, request, cancellationToken);
+        if (ids.Count == 0)
         {
-            return new ReceiptListPage([], 0);
+            return new ReceiptListPage([], null);
         }
 
-        var ids = await OrderReceipts(query, request.SortBy, request.SortDirection)
-            .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
-            .Select(receipt => receipt.Id)
-            .ToListAsync(cancellationToken);
         var rows = await LoadReceiptRowsAsync(dbContext.Receipts.AsNoTracking().Where(receipt => ids.Contains(receipt.Id)), cancellationToken);
         var items = (await BuildReceiptItemsAsync(rows, cancellationToken)).Items;
         var byId = items.ToDictionary(item => item.Id);
-        return new ReceiptListPage(ids.Where(byId.ContainsKey).Select(id => byId[id]).ToArray(), totalCount);
+        return new ReceiptListPage(ids.Where(byId.ContainsKey).Select(id => byId[id]).ToArray(), next);
     }
 
     public async Task<ReceiptDetailReadModel?> GetReceiptAsync(
@@ -370,40 +360,68 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
         invoice => invoice.Status == InvoiceStatus.Overdue ||
             (invoice.Status == InvoiceStatus.Issued && invoice.DueAtUtc != null && invoice.DueAtUtc < now);
 
-    private static IQueryable<Invoice> OrderInvoices(
+    /// <summary>Pages invoice ids by the requested sort key, then id, in the same direction.</summary>
+    private static Task<(IReadOnlyList<Guid> Ids, FinancialDocumentListPosition? Next)> PageInvoicesAsync(
         IQueryable<Invoice> query,
-        InvoiceSortField sortBy,
-        FinancialDocumentSortDirection direction) =>
-        sortBy switch
+        InvoiceListRequest request,
+        CancellationToken cancellationToken) =>
+        request.SortBy switch
         {
-            InvoiceSortField.DueAt => Order(query, invoice => invoice.DueAtUtc, direction),
-            InvoiceSortField.PaidAt => Order(query, invoice => invoice.PaidAtUtc, direction),
-            InvoiceSortField.Total => Order(query, invoice => invoice.GrandTotal, direction),
-            InvoiceSortField.Number => Order(query, invoice => invoice.PublicNumber, direction),
-            _ => Order(query, invoice => invoice.IssuedAtUtc, direction)
+            InvoiceSortField.DueAt => ByTimestamp(query, invoice => invoice.DueAtUtc, request.SortDirection, request.After, request.Limit, cancellationToken),
+            InvoiceSortField.PaidAt => ByTimestamp(query, invoice => invoice.PaidAtUtc, request.SortDirection, request.After, request.Limit, cancellationToken),
+            InvoiceSortField.Total => ByAmount(query, invoice => invoice.GrandTotal, request.SortDirection, request.After, request.Limit, cancellationToken),
+            InvoiceSortField.Number => ByNumber(query, invoice => invoice.PublicNumber, request.SortDirection, request.After, request.Limit, cancellationToken),
+            _ => ByTimestamp(query, invoice => invoice.IssuedAtUtc, request.SortDirection, request.After, request.Limit, cancellationToken)
         };
 
-    private static IQueryable<Receipt> OrderReceipts(
+    /// <summary>Pages receipt ids by the requested sort key, then id, in the same direction.</summary>
+    private static Task<(IReadOnlyList<Guid> Ids, FinancialDocumentListPosition? Next)> PageReceiptsAsync(
         IQueryable<Receipt> query,
-        ReceiptSortField sortBy,
-        FinancialDocumentSortDirection direction) =>
-        sortBy switch
+        ReceiptListRequest request,
+        CancellationToken cancellationToken) =>
+        request.SortBy switch
         {
-            ReceiptSortField.PaidAt => Order(query, receipt => receipt.VerifiedPaymentAtUtc, direction),
-            ReceiptSortField.Amount => Order(query, receipt => receipt.AmountReceived, direction),
-            ReceiptSortField.Number => Order(query, receipt => receipt.PublicNumber, direction),
-            _ => Order(query, receipt => receipt.IssuedAtUtc, direction)
+            ReceiptSortField.PaidAt => ByTimestamp(query, receipt => receipt.VerifiedPaymentAtUtc, request.SortDirection, request.After, request.Limit, cancellationToken),
+            ReceiptSortField.Amount => ByAmount(query, receipt => receipt.AmountReceived, request.SortDirection, request.After, request.Limit, cancellationToken),
+            ReceiptSortField.Number => ByNumber(query, receipt => receipt.PublicNumber, request.SortDirection, request.After, request.Limit, cancellationToken),
+            _ => ByTimestamp(query, receipt => receipt.IssuedAtUtc, request.SortDirection, request.After, request.Limit, cancellationToken)
         };
 
-    /// <summary>Orders by the requested key and then by the unique id in the same direction, so paging is stable.</summary>
-    private static IQueryable<TDocument> Order<TDocument, TKey>(
+    private static Task<(IReadOnlyList<Guid> Ids, FinancialDocumentListPosition? Next)> ByTimestamp<TDocument>(
         IQueryable<TDocument> query,
-        Expression<Func<TDocument, TKey>> key,
-        FinancialDocumentSortDirection direction)
+        Expression<Func<TDocument, DateTimeOffset?>> key,
+        FinancialDocumentSortDirection direction,
+        FinancialDocumentListPosition? after,
+        int limit,
+        CancellationToken cancellationToken)
         where TDocument : Domain.Common.Entities.Entity =>
-        direction == FinancialDocumentSortDirection.Ascending
-            ? query.OrderBy(key).ThenBy(document => document.Id)
-            : query.OrderByDescending(key).ThenByDescending(document => document.Id);
+        FinancialDocumentKeyset.PageAsync(
+            query, key, position => position.Timestamp, (value, id) => new FinancialDocumentListPosition(value, null, null, id),
+            direction, after, limit, cancellationToken);
+
+    private static Task<(IReadOnlyList<Guid> Ids, FinancialDocumentListPosition? Next)> ByAmount<TDocument>(
+        IQueryable<TDocument> query,
+        Expression<Func<TDocument, decimal?>> key,
+        FinancialDocumentSortDirection direction,
+        FinancialDocumentListPosition? after,
+        int limit,
+        CancellationToken cancellationToken)
+        where TDocument : Domain.Common.Entities.Entity =>
+        FinancialDocumentKeyset.PageAsync(
+            query, key, position => position.Amount, (value, id) => new FinancialDocumentListPosition(null, value, null, id),
+            direction, after, limit, cancellationToken);
+
+    private static Task<(IReadOnlyList<Guid> Ids, FinancialDocumentListPosition? Next)> ByNumber<TDocument>(
+        IQueryable<TDocument> query,
+        Expression<Func<TDocument, string?>> key,
+        FinancialDocumentSortDirection direction,
+        FinancialDocumentListPosition? after,
+        int limit,
+        CancellationToken cancellationToken)
+        where TDocument : Domain.Common.Entities.Entity =>
+        FinancialDocumentKeyset.PageAsync(
+            query, key, position => position.Number, (value, id) => new FinancialDocumentListPosition(null, null, value, id),
+            direction, after, limit, cancellationToken);
 
     private static string ContainsPattern(string value) => $"%{EscapeLikePattern(value.Trim())}%";
 

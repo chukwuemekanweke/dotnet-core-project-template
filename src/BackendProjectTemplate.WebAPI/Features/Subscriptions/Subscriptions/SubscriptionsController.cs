@@ -141,8 +141,8 @@ public sealed class SubscriptionsController(
         return Ok(await billingHistoryHandler.HandleAsync(
             new GetBillingHistoryCommand(
                 ownerType,
-                request.Page,
-                request.PageSize,
+                request.Cursor,
+                request.Limit,
                 ActorContext.FromCurrentActor(currentActor)),
             cancellationToken));
     }

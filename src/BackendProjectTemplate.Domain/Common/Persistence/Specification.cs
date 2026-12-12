@@ -12,7 +12,6 @@ public abstract class Specification<TEntity> : ISpecification<TEntity>
     public Expression<Func<TEntity, object>>? ThenBy { get; private set; }
     public Expression<Func<TEntity, object>>? OrderByDescending { get; private set; }
     public Expression<Func<TEntity, object>>? ThenByDescending { get; private set; }
-    public int? Skip { get; private set; }
     public int? Take { get; private set; }
     public bool AsNoTracking { get; private set; } = true;
 
@@ -33,11 +32,8 @@ public abstract class Specification<TEntity> : ISpecification<TEntity>
     protected void ApplyThenByDescending(Expression<Func<TEntity, object>> thenByDescendingExpression) =>
         ThenByDescending = thenByDescendingExpression;
 
-    protected void ApplyPaging(int skip, int take)
-    {
-        Skip = skip;
-        Take = take;
-    }
+    /// <summary>Caps the result at <paramref name="take"/> rows. Lists page with keyset cursors, never offsets.</summary>
+    protected void ApplyLimit(int take) => Take = take;
 
     protected void EnableTracking() => AsNoTracking = false;
 }

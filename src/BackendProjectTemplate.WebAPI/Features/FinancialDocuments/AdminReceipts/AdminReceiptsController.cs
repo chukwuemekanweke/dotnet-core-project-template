@@ -56,8 +56,8 @@ public sealed class AdminReceiptsController(
                 StrictEnumParser.ParseOptional<ReceiptSortField>(request.SortBy) ?? ReceiptSortField.IssuedAt,
                 StrictEnumParser.ParseOptional<FinancialDocumentSortDirection>(request.SortDirection)
                     ?? FinancialDocumentSortDirection.Descending,
-                request.Page,
-                request.PageSize),
+                request.Cursor,
+                request.Limit),
             cancellationToken));
     }
 

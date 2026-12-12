@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Application.Common.Pagination;
 using BackendProjectTemplate.Domain.Subscriptions.ReadModels;
 
 namespace BackendProjectTemplate.Application.Subscriptions.Features.GetBillingHistory;
@@ -12,13 +13,15 @@ public sealed class GetBillingHistoryHandler(ICustomerSubscriptionReadModelRepos
             ?? throw new InvalidOperationException("Authenticated tenant id is required.");
         var stakeholderId = command.ActorContext.StakeholderId
             ?? throw new InvalidOperationException("Authenticated stakeholder id is required.");
+        var (cursorCreatedAtUtc, cursorPaymentTransactionId) = CursorPagination.Decode(command.Cursor);
         var page = await readModelRepository.GetBillingHistoryAsync(
             new CustomerBillingHistoryRequest(
                 tenantId,
                 command.BillingAccountOwnerType,
                 stakeholderId,
-                command.Page,
-                command.PageSize),
+                cursorCreatedAtUtc,
+                cursorPaymentTransactionId,
+                command.Limit),
             cancellationToken);
         return new GetBillingHistoryResponse(
             page.Items.Select(item => new BillingHistoryItemResponse(
@@ -39,8 +42,8 @@ public sealed class GetBillingHistoryHandler(ICustomerSubscriptionReadModelRepos
                 item.InvoiceNumber,
                 item.ReceiptId,
                 item.ReceiptNumber)).ToArray(),
-            page.Page,
-            page.PageSize,
-            page.TotalCount);
+            page.HasMore
+                ? CursorPagination.Encode(page.Items[^1].CreatedAtUtc, page.Items[^1].PaymentTransactionId)
+                : null);
     }
 }

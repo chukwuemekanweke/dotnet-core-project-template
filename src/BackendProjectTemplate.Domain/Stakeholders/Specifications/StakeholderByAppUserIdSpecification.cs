@@ -8,7 +8,7 @@ public sealed class StakeholderByAppUserIdSpecification : Specification<Stakehol
     public StakeholderByAppUserIdSpecification(Guid appUserId)
     {
         Where(stakeholder => stakeholder.AppUserId == appUserId);
-        ApplyPaging(0, 1);
+        ApplyLimit(1);
         EnableTracking();
     }
 }

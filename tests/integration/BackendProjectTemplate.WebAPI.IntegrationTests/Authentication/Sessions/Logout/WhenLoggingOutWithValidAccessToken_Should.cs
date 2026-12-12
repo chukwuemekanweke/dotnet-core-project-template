@@ -206,7 +206,7 @@ public sealed class WhenLoggingOutWithValidAccessToken_Should(ContainersFixture 
     {
         public FirstCountrySpecification()
         {
-            ApplyPaging(0, 1);
+            ApplyLimit(1);
         }
     }
 

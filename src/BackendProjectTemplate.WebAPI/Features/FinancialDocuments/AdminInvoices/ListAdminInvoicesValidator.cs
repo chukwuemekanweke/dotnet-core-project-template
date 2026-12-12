@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Application.FinancialDocuments.Reading;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.ReadModels;
 using BackendProjectTemplate.WebAPI.Features.Subscriptions;
@@ -9,7 +10,16 @@ public sealed class ListAdminInvoicesValidator : AbstractValidator<ListAdminInvo
 {
     public ListAdminInvoicesValidator()
     {
-        FinancialDocumentRequestRules.Paging(this, request => request.Page, request => request.PageSize);
+        FinancialDocumentRequestRules.Paging(
+            this,
+            request => request.Limit,
+            request => request.Cursor,
+            (request, cursor) => FinancialDocumentCursor.TryDecode(
+                cursor,
+                StrictEnumParser.ParseOptional<InvoiceSortField>(request.SortBy) ?? InvoiceSortField.IssuedAt,
+                StrictEnumParser.ParseOptional<FinancialDocumentSortDirection>(request.SortDirection)
+                    ?? FinancialDocumentSortDirection.Descending,
+                out _));
         RuleFor(request => request.Status)
             .Must(StrictEnumParser.IsValidOrEmpty<InvoiceDisplayStatus>)
             .WithMessage("Status must be Draft, Issued, Overdue, Paid or Void.");
