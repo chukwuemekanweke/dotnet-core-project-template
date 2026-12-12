@@ -3,7 +3,7 @@ using BackendProjectTemplate.Domain.Subscriptions;
 
 namespace BackendProjectTemplate.Consumer.Notifications.Payloads;
 
-/// <param name="RenewalAmount">Already formatted from the minor-unit amount the renewal will charge.</param>
+/// <param name="RenewalAmount">Already formatted from the amount the renewal will charge.</param>
 internal sealed record UpcomingRenewalPayload(
     string? FirstName,
     string PlanName,

@@ -26,7 +26,7 @@ public sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
                     "\"AmountReceived\" > 0 AND \"AmountReceived\" = round(\"AmountReceived\", \"CurrencyMinorUnitExponent\")");
                 tableBuilder.HasCheckConstraint(
                     "CK_Receipts_Currency",
-                    $"\"CurrencyMinorUnitExponent\" BETWEEN 0 AND {FinancialDocumentMoney.MaximumCurrencyExponent} " +
+                    $"\"CurrencyMinorUnitExponent\" BETWEEN 0 AND {FinancialDocumentMoney.MaximumCurrencyDecimalPlaces} " +
                     "AND \"CurrencyCode\" ~ '^[A-Z]{3}$'");
                 tableBuilder.HasCheckConstraint(
                     "CK_Receipts_Source",
@@ -44,6 +44,8 @@ public sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
         builder.Property(receipt => receipt.PublicNumber).HasMaxLength(FinancialDocumentNumbers.MaxPublicNumberLength).IsRequired();
         builder.Property(receipt => receipt.NumberSeries).HasMaxLength(FinancialDocumentNumbers.MaxSeriesLength).IsRequired();
         builder.Property(receipt => receipt.CurrencyCode).HasMaxLength(3).IsFixedLength().IsRequired();
+        // The column keeps its original name; it stores the currency's decimal places, not a monetary scale factor.
+        builder.Property(receipt => receipt.CurrencyDecimalPlaces).HasColumnName("CurrencyMinorUnitExponent");
         builder.Property(receipt => receipt.ProviderReference).HasMaxLength(Receipt.MaxProviderReferenceLength);
         builder.Property(receipt => receipt.Description).HasMaxLength(Receipt.MaxDescriptionLength).IsRequired();
         builder.Property(receipt => receipt.AmountReceived)

@@ -44,7 +44,6 @@ public sealed class When_HandlingCustomerInvoiceReads_Should
         item.DisplayStatus.ShouldBe(nameof(InvoiceDisplayStatus.Overdue));
         item.IsOverdue.ShouldBeTrue();
         item.AmountDue.ShouldBe(12_500m);
-        item.AmountUnit.ShouldBe("major");
         item.Payment.IsPayable.ShouldBeFalse();
     }
 

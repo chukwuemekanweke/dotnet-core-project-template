@@ -16,8 +16,6 @@ public sealed record AdminInvoiceDetailResponse(
     string BillingAccountOwnerType,
     string BillingAccountDisplayName,
     string CurrencyCode,
-    byte CurrencyMinorUnitExponent,
-    string AmountUnit,
     decimal Subtotal,
     decimal TotalDiscount,
     decimal TaxAmount,

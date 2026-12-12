@@ -1,7 +1,9 @@
 /*
     Seeds the subscription packages. Each package is one plan with a monthly and an annual price; the annual
-    price is not a separate plan. Prices are stored in whole minor currency units (kobo for NGN), matching
-    PaymentTransaction.Amount. This script runs on every deploy and is authoritative for the plans it lists:
+    price is not a separate plan. Prices are actual currency amounts (5000 is NGN 5,000.00), like every other
+    first-party amount, never minor units. Migration StandardizeMonetaryAmountsOnCurrencyValues converts earlier kobo
+    values and runs before this script, so repeated runs keep these values unchanged. This script runs on every deploy
+    and is authoritative for the plans it lists:
     changing a value here reprices future purchases only, because purchases, periods and renewals keep
     immutable price snapshots.
 
@@ -57,12 +59,12 @@ WHERE NOT EXISTS (
 
 -- Prices: one per plan and billing interval (1 = Monthly, 2 = Yearly). Annual = 10 x monthly.
 WITH price_values("Code", "BillingInterval", "Price") AS (VALUES
-    ('BASIC', 1, 500000::numeric),
-    ('BASIC', 2, 5000000::numeric),
-    ('STANDARD', 1, 1500000::numeric),
-    ('STANDARD', 2, 15000000::numeric),
-    ('PREMIUM', 1, 4000000::numeric),
-    ('PREMIUM', 2, 40000000::numeric)
+    ('BASIC', 1, 5000::numeric),
+    ('BASIC', 2, 50000::numeric),
+    ('STANDARD', 1, 15000::numeric),
+    ('STANDARD', 2, 150000::numeric),
+    ('PREMIUM', 1, 40000::numeric),
+    ('PREMIUM', 2, 400000::numeric)
 ),
 resolved_prices AS (
     SELECT p."Id" AS "PlanId", v."BillingInterval", v."Price"

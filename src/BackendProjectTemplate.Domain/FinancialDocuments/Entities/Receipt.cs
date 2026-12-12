@@ -16,8 +16,8 @@ public sealed class Receipt : Entity, IAggregateRoot
     public const int CurrentDocumentVersion = 1;
 
     /// <summary>
-    /// Version 1: <see cref="AmountReceived"/> is decimal major units equal to the payment's whole minor units
-    /// divided by ten to the snapshotted <see cref="CurrencyMinorUnitExponent"/>, persisted as numeric(28,9).
+    /// Version 1: <see cref="AmountReceived"/> is the actual currency amount the payment collected, with at most
+    /// <see cref="CurrencyDecimalPlaces"/> decimal places, persisted as numeric(28,9).
     /// </summary>
     public const int CurrentMonetaryRepresentationVersion = 1;
 
@@ -45,7 +45,7 @@ public sealed class Receipt : Entity, IAggregateRoot
             throw new AggregateStateException("A receipt cannot be issued before its payment was verified.");
         }
 
-        if (!FinancialDocumentMoney.HasSupportedScale(evidence.Amount, evidence.Currency.MinorUnitExponent))
+        if (!FinancialDocumentMoney.HasSupportedScale(evidence.Amount, evidence.Currency.DecimalPlaces))
         {
             throw new AggregateStateException("Verified receipt evidence exceeds the currency precision.");
         }
@@ -72,7 +72,7 @@ public sealed class Receipt : Entity, IAggregateRoot
         VerifiedPaymentAtUtc = evidence.VerifiedAtUtc;
         CurrencyId = evidence.Currency.CurrencyId;
         CurrencyCode = evidence.Currency.CurrencyCode;
-        CurrencyMinorUnitExponent = evidence.Currency.MinorUnitExponent;
+        CurrencyDecimalPlaces = evidence.Currency.DecimalPlaces;
         AmountReceived = evidence.Amount;
         Issuer = DocumentPartySnapshot.CopyOf(issuer);
         Recipient = DocumentPartySnapshot.CopyOf(recipient);
@@ -96,7 +96,7 @@ public sealed class Receipt : Entity, IAggregateRoot
     public DateTimeOffset VerifiedPaymentAtUtc { get; private set; }
     public Guid CurrencyId { get; private set; }
     public string CurrencyCode { get; private set; } = string.Empty;
-    public byte CurrencyMinorUnitExponent { get; private set; }
+    public byte CurrencyDecimalPlaces { get; private set; }
     public decimal AmountReceived { get; private set; }
     public DocumentPartySnapshot Issuer { get; private set; } = null!;
     public DocumentPartySnapshot Recipient { get; private set; } = null!;
@@ -143,7 +143,7 @@ public sealed class Receipt : Entity, IAggregateRoot
         BillingAccountId == evidence.BillingAccountId &&
         BillingAccountOwnerType == evidence.BillingAccountOwnerType &&
         PaymentTransactionId == evidence.PaymentTransactionId &&
-        evidence.Currency.Matches(CurrencyId, CurrencyCode, CurrencyMinorUnitExponent) &&
+        evidence.Currency.Matches(CurrencyId, CurrencyCode, CurrencyDecimalPlaces) &&
         AmountReceived == evidence.Amount &&
         VerifiedPaymentAtUtc == evidence.VerifiedAtUtc &&
         IssuancePurpose == issuancePurpose &&

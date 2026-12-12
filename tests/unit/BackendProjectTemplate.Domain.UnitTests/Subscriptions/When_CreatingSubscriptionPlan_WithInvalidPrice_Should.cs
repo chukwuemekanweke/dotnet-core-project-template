@@ -7,7 +7,7 @@ public sealed class When_CreatingSubscriptionPlan_WithInvalidPrice_Should
 {
     [Theory]
     [InlineData(-1)]
-    [InlineData(1.5)]
+    [InlineData(1.12345)]
     public void RejectPrice(decimal price)
     {
         var action = () => SubscriptionPlan.Create(

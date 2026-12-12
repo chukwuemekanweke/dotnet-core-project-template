@@ -1,6 +1,6 @@
 # Subscription and Billing Frontend API
 
-This API keeps plan pricing, payment eligibility, payment outcome, and subscription entitlement authoritative on the server. Amounts are whole minor currency units. A provider redirect is never proof of payment; clients must query purchase status.
+This API keeps plan pricing, payment eligibility, payment outcome, and subscription entitlement authoritative on the server. Amounts are actual currency amounts (NGN 1,500.50 is `1500.50`); an amount with more decimal places than its currency allows is rejected with `400`, never rounded. A provider redirect is never proof of payment; clients must query purchase status.
 
 All routes use `X-Tenant-Id`. Routes marked authenticated also require an active-session bearer token. `BillingAccountOwnerType` is `Tenant` or `Stakeholder`; ownership is derived from the authenticated actor and is never accepted as an arbitrary account id.
 
@@ -145,7 +145,7 @@ It returns `found`, `changed`, and `entitledUntilUtc`. Repeated requests are saf
 
 `GET /api/v1/subscriptions/billing-history?BillingAccountOwnerType=Stakeholder&Page=1&PageSize=20` is authenticated and owner-scoped. Page size is `1..100`. Initial purchases and renewal attempts are returned newest first with authoritative amount, currency, payment state, provider, merchant reference, and a billing period when known.
 
-`amount` here is in **minor units** (unchanged for compatibility), unlike invoice and receipt contracts, which use decimal major units. The nullable document references are present only for issued documents: a failed renewal attempt references its renewal's invoice but has no receipt, and a successful payment whose documents are not yet issued has all four `null`.
+`amount` is an actual currency amount, like invoice and receipt amounts. The nullable document references are present only for issued documents: a failed renewal attempt references its renewal's invoice but has no receipt, and a successful payment whose documents are not yet issued has all four `null`.
 
 ```json
 {

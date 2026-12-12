@@ -62,7 +62,6 @@ public sealed class When_HandlingSuccessfulPaymentConfirmed_WithWalletTopUpInten
                     MerchantReference = "merchant-ref",
                     PaymentIntent = Contracts.Payments.PaymentIntent.WalletTopUp,
                     PaymentProviderId = Guid.CreateVersion7(),
-                    Amount = 2500m,
                     CurrencyId = _currencyId,
                     StakeholderId = _stakeholderId,
                     TenantId = _tenantId,
@@ -97,6 +96,7 @@ public sealed class When_HandlingSuccessfulPaymentConfirmed_WithWalletTopUpInten
             command.StakeholderId.ShouldBe(_stakeholderId);
             command.TenantId.ShouldBe(_tenantId);
             command.CurrencyId.ShouldBe(_currencyId);
+            outboxMessage.Payload.ShouldNotContain("\"amount\"", Case.Insensitive);
         }
     }
 }

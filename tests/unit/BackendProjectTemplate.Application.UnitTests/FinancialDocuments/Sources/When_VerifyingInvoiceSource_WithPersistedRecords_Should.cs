@@ -24,7 +24,7 @@ public sealed class When_VerifyingInvoiceSource_WithPersistedRecords_Should
 
         verification.Succeeded.ShouldBeTrue();
         verification.Attribution!.SourcePaymentTransactionId.ShouldBe(payment.Id);
-        verification.Attribution.AgreedAmount.ShouldBe(PlanPriceMajorUnits);
+        verification.Attribution.AgreedAmount.ShouldBe(PlanPrice);
     }
 
     [Fact]

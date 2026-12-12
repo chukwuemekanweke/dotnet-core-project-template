@@ -1,6 +1,7 @@
 using BackendProjectTemplate.Consumer.IntegrationTests.Infrastructure;
 using BackendProjectTemplate.Consumer.Payments;
 using BackendProjectTemplate.Contracts.Commands.Payments;
+using BackendProjectTemplate.Contracts.Payments;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +30,22 @@ public sealed class When_HandlingCreditWallet_WithNewWallet_Should(ContainersFix
         using var scope = CreateDbContextScope();
         var currency = Currency.Create("NGN", "Naira", true);
         scope.DbContext.Currencies.Add(currency);
+        var payment = PaymentTransaction.Create(
+            "merchant-ref",
+            PaymentIntent.WalletTopUp,
+            Guid.CreateVersion7(),
+            2500.50m,
+            currency.Id,
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            _stakeholderId,
+            _tenantId);
+        typeof(Domain.Common.Entities.Entity)
+            .GetProperty(nameof(Domain.Common.Entities.Entity.Id))!
+            .SetValue(payment, _paymentTransactionId);
+        payment.MarkInitiated("provider-ref", null, null, "initiated");
+        payment.MarkSucceeded("provider-ref", "confirmed", DateTimeOffset.UtcNow);
+        scope.DbContext.PaymentTransactions.Add(payment);
         await scope.DbContext.SaveChangesAsync();
 
         _currencyId = currency.Id;
@@ -48,6 +65,10 @@ public sealed class When_HandlingCreditWallet_WithNewWallet_Should(ContainersFix
         {
             scope.DbContext.Wallets.Remove(wallet);
         }
+
+        await scope.DbContext.PaymentTransactions
+            .Where(item => item.Id == _paymentTransactionId)
+            .ExecuteDeleteAsync();
 
         var currency = await scope.DbContext.Currencies.FirstOrDefaultAsync(item => item.Id == _currencyId);
         if (currency is not null)
@@ -70,7 +91,7 @@ public sealed class When_HandlingCreditWallet_WithNewWallet_Should(ContainersFix
             var messageContext = scope.ServiceProvider.GetRequiredService<Chidelu.Integration.Messaging.RabbitMQ.Consumer.IMessageContext>();
 
             await scope.ServiceProvider.GetRequiredService<CreditWalletHandler>().HandleAsync(
-                new CreditWalletCommand(_paymentTransactionId, "merchant-ref", 2500m, _currencyId)
+                new CreditWalletCommand(_paymentTransactionId, "merchant-ref", _currencyId)
                 {
                     StakeholderId = _stakeholderId,
                     TenantId = _tenantId,
@@ -94,9 +115,9 @@ public sealed class When_HandlingCreditWallet_WithNewWallet_Should(ContainersFix
             _walletTransactionId = walletTransaction.Id;
             _walletId = wallet.Id;
 
-            wallet.Balance.ShouldBe(2500m);
+            wallet.Balance.ShouldBe(2500.50m);
             wallet.StakeholderId.ShouldBe(_stakeholderId);
-            walletTransaction.Amount.ShouldBe(2500m);
+            walletTransaction.Amount.ShouldBe(2500.50m);
             walletTransaction.MerchantReference.ShouldBe("merchant-ref");
             walletTransaction.TransactionType.ShouldBe(BackendProjectTemplate.Domain.Payments.Entities.WalletTransactionType.Credit);
             walletTransaction.TransactionCategory.ShouldBe(BackendProjectTemplate.Domain.Payments.Entities.WalletTransactionCategory.WalletFunding);

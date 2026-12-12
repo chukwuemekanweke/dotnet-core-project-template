@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Domain.Subscriptions;
@@ -19,7 +20,7 @@ public sealed class SubscriptionAllocationConfiguration : IEntityTypeConfigurati
                 tableBuilder.HasCheckConstraint("CK_SubscriptionAllocations_Window", "\"EndAtUtc\" > \"StartAtUtc\"");
                 tableBuilder.HasCheckConstraint(
                     "CK_SubscriptionAllocations_NominalPrice",
-                    "\"NominalPrice\" >= 0 AND \"NominalPrice\" = trunc(\"NominalPrice\")");
+                    "\"NominalPrice\" >= 0");
                 tableBuilder.HasCheckConstraint(
                     "CK_SubscriptionAllocations_BillingInterval",
                     $"\"BillingInterval\" IN ({(int)BillingInterval.Monthly}, {(int)BillingInterval.Yearly})");
@@ -30,7 +31,7 @@ public sealed class SubscriptionAllocationConfiguration : IEntityTypeConfigurati
 
         builder.HasKey(allocation => allocation.Id);
         builder.Property(allocation => allocation.PlanCode).HasMaxLength(SubscriptionPlan.MaxCodeLength).IsRequired();
-        builder.Property(allocation => allocation.NominalPrice).HasPrecision(18, 0).IsRequired();
+        builder.Property(allocation => allocation.NominalPrice).HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale).IsRequired();
         builder.Property(allocation => allocation.Reason).HasMaxLength(SubscriptionAllocation.MaxReasonLength).IsRequired();
         builder.Property(allocation => allocation.AllocatedByActorId).HasMaxLength(SubscriptionAllocation.MaxActorIdLength).IsRequired();
         builder.Property(allocation => allocation.AllocationSource).IsRequired();

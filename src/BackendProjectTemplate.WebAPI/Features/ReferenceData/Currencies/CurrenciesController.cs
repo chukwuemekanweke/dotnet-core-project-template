@@ -8,7 +8,7 @@ namespace BackendProjectTemplate.WebAPI.Features.ReferenceData.Currencies;
 
 /// <summary>
 /// Currency directory: every currency the platform recognizes, active or deactivated, with its authoritative
-/// minor-unit exponent. Recognition is not payment eligibility. Unlike the anonymous country list it requires a
+/// decimal places. Recognition is not payment eligibility. Unlike the anonymous country list it requires a
 /// signed-in user with an active session: its consumers are authenticated portal screens (for example the
 /// admin reporting currency filter) and it includes deactivated platform configuration.
 /// </summary>

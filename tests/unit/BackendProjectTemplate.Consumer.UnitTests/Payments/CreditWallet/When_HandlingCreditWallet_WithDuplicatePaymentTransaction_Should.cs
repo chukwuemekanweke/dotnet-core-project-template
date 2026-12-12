@@ -13,7 +13,7 @@ public sealed class When_HandlingCreditWallet_WithDuplicatePaymentTransaction_Sh
         var command = context.CreateCreditWalletCommand(2500m, Guid.CreateVersion7());
 
         context.WalletTransactionRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<WalletTransaction>>(), Arg.Any<CancellationToken>())
-            .Returns(WalletTransaction.CreateCredit(Guid.CreateVersion7(), command.PaymentTransactionId, command.MerchantReference, command.Amount, command.CurrencyId, WalletTransactionCategory.WalletFunding, WalletTransactionNarratives.WalletFunding.Title, WalletTransactionNarratives.WalletFunding.CreateDescription()));
+            .Returns(WalletTransaction.CreateCredit(Guid.CreateVersion7(), command.PaymentTransactionId, command.MerchantReference, 2500m, command.CurrencyId, WalletTransactionCategory.WalletFunding, WalletTransactionNarratives.WalletFunding.Title, WalletTransactionNarratives.WalletFunding.CreateDescription()));
 
         await context.CreateCreditWalletHandler().HandleAsync(command, CancellationToken.None);
 

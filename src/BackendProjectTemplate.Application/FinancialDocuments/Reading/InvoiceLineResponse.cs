@@ -1,6 +1,6 @@
 namespace BackendProjectTemplate.Application.FinancialDocuments.Reading;
 
-/// <summary>A persisted invoice line. Amounts are decimal major units; <c>Total = Subtotal - Discount + TaxAmount</c>.</summary>
+/// <summary>A persisted invoice line. Amounts are actual currency amounts; <c>Total = Subtotal - Discount + TaxAmount</c>.</summary>
 public sealed record InvoiceLineResponse(
     int Sequence,
     string Description,

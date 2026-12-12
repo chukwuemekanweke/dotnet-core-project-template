@@ -45,8 +45,6 @@ public sealed class ListInvoicesHandler(
             item.SourceType.ToString(),
             item.BillingAccountOwnerType.ToString(),
             item.CurrencyCode,
-            item.CurrencyMinorUnitExponent,
-            FinancialDocumentPaging.AmountUnit,
             item.Subtotal,
             item.TotalDiscount,
             item.TaxAmount,

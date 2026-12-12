@@ -26,8 +26,7 @@ public sealed class When_ProcessingBachsWebhook_WithUnderpaidPayment_Should
         await context.EventPublisher.Received(1).PublishAsync(
             Arg.Is<SuccessfulPaymentConfirmed>(message =>
                 message.PaymentTransactionId == transaction.Id &&
-                message.PaymentIntent == PaymentIntent.WalletTopUp &&
-                message.Amount == 1000m),
+                message.PaymentIntent == PaymentIntent.WalletTopUp),
             Arg.Any<CancellationToken>());
     }
 

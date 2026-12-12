@@ -29,8 +29,6 @@ public sealed class GetAdminReceiptHandler(IFinancialDocumentReadModelRepository
             item.BillingAccountOwnerType.ToString(),
             detail.BillingAccountDisplayName,
             item.CurrencyCode,
-            item.CurrencyMinorUnitExponent,
-            FinancialDocumentPaging.AmountUnit,
             item.AmountReceived,
             item.IssuedAtUtc,
             item.VerifiedPaymentAtUtc,

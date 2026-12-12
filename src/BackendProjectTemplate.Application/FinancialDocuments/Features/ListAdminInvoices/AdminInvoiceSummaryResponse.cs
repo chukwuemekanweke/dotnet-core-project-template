@@ -20,8 +20,6 @@ public sealed record AdminInvoiceSummaryResponse(
     string? CustomerName,
     string? CustomerEmail,
     string CurrencyCode,
-    byte CurrencyMinorUnitExponent,
-    string AmountUnit,
     decimal Subtotal,
     decimal TotalDiscount,
     decimal TaxAmount,

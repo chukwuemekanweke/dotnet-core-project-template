@@ -48,8 +48,6 @@ public sealed class ListAdminReceiptsHandler(IFinancialDocumentReadModelReposito
             item.RecipientName,
             item.RecipientEmail,
             item.CurrencyCode,
-            item.CurrencyMinorUnitExponent,
-            FinancialDocumentPaging.AmountUnit,
             item.AmountReceived,
             item.IssuedAtUtc,
             item.VerifiedPaymentAtUtc,

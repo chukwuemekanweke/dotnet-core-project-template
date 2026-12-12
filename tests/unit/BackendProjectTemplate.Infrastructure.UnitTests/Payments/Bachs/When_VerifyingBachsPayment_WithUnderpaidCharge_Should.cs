@@ -18,7 +18,7 @@ public sealed class When_VerifyingBachsPayment_WithUnderpaidCharge_Should
         var result = await VerifyAsync(checkoutStatus, "underpaid", "10.00", "NGN");
 
         result.VerificationStatus.ShouldBe(PaymentProviderVerificationStatus.Underpaid);
-        result.AmountPaid.ShouldBe(1000m);
+        result.AmountPaid.ShouldBe(10.00m);
         result.ProviderReference.ShouldBe("chk_123");
     }
 
@@ -71,7 +71,7 @@ public sealed class When_VerifyingBachsPayment_WithUnderpaidCharge_Should
             new PaymentProviderVerificationRequest(
                 "pay_merchant_reference",
                 "chk_123",
-                2500m,
+                25.00m,
                 "NGN",
                 PaymentIntent.WalletTopUp),
             CancellationToken.None);

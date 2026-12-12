@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
@@ -14,7 +15,7 @@ public sealed class SubscriptionRenewalConfiguration : IEntityTypeConfiguration<
         builder.HasKey(renewal => renewal.Id);
         builder.HasAlternateKey(renewal => new { renewal.TenantId, renewal.BillingAccountId, renewal.Id, renewal.CurrencyId })
             .HasName("AK_SubscriptionRenewals_TenantId_BillingAccountId_Id_CurrencyId");
-        builder.Property(renewal => renewal.ExpectedPrice).HasPrecision(18, 0).IsRequired();
+        builder.Property(renewal => renewal.ExpectedPrice).HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale).IsRequired();
         builder.Property(renewal => renewal.RowVersion).IsRowVersion();
         builder.Ignore(renewal => renewal.IsOpenForCancellation);
         builder.Ignore(renewal => renewal.HasUnresolvedAttempt);

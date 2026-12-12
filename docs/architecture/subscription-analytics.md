@@ -35,7 +35,7 @@ tenant with no current revenue can still be selected:
 
 - **Currencies:** `GET /api/v1/reference-data/currencies` (signed-in users with an active session) lists
   every currency the platform recognizes, including deactivated ones, with `currencyId`, `currencyCode`,
-  `name`, `minorUnitExponent` and `isActive`. See [Currency directory](#currency-directory).
+  `name`, `decimalPlaces` and `isActive`. See [Currency directory](#currency-directory).
 - **Tenants:** `GET /api/v1/admin/tenants` (`tenants.read`, which every analytics role holds). See
   [admin-tenant-directory-api.md](admin-tenant-directory-api.md). Soft-deleted tenants are not listed there,
   although their history remains in the reports.
@@ -126,14 +126,14 @@ chart series stay aligned.
   `SubscriptionRevenueMath`. Nothing is rounded per subscription, per bucket or before ARR is derived, so
   two 1 000 annual subscriptions report `2000 / 12 = 166.666…`, not `2 × 83.33`.
 - ARR is always the unrounded MRR × 12, and the final timeline bucket equals the summary value for value.
-- Values stay in **minor units** of their currency. Convert to major units with that currency's
-  `minorUnitExponent` from the currency directory (`mrr / 10^exponent`): `2` for NGN or USD, `0` for
-  zero-decimal currencies such as XOF or XAF, where minor and major units are the same. If the exponent is
-  `null` the platform has no authoritative value for that code: show the minor-unit amount with its code or
-  hide it, and never assume `2`.
-- Fractional minor units are a reporting artefact of normalization, never money that was charged.
-  Ledger, payment and plan amounts remain whole minor units, and `CurrencyMinorUnits.TryFormat` (used for
-  transactional emails) deliberately refuses fractional amounts; do not reuse it for analytics display.
+- Values are **actual currency amounts** (`5000.50` NGN is ₦5,000.50); never rescale them. Round for display
+  with that currency's `decimalPlaces` from the currency directory: `2` for NGN or USD, `0` for XOF or XAF. If
+  it is `null` the platform has no authoritative value for that code: show the amount with its code or hide
+  it, and never assume `2`.
+- Digits beyond the currency's decimal places are a reporting artefact of normalization, never money that was
+  charged. Ledger, payment and plan amounts stay within the currency's precision, and
+  `CurrencyPrecision.TryFormat` (used for transactional emails) deliberately refuses anything finer; do not
+  reuse it for analytics display.
 - JSON numbers carry the full `decimal` precision (up to 28–29 significant digits, so `1001 / 12`
   serializes as `83.41666…` with about 26 decimal places). JavaScript parses them as IEEE-754 doubles,
   which keep about 15–17 significant digits. That is ample for display rounding of realistic amounts, but parsed values should be
@@ -144,7 +144,7 @@ chart series stay aligned.
 
 Report currency pickers use `GET /api/v1/reference-data/currencies`; see
 [currency-directory-api.md](currency-directory-api.md) for its contract, the recognized-versus-enabled
-decision and the `minorUnitExponent` rules.
+decision and the `decimalPlaces` rules.
 
 ## Endpoints and responses
 
@@ -287,7 +287,7 @@ The timeline still returns every bucket with zero counts and `"revenues": []`; `
 
 ```ts
 type Revenue = { currencyId: string; currencyCode: string; mrr: number; arr: number };
-type Currency = { currencyId: string; currencyCode: string; name: string; minorUnitExponent: number | null; isActive: boolean };
+type Currency = { currencyId: string; currencyCode: string; name: string; decimalPlaces: number | null; isActive: boolean };
 
 const params = new URLSearchParams({ from: "2026-11-01", to: "2026-11-30", ownerType: "Tenant" });
 const [summary, timeline] = await Promise.all([
@@ -297,11 +297,11 @@ const [summary, timeline] = await Promise.all([
 
 // KPI cards: one MRR/ARR card per currency; never add amounts of different currencies.
 const currencies: Currency[] = await adminFetch(`/api/v1/reference-data/currencies`);
-const exponentOf = (id: string) => currencies.find((c) => c.currencyId === id)?.minorUnitExponent ?? null;
+const decimalPlacesOf = (id: string) => currencies.find((c) => c.currencyId === id)?.decimalPlaces ?? null;
 const mrrCards = summary.revenues.map((r: Revenue) => ({
   label: `MRR (${r.currencyCode})`,
-  // Convert minor units with the authoritative exponent and round only here; null exponent: never assume 2.
-  value: formatMinorUnits(r.mrr, r.currencyCode, exponentOf(r.currencyId)),
+  // Amounts are already in currency units: round only here; null decimal places: never assume 2.
+  value: formatAmount(r.mrr, r.currencyCode, decimalPlacesOf(r.currencyId)),
 }));
 
 // Renewal success rate is null when there were no terminal renewals: show a placeholder, not 0%.

@@ -40,6 +40,8 @@ public abstract class AdminSubscriptionIntegrationTestBase(
     private Guid _countryId;
     private readonly List<Guid> _stakeholderTypeIds = [];
     private readonly List<Guid> _paymentProviderIds = [];
+    // Plan prices are validated against the currency's precision, so fixtures use supported ISO codes only.
+    private static readonly string[] AdditionalCurrencyCodes = ["USD", "GHS", "KES", "ZAR", "EUR", "GBP", "XOF", "XAF"];
     private readonly List<Guid> _currencyIds = [];
 
     protected Guid AdminUserId { get; private set; }
@@ -248,8 +250,7 @@ public abstract class AdminSubscriptionIntegrationTestBase(
     {
         using var scope = CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        // The leading characters of a version 7 GUID are a timestamp, so use the random tail for the code.
-        var currency = Currency.Create(Guid.CreateVersion7().ToString("N")[^3..].ToUpperInvariant(), "Admin Test Currency", true);
+        var currency = Currency.Create(AdditionalCurrencyCodes[_currencyIds.Count], "Admin Test Currency", true);
         dbContext.Currencies.Add(currency);
         await dbContext.SaveChangesAsync();
         _currencyIds.Add(currency.Id);
@@ -299,7 +300,7 @@ public abstract class AdminSubscriptionIntegrationTestBase(
         _email = _emails[0];
 
         var country = Country.Create("Admin Subscription Country", "ASC", "+998", "https://example.com/asc.svg");
-        var currency = Currency.Create(Guid.CreateVersion7().ToString("N")[..3].ToUpperInvariant(), "Admin Test Currency", true);
+        var currency = Currency.Create("NGN", "Admin Test Currency", true);
         dbContext.Countries.Add(country);
         dbContext.Currencies.Add(currency);
         var stakeholderIds = new List<Guid>();

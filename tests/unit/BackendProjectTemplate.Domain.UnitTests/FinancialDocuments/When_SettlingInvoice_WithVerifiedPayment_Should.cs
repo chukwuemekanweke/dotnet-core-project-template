@@ -54,7 +54,7 @@ public sealed class When_SettlingInvoice_WithVerifiedPayment_Should
         var source = External(account);
         var invoice = ReadyDraft(source, currency, 50.00m);
         invoice.Issue(source, Snapshot(currency), "2026", 1, Now, null);
-        var topUp = WalletTopUp(account.TenantId, stakeholderId, currency.Id, 5_000m);
+        var topUp = WalletTopUp(account.TenantId, stakeholderId, currency.Id, 50.00m);
         var evidence = VerifiedSettlementEvidence.FromSucceededPayment(topUp, Snapshot(currency), account, null);
 
         Should.Throw<AggregateStateException>(() => invoice.RecordFullSettlement(evidence, Now.AddHours(1)));

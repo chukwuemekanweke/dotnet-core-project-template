@@ -18,7 +18,7 @@ public sealed class When_InitiatingBachsSubscriptionWithAutoRenew_Should
         var stakeholderId = Guid.CreateVersion7();
         var request = new PaymentProviderInitiationRequest(
             "pay_subscription",
-            125000m,
+            1250.00m,
             "NGN",
             PaymentIntent.Subscription,
             stakeholderId,

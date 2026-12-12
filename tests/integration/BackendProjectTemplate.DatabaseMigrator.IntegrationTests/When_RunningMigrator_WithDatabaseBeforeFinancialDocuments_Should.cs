@@ -35,12 +35,13 @@ public sealed class When_RunningMigrator_WithDatabaseBeforeFinancialDocuments_Sh
         // Existing payment and purchase rows the new alternate keys and foreign keys must accept.
         await _database.ExecuteAsync($"""
             SET session_replication_role = replica;
+            {SubscriptionParentRows.InsertSql}
             INSERT INTO payments."PaymentTransactions" (
                 "Id", "Amount", "CountryId", "CreatedAtUtc", "CurrencyId", "InitiatedByUserId", "IsDeleted",
                 "MerchantReference", "PaymentIntent", "PaymentMethodType", "PaymentProviderId", "PaymentStatus",
                 "ProviderPayloadMetadata", "ProviderReference", "StakeholderId", "TenantId", "UpdatedAtUtc")
             VALUES
-                ('{PaymentId}', 500000, gen_random_uuid(), NOW(), gen_random_uuid(), gen_random_uuid(), FALSE,
+                ('{PaymentId}', 500000, gen_random_uuid(), NOW(), (SELECT "Id" FROM payments."Currencies" WHERE "CurrencyCode" = 'NGN'), gen_random_uuid(), FALSE,
                  'pay_existing', 2, 0, gen_random_uuid(), 3, jsonb_build_object(), 'provider-ref', gen_random_uuid(),
                  gen_random_uuid(), NOW());
             INSERT INTO payments."SubscriptionPurchases" (
@@ -48,9 +49,10 @@ public sealed class When_RunningMigrator_WithDatabaseBeforeFinancialDocuments_Sh
                 "InitiatedByStakeholderId", "IsDeleted", "OperationId", "PaymentTransactionId", "PlanCode", "PlanId",
                 "RequestFingerprint", "SubscriptionId", "TenantId", "UpdatedAtUtc")
             VALUES
-                ('{PurchaseId}', gen_random_uuid(), 1, NOW(), 500000, gen_random_uuid(), gen_random_uuid(), FALSE,
-                 gen_random_uuid(), '{PaymentId}', 'STARTER_MONTHLY', gen_random_uuid(), 'fp', gen_random_uuid(),
-                 gen_random_uuid(), NOW());
+                ('{PurchaseId}', '{SubscriptionParentRows.BillingAccountId}', 1, NOW(), 500000, (SELECT "Id" FROM payments."Currencies" WHERE "CurrencyCode" = 'NGN'),
+                 '{SubscriptionParentRows.StakeholderId}', FALSE, gen_random_uuid(), '{PaymentId}', 'STARTER_MONTHLY',
+                 {SubscriptionParentRows.BasicPlanIdSql}, 'fp', '{SubscriptionParentRows.SubscriptionId}',
+                 '{SubscriptionParentRows.TenantId}', NOW());
             SET session_replication_role = origin;
             """);
     }

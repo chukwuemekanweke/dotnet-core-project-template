@@ -307,7 +307,7 @@ public sealed class When_UsingSubscriptionLifecycleEndpoints_Should(ContainersFi
         var country = Country.Create("Subscription Country", "SCT", "+999", "https://example.com/sct.svg");
         var stakeholderType = StakeholderType.Create(_tenantId, "Customer", "customer");
         var stakeholder = Stakeholder.Create(user.Id, _tenantId, country.Id, stakeholderType.Id, "Ada", "Lovelace");
-        var currency = Currency.Create(Guid.CreateVersion7().ToString("N")[..3].ToUpperInvariant(), "Test Currency", true);
+        var currency = Currency.Create("NGN", "Test Currency", true);
         var countryCurrency = CountryCurrency.Create(country.Id, currency.Id, true, true);
         var provider = PaymentProvider.Create("Bachs", PaymentProviderKeys.Bachs, true);
         provider.SetConfiguration(currency.Id, Contracts.Payments.PaymentIntent.Subscription, Contracts.Payments.PaymentMethodType.PaymentLink, true);

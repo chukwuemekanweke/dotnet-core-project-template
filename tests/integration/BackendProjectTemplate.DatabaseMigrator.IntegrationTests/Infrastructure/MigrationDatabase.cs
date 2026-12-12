@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
@@ -43,6 +44,14 @@ public sealed class MigrationDatabase(string serverConnectionString, string data
         }
 
         return ids;
+    }
+
+    /// <summary>Moves the schema to <paramref name="migrationId"/>, running each later migration's own Down.</summary>
+    public async Task MigrateToAsync(string migrationId)
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString).Options;
+        await using var context = new AppDbContext(options);
+        await context.GetService<IMigrator>().MigrateAsync(migrationId);
     }
 
     public async Task<bool> TableExistsAsync(string schema, string table)

@@ -50,7 +50,7 @@ public sealed class Invoice : Entity, IAggregateRoot
         ExternalSourceId = source.ExternalSourceId;
         CurrencyId = currency.CurrencyId;
         CurrencyCode = currency.CurrencyCode;
-        CurrencyMinorUnitExponent = currency.MinorUnitExponent;
+        CurrencyDecimalPlaces = currency.DecimalPlaces;
         Status = InvoiceStatus.Draft;
         DocumentVersion = CurrentDocumentVersion;
         MonetaryRepresentationVersion = CurrentMonetaryRepresentationVersion;
@@ -80,7 +80,7 @@ public sealed class Invoice : Entity, IAggregateRoot
     public DocumentPartySnapshot? Recipient { get; private set; }
     public Guid CurrencyId { get; private set; }
     public string CurrencyCode { get; private set; } = string.Empty;
-    public byte CurrencyMinorUnitExponent { get; private set; }
+    public byte CurrencyDecimalPlaces { get; private set; }
     public decimal Subtotal { get; private set; }
     public decimal TotalDiscount { get; private set; }
     public decimal TaxAmount { get; private set; }
@@ -121,7 +121,7 @@ public sealed class Invoice : Entity, IAggregateRoot
             quantity,
             unitAmount,
             discount,
-            CurrencyMinorUnitExponent,
+            CurrencyDecimalPlaces,
             tax);
         var totals = CalculateTotals([.. _lines, line]);
         _lines.Add(line);
@@ -181,7 +181,7 @@ public sealed class Invoice : Entity, IAggregateRoot
             }
         }
 
-        if (!currency.Matches(CurrencyId, CurrencyCode, CurrencyMinorUnitExponent))
+        if (!currency.Matches(CurrencyId, CurrencyCode, CurrencyDecimalPlaces))
         {
             throw new AggregateStateException($"Invoice '{Id}' currency snapshot no longer matches reference data.");
         }
@@ -246,7 +246,7 @@ public sealed class Invoice : Entity, IAggregateRoot
     /// <summary>
     /// Settles the full amount with verified evidence. A purchase invoice accepts only the payment its purchase committed
     /// to; a renewal invoice accepts only a payment attached to one of its renewal's attempts. Tenant, BillingAccount,
-    /// source, currency (id, code and exponent) and exact amount must all match. External-operation invoices have no
+    /// source, currency (id, code and decimal places) and exact amount must all match. External-operation invoices have no
     /// trusted payment binding and cannot be settled.
     /// </summary>
     public bool RecordFullSettlement(VerifiedSettlementEvidence evidence, DateTimeOffset recordedAtUtc)
@@ -359,7 +359,7 @@ public sealed class Invoice : Entity, IAggregateRoot
 
         if (evidence.TenantId != TenantId ||
             evidence.BillingAccountId != BillingAccountId ||
-            !evidence.Currency.Matches(CurrencyId, CurrencyCode, CurrencyMinorUnitExponent) ||
+            !evidence.Currency.Matches(CurrencyId, CurrencyCode, CurrencyDecimalPlaces) ||
             evidence.Amount != GrandTotal)
         {
             throw new AggregateStateException($"Settlement evidence does not match invoice '{Id}'.");

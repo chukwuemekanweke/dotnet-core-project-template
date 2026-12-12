@@ -27,9 +27,9 @@ permission because it contains no tenant, customer, payment-provider or credenti
 
 ```json
 [
-  { "currencyId": "…", "currencyCode": "NGN", "name": "Naira", "minorUnitExponent": 2, "isActive": true },
-  { "currencyId": "…", "currencyCode": "XOF", "name": "West African CFA franc", "minorUnitExponent": 0, "isActive": true },
-  { "currencyId": "…", "currencyCode": "ABC", "name": "Example", "minorUnitExponent": null, "isActive": false }
+  { "currencyId": "…", "currencyCode": "NGN", "name": "Naira", "decimalPlaces": 2, "isActive": true },
+  { "currencyId": "…", "currencyCode": "XOF", "name": "West African CFA franc", "decimalPlaces": 0, "isActive": true },
+  { "currencyId": "…", "currencyCode": "ABC", "name": "Example", "decimalPlaces": null, "isActive": false }
 ]
 ```
 
@@ -38,7 +38,7 @@ permission because it contains no tenant, customer, payment-provider or credenti
 | `currencyId` | Stable id. This is the value report and payment filters accept as `currencyId`. |
 | `currencyCode` | Upper-case ISO 4217 alphabetic code. |
 | `name` | Display name from the platform catalog. |
-| `minorUnitExponent` | ISO 4217 minor-unit exponent, or `null` when the platform has no authoritative value for the code. |
+| `decimalPlaces` | Most decimal places an amount in this currency may carry (ISO 4217), or `null` when the platform has no authoritative value for the code. |
 | `isActive` | The catalog's own platform flag. Not payment eligibility. |
 
 Items are ordered by `currencyCode`, then `currencyId`. An empty catalog returns `[]`. The list is read from
@@ -56,15 +56,15 @@ PostgreSQL on every request (a handful of rows) rather than cached, so a deactiv
   currency, and deactivation keeps it listed. A soft-deleted row is treated as no longer recognized and is
   omitted.
 
-## Minor-unit exponent
+## Decimal places
 
-`minorUnitExponent` comes from `CurrencyMinorUnits`, the single authoritative exponent table that
-transactional email formatting also uses. There is no second hard-coded mapping. A code missing from that
-table is returned with `"minorUnitExponent": null`; it is never defaulted to `2`. Clients should then show
-the raw minor-unit amount with its code, or hide it, rather than guessing. When a new currency is added to
-the catalog, add its exponent to `CurrencyMinorUnits` in the same change.
+`decimalPlaces` comes from `CurrencyPrecision`, the single authoritative precision table that payment
+validation and transactional email formatting also use. There is no second hard-coded mapping. A code missing
+from that table is returned with `"decimalPlaces": null`; it is never defaulted to `2`. When a new currency is
+added to the catalog, add it to `CurrencyPrecision` in the same change.
 
-Amounts across the API are in minor units. Convert for display with `amount / 10^minorUnitExponent`:
-`2` for NGN or USD, `0` for zero-decimal currencies such as XOF and XAF (minor and major units are the same).
-Analytics amounts can carry fractional minor units; see
+Amounts across the API are actual currency amounts: NGN 1,500.50 is `1500.50`, never `150050`. Do not rescale
+them; use `decimalPlaces` only to choose how many fraction digits to display (`2` for NGN or USD, `0` for XOF and
+XAF). Amounts sent to the API must not have more decimal places than the currency allows; they are rejected
+with `400`, never rounded. Analytics amounts can carry more digits from normalization; see
 [subscription-analytics.md](subscription-analytics.md#monetary-precision).

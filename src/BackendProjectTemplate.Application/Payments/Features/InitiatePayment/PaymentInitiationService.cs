@@ -2,6 +2,7 @@ using BackendProjectTemplate.Application.Payments.Common;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Exceptions;
 using BackendProjectTemplate.Domain.Common.Messaging;
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Payments;
@@ -31,9 +32,9 @@ public sealed class PaymentInitiationService(
         Func<PaymentTransaction, CancellationToken, Task<Guid?>>? persistCorrelation,
         CancellationToken cancellationToken)
     {
-        if (command.Amount <= 0 || decimal.Truncate(command.Amount) != command.Amount)
+        if (command.Amount <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(command), "Payment amount must be a positive whole number of minor currency units.");
+            throw new UnsupportedMonetaryAmountException(nameof(command.Amount), "Payment amount must be greater than zero.");
         }
 
         var stakeholderId = command.ActorContext.StakeholderId
@@ -46,6 +47,10 @@ public sealed class PaymentInitiationService(
             new ActiveCurrencyByIdSpecification(command.CurrencyId),
             cancellationToken)
             ?? throw new InvalidOperationException($"Currency '{command.CurrencyId}' is not active.");
+
+        // The amount is an actual currency amount and is passed unchanged to the payment and the provider adapter.
+        // An amount the currency cannot represent is rejected, never rounded.
+        CurrencyPrecision.EnsureSupportedAmount(command.Amount, currency.CurrencyCode, nameof(command.Amount));
 
         var supportedCountryCurrency = await countryCurrencyRepository.FirstOrDefaultAsync(
             new CountryCurrencyByCountryAndCurrencySpecification(stakeholder.CountryId, command.CurrencyId),

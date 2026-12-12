@@ -36,7 +36,7 @@ public sealed class When_InitiatingBachsPayment_WithUnsupportedCurrency_Should
         var action = () => sut.InitiatePaymentAsync(
             new PaymentProviderInitiationRequest(
                 "pay_merchant_reference",
-                2500m,
+                25.00m,
                 "EUR",
                 PaymentIntent.WalletTopUp,
                 stakeholderId,

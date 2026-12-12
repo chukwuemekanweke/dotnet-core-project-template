@@ -5,6 +5,6 @@ internal sealed record SafeHavenCreateVirtualAccountPayload(
     int ValidFor,
     SafeHavenSettlementAccountPayload SettlementAccount,
     string AmountControl,
-    decimal Amount,
+    long Amount,
     string CallbackUrl,
     string ExternalReference);

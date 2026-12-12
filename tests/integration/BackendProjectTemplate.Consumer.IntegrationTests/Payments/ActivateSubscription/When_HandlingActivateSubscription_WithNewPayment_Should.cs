@@ -178,7 +178,7 @@ public sealed class When_HandlingActivateSubscription_WithNewPayment_Should(Cont
             var messageContext = scope.ServiceProvider.GetRequiredService<Chidelu.Integration.Messaging.RabbitMQ.Consumer.IMessageContext>();
 
             await scope.ServiceProvider.GetRequiredService<ActivateSubscriptionHandler>().HandleAsync(
-                new ActivateSubscriptionCommand(_paymentTransactionId, "merchant-ref", 5000m, _currencyId)
+                new ActivateSubscriptionCommand(_paymentTransactionId, "merchant-ref", _currencyId)
                 {
                     StakeholderId = _stakeholderId,
                     TenantId = _tenantId,

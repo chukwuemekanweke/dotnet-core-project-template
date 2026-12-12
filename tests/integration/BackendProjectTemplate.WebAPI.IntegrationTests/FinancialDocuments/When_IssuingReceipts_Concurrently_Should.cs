@@ -61,7 +61,7 @@ public sealed class When_IssuingReceipts_Concurrently_Should(ContainersFixture f
         var paymentIds = new List<Guid>();
         for (var index = 0; index < 4; index++)
         {
-            paymentIds.Add(await CreateWalletTopUpAsync(TenantId, StakeholderId, 5_000m + index));
+            paymentIds.Add(await CreateWalletTopUpAsync(TenantId, StakeholderId, 50.00m + index));
         }
 
         var results = await Task.WhenAll(paymentIds.Select(paymentId => IssueReceiptAsync(paymentId)));

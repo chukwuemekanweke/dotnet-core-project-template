@@ -13,8 +13,6 @@ public sealed record ReceiptSummaryResponse(
     string Source,
     string BillingAccountOwnerType,
     string CurrencyCode,
-    byte CurrencyMinorUnitExponent,
-    string AmountUnit,
     decimal AmountReceived,
     DateTimeOffset IssuedAtUtc,
     DateTimeOffset PaidAtUtc,

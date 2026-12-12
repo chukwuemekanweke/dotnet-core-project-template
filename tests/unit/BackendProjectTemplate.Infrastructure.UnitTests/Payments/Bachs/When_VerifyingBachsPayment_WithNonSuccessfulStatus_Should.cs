@@ -41,7 +41,7 @@ public sealed class When_VerifyingBachsPayment_WithNonSuccessfulStatus_Should
             new PaymentProviderVerificationRequest(
                 "pay_merchant_reference",
                 "chk_123",
-                2500m,
+                25.00m,
                 "NGN",
                 PaymentIntent.WalletTopUp),
             CancellationToken.None);

@@ -18,7 +18,8 @@ internal sealed class SafeHavenPaymentProviderService(
             new SafeHavenCreateVirtualAccountRequest(
                 ExternalReference: request.MerchantReference,
                 AccountName: request.MerchantReference,
-                Amount: request.Amount),
+                // Converted at the provider boundary only; see SafeHavenCreateVirtualAccountRequest.
+                Amount: ProviderMinorUnits.FromAmount(request.Amount, request.CurrencyCode, "SafeHaven")),
             cancellationToken);
 
         var virtualAccount = response.Data;

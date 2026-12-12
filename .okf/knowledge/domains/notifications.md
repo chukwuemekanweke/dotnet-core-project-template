@@ -154,8 +154,8 @@ the renewal time.
 `SubscriptionRenewalReminder` is a different notice, not a duplicate: `RenewSubscriptionHandler` schedules it at
 renewal time + `Subscriptions:Renewal:ReminderSchedule` offsets, and it is sent only while the renewal remains
 unfulfilled ("payment needs attention"), deduplicated by reminder sequence on the renewal. `UpcomingRenewal` is
-strictly before the renewal time, the reminder after it; keep both. Stored prices are whole minor units: `CurrencyMinorUnits.TryFormat` converts them and an
-unknown currency exponent means no email rather than a guessed amount. Copy omits claims with no backend
+strictly before the renewal time, the reminder after it; keep both. Stored prices are actual currency amounts: `CurrencyPrecision.TryFormat` formats them unscaled and an
+unknown currency or unsupported precision means no email rather than a guessed amount. Copy omits claims with no backend
 source (trial data retention, the allocating administrator, a feedback link).
 
 ## Payment and wallet notification producers
@@ -172,7 +172,7 @@ the customer was charged. Add a status-to-wording mapping only if another outcom
 `WalletTopUpSucceeded` is written by `CreditWalletHandler` in the credit's transaction, keyed to the payment
 transaction. It deliberately omits the wallet balance (the `WalletUrl` link shows the authoritative balance) and
 any receipt (receipts are `ReceiptIssued`, BE-NOTIF-07); do not add balance snapshots or placeholder receipt
-links. Both quote amounts through `CurrencyMinorUnits` (stored amounts are minor units) and go to the payer only
+links. Both quote amounts through `CurrencyPrecision.TryFormat` (stored amounts are actual currency amounts) and go to the payer only
 if they belong to the payment's tenant. Both carry `PaymentProvider`, the `PaymentProvider.ProviderName` of the
 payment's `PaymentProviderId` (a platform-level record, read only after the payment matched the tenant/payer);
 an unresolved provider sends an empty value and the template omits the row. `WalletUrl` points at the dashboard,

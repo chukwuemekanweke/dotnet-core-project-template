@@ -14,6 +14,7 @@ code_refs:
     - src/BackendProjectTemplate.Application/Payments/**
     - src/BackendProjectTemplate.Domain/Payments/**
     - src/BackendProjectTemplate.Infrastructure/Payments/**
+    - src/BackendProjectTemplate.Domain/Common/Money/**
     - src/BackendProjectTemplate.Infrastructure/Persistence/BillingAccountResolver.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/PaymentAdministrationReadModelRepository.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/PaymentAnalyticsReadModelRepository.cs
@@ -36,6 +37,18 @@ status: stable
 ---
 ## Scope
 
+- Money: every first-party amount (payments, wallets, wallet transactions, plan prices, purchases, periods,
+  renewals, allocations, activations, contracts, emails) is a C# `decimal` actual currency amount: NGN
+  1,500.50 is `1500.50m`, never `150050`. Columns use `numeric(MonetaryAmount.Precision, MonetaryAmount.Scale)`
+  (28,9). `Domain.Common.Money.CurrencyPrecision` is the only currency-precision map (EUR, GBP, GHS, KES, NGN,
+  USD, ZAR 2; XAF, XOF 0); add a currency there, never a second map. Amounts with more decimal places than the
+  currency allows are rejected (`UnsupportedMonetaryAmountException`, 400 at the API), never rounded.
+  Lowest-unit conversion exists only inside provider adapters whose wire contract needs it
+  (`ProviderMinorUnits.FromAmount`, checked arithmetic and `long` range): Credo and SafeHaven send kobo exactly
+  as before; their documented unit is unverified, so do not change it without the provider contract.
+  `CreditWalletCommand`, `ActivateSubscriptionCommand` and `SuccessfulPaymentConfirmed` carry no amount;
+  consumers read it from the persisted `PaymentTransaction` (`Amount`, or `AmountPaid` for an underpaid
+  wallet top-up), so a legacy queued message carrying minor units is never credited at face value.
 - Payment providers: Bachs, Credo and SafeHaven, each with provider-specific payload types under
   `Infrastructure/Payments/{Bachs,Credo,SafeHaven}`. Provider activation/deactivation is a distinct feature
   (`ActivatePaymentProvider`) from initiating a payment.
@@ -50,8 +63,9 @@ status: stable
   payment endpoint remains wallet-top-up only; only the server-authoritative subscription purchase
   slice sets `IsTrustedSubscriptionPurchase`. Auto-renew purchases create a Bachs customer, send
   `save_payment_method: true`, and persist a pending authorization tied to the BillingAccount and
-  source PaymentTransaction. Internal amounts are whole minor units; the adapter converts them to
-  exact major-unit decimal strings and verifies merchant reference, currency and amount before success.
+  source PaymentTransaction. `BachsAmountConverter.FormatAmount`/`ParseAmount` send and read the actual
+  amount as a decimal string with no rescaling (NGN and USD only), and verification checks merchant
+  reference, currency and amount before success.
   Bachs webhook signatures cover the timestamp plus original raw request bytes, prefer the V2
   multi-signature header, and enforce a five-minute default tolerance.
 - Bachs webhooks are only triggers: every supported event (`collection.succeeded|failed|underpaid`,

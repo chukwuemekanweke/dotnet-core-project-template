@@ -41,7 +41,7 @@ public sealed class When_CreatingSubscriptionPlan_WithValidTerms_Should
         var raced = await handler.HandleAsync(command, CancellationToken.None);
         currencyRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<Currency>>(), Arg.Any<CancellationToken>()).Returns((Currency?)null);
         var unknownCurrency = await handler.HandleAsync(command, CancellationToken.None);
-        var invalid = await handler.HandleAsync(command with { Prices = new Dictionary<BillingInterval, decimal> { [BillingInterval.Monthly] = 10.5m } }, CancellationToken.None);
+        var invalid = await handler.HandleAsync(command with { Prices = new Dictionary<BillingInterval, decimal> { [BillingInterval.Monthly] = 10.12345m } }, CancellationToken.None);
 
         created.Status.ShouldBe(CreateSubscriptionPlanStatus.Created);
         created.Plan!.Code.ShouldBe("GOLD");

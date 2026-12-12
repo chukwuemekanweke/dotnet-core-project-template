@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Domain.Common.Entities;
+using BackendProjectTemplate.Domain.Common.Money;
 
 namespace BackendProjectTemplate.Domain.Subscriptions.Entities;
 
@@ -40,9 +41,15 @@ public sealed class SubscriptionPlanPrice : Entity
 
     internal static decimal ValidatePrice(decimal price)
     {
-        if (price < 0 || decimal.Truncate(price) != price)
+        // The price is an actual currency amount. The plan's currency precision is enforced by the plan
+        // workflows, which know the currency; here only the bounds every supported currency shares apply.
+        if (!MonetaryAmount.IsWithinRange(price) ||
+            !CurrencyPrecision.HasSupportedPrecision(price, CurrencyPrecision.MaximumDecimalPlaces))
         {
-            throw new ArgumentOutOfRangeException(nameof(price), price, "Plan price must be a non-negative whole number of minor currency units.");
+            throw new ArgumentOutOfRangeException(
+                nameof(price),
+                price,
+                $"Plan price must be a non-negative currency amount with at most {CurrencyPrecision.MaximumDecimalPlaces} decimal places.");
         }
 
         return price;

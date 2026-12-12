@@ -18,7 +18,7 @@ public sealed class When_InitiatingBachsPayment_WithValidRequest_Should
         var stakeholderId = Guid.CreateVersion7();
         var request = new PaymentProviderInitiationRequest(
             "pay_merchant_reference",
-            2500m,
+            25.00m,
             "NGN",
             PaymentIntent.WalletTopUp,
             stakeholderId,

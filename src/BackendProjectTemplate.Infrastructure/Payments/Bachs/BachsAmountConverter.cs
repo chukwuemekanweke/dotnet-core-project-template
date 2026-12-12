@@ -2,6 +2,11 @@ using System.Globalization;
 
 namespace BackendProjectTemplate.Infrastructure.Payments.Bachs;
 
+/// <summary>
+/// Bachs exchanges amounts as decimal strings in the currency's actual value (NGN 1,500.50 is <c>"1500.50"</c>), which
+/// is the platform's own representation, so amounts are formatted and parsed but never rescaled. Only NGN and USD are
+/// supported by this integration.
+/// </summary>
 internal static class BachsAmountConverter
 {
     private static readonly IReadOnlyDictionary<string, int> SupportedCurrencyPrecision =
@@ -11,43 +16,43 @@ internal static class BachsAmountConverter
             ["USD"] = 2
         };
 
-    public static string ToMajorUnitString(decimal minorUnitAmount, string currencyCode)
+    /// <summary>Formats a positive amount with exactly the currency's decimal places, e.g. 1500.5 NGN as "1500.50".</summary>
+    public static string FormatAmount(decimal amount, string currencyCode)
     {
         var precision = GetPrecision(currencyCode);
-        if (minorUnitAmount <= 0 || decimal.Truncate(minorUnitAmount) != minorUnitAmount)
+        if (amount <= 0)
         {
-            throw new InvalidOperationException("Bachs amount must be a positive whole number of minor currency units.");
+            throw new InvalidOperationException("Bachs amount must be greater than zero.");
         }
 
-        return (minorUnitAmount / Pow10(precision)).ToString($"F{precision}", CultureInfo.InvariantCulture);
+        if (decimal.Round(amount, precision, MidpointRounding.ToEven) != amount)
+        {
+            throw new InvalidOperationException(
+                $"Bachs amount cannot have more than {precision} decimal places for {currencyCode.Trim().ToUpperInvariant()}.");
+        }
+
+        return amount.ToString($"F{precision}", CultureInfo.InvariantCulture);
     }
 
-    public static decimal ToMinorUnits(string majorUnitAmount, string currencyCode)
+    /// <summary>Parses a positive Bachs decimal amount string into the actual currency amount it states.</summary>
+    public static decimal ParseAmount(string amount, string currencyCode)
     {
         var precision = GetPrecision(currencyCode);
-        if (!decimal.TryParse(majorUnitAmount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
+        if (!decimal.TryParse(amount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
         {
             throw new InvalidOperationException("Bachs returned an invalid amount.");
         }
 
-        var minorUnits = parsed * Pow10(precision);
-        if (decimal.Truncate(minorUnits) != minorUnits)
+        if (decimal.Round(parsed, precision, MidpointRounding.ToEven) != parsed)
         {
             throw new InvalidOperationException("Bachs returned an amount with unsupported currency precision.");
         }
 
-        return minorUnits;
+        return parsed;
     }
 
     private static int GetPrecision(string currencyCode) =>
         SupportedCurrencyPrecision.TryGetValue(currencyCode.Trim(), out var precision)
             ? precision
             : throw new InvalidOperationException($"Currency '{currencyCode}' is not supported by the Bachs integration.");
-
-    private static decimal Pow10(int precision) => precision switch
-    {
-        0 => 1m,
-        2 => 100m,
-        _ => throw new InvalidOperationException($"Currency precision '{precision}' is not supported.")
-    };
 }

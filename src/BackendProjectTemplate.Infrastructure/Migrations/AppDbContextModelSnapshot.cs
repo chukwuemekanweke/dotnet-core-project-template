@@ -1098,11 +1098,12 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("character(3)")
                         .IsFixedLength();
 
+                    b.Property<byte>("CurrencyDecimalPlaces")
+                        .HasColumnType("smallint")
+                        .HasColumnName("CurrencyMinorUnitExponent");
+
                     b.Property<Guid>("CurrencyId")
                         .HasColumnType("uuid");
-
-                    b.Property<byte>("CurrencyMinorUnitExponent")
-                        .HasColumnType("smallint");
 
                     b.Property<DateTimeOffset?>("DeletedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1385,11 +1386,12 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("character(3)")
                         .IsFixedLength();
 
+                    b.Property<byte>("CurrencyDecimalPlaces")
+                        .HasColumnType("smallint")
+                        .HasColumnName("CurrencyMinorUnitExponent");
+
                     b.Property<Guid>("CurrencyId")
                         .HasColumnType("uuid");
-
-                    b.Property<byte>("CurrencyMinorUnitExponent")
-                        .HasColumnType("smallint");
 
                     b.Property<DateTimeOffset?>("DeletedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -2388,12 +2390,12 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<decimal?>("AmountPaid")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<DateTimeOffset?>("CompletedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -2718,8 +2720,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<Guid>("BillingAccountId")
                         .HasColumnType("uuid");
@@ -2793,8 +2795,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Balance")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -2851,8 +2853,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -3389,8 +3391,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<decimal>("NominalPrice")
-                        .HasPrecision(18)
-                        .HasColumnType("numeric(18,0)");
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<Guid>("OperationId")
                         .HasColumnType("uuid");
@@ -3454,7 +3456,7 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_SubscriptionAllocations_BillingInterval", "\"BillingInterval\" IN (1, 2)");
 
-                            t.HasCheckConstraint("CK_SubscriptionAllocations_NominalPrice", "\"NominalPrice\" >= 0 AND \"NominalPrice\" = trunc(\"NominalPrice\")");
+                            t.HasCheckConstraint("CK_SubscriptionAllocations_NominalPrice", "\"NominalPrice\" >= 0");
 
                             t.HasCheckConstraint("CK_SubscriptionAllocations_Window", "\"EndAtUtc\" > \"StartAtUtc\"");
                         });
@@ -3513,8 +3515,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Price")
-                        .HasPrecision(18)
-                        .HasColumnType("numeric(18,0)");
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<Guid>("SubscriptionId")
                         .HasColumnType("uuid");
@@ -3549,7 +3551,7 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_SubscriptionPeriods_Boundaries", "\"PeriodEndUtc\" > \"PeriodStartUtc\"");
 
-                            t.HasCheckConstraint("CK_SubscriptionPeriods_Price", "\"Price\" >= 0 AND \"Price\" = trunc(\"Price\")");
+                            t.HasCheckConstraint("CK_SubscriptionPeriods_Price", "\"Price\" >= 0");
                         });
                 });
 
@@ -3650,8 +3652,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Price")
-                        .HasPrecision(18)
-                        .HasColumnType("numeric(18,0)");
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -3669,7 +3671,7 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_SubscriptionPlanPrices_BillingInterval", "\"BillingInterval\" IN (1, 2)");
 
-                            t.HasCheckConstraint("CK_SubscriptionPlanPrices_Price", "\"Price\" >= 0 AND \"Price\" = trunc(\"Price\")");
+                            t.HasCheckConstraint("CK_SubscriptionPlanPrices_Price", "\"Price\" >= 0");
                         });
                 });
 
@@ -3700,8 +3702,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.Property<decimal>("ExpectedAmount")
-                        .HasPrecision(18)
-                        .HasColumnType("numeric(18,0)");
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<Guid>("ExpectedCurrencyId")
                         .HasColumnType("uuid");
@@ -3779,7 +3781,7 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_SubscriptionPurchases_BillingInterval", "\"BillingInterval\" IN (1, 2)");
 
-                            t.HasCheckConstraint("CK_SubscriptionPurchases_ExpectedAmount", "\"ExpectedAmount\" > 0 AND \"ExpectedAmount\" = trunc(\"ExpectedAmount\")");
+                            t.HasCheckConstraint("CK_SubscriptionPurchases_ExpectedAmount", "\"ExpectedAmount\" > 0");
                         });
                 });
 
@@ -3819,8 +3821,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.Property<decimal>("ExpectedPrice")
-                        .HasPrecision(18)
-                        .HasColumnType("numeric(18,0)");
+                        .HasPrecision(28, 9)
+                        .HasColumnType("numeric(28,9)");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");

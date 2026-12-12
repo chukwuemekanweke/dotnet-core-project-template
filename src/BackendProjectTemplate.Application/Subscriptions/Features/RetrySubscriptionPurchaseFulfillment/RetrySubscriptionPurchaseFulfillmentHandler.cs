@@ -60,7 +60,7 @@ public sealed class RetrySubscriptionPurchaseFulfillmentHandler(
         }
 
         await commandSender.SendAsync(
-            new ActivateSubscriptionCommand(payment.Id, payment.MerchantReference, payment.Amount, payment.CurrencyId)
+            new ActivateSubscriptionCommand(payment.Id, payment.MerchantReference, payment.CurrencyId)
             {
                 TenantId = payment.TenantId,
                 StakeholderId = payment.StakeholderId

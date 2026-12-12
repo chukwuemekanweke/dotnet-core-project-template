@@ -36,8 +36,6 @@ public sealed class GetAdminInvoiceHandler(
             item.BillingAccountOwnerType.ToString(),
             detail.BillingAccountDisplayName,
             item.CurrencyCode,
-            item.CurrencyMinorUnitExponent,
-            FinancialDocumentPaging.AmountUnit,
             item.Subtotal,
             item.TotalDiscount,
             item.TaxAmount,

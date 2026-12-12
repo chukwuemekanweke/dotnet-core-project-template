@@ -28,7 +28,7 @@ public sealed class When_AttributingInvoiceSource_WithMismatchedRecords_Should
 
         var source = InvoiceSourceAttribution.ForSubscriptionPurchase(account, purchase, payment, Snapshot(currency));
         source.SourcePaymentTransactionId.ShouldBe(payment.Id);
-        source.AgreedAmount.ShouldBe(PlanPriceMajorUnits);
+        source.AgreedAmount.ShouldBe(PlanPrice);
         Should.Throw<AggregateStateException>(() => Invoice.CreateDraft(source, Snapshot(dollar)));
     }
 
@@ -40,7 +40,7 @@ public sealed class When_AttributingInvoiceSource_WithMismatchedRecords_Should
         var account = StakeholderAccount(Guid.CreateVersion7(), stakeholderId);
         var (purchase, payment) = Purchase(account, Plan(currency), stakeholderId);
         var source = InvoiceSourceAttribution.ForSubscriptionPurchase(account, purchase, payment, Snapshot(currency));
-        var underpriced = ReadyDraft(source, currency, PlanPriceMajorUnits - 0.01m);
+        var underpriced = ReadyDraft(source, currency, PlanPrice - 0.01m);
 
         Should.Throw<AggregateStateException>(() => underpriced.Issue(source, Snapshot(currency), "2026", 1, Now, null));
         underpriced.Status.ShouldBe(InvoiceStatus.Draft);

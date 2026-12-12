@@ -65,7 +65,7 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         """;
 
     private static readonly string CurrencyConstraint = $"""
-        "CurrencyMinorUnitExponent" BETWEEN 0 AND {FinancialDocumentMoney.MaximumCurrencyExponent}
+        "CurrencyMinorUnitExponent" BETWEEN 0 AND {FinancialDocumentMoney.MaximumCurrencyDecimalPlaces}
         AND "CurrencyCode" ~ '^[A-Z][A-Z][A-Z]$'
         AND "Subtotal" = round("Subtotal", "CurrencyMinorUnitExponent")
         AND "TotalDiscount" = round("TotalDiscount", "CurrencyMinorUnitExponent")
@@ -113,6 +113,8 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(invoice => invoice.PublicNumber).HasMaxLength(FinancialDocumentNumbers.MaxPublicNumberLength);
         builder.Property(invoice => invoice.NumberSeries).HasMaxLength(FinancialDocumentNumbers.MaxSeriesLength);
         builder.Property(invoice => invoice.CurrencyCode).HasMaxLength(Invoice.MaxCurrencyCodeLength).IsFixedLength().IsRequired();
+        // The column keeps its original name; it stores the currency's decimal places, not a monetary scale factor.
+        builder.Property(invoice => invoice.CurrencyDecimalPlaces).HasColumnName("CurrencyMinorUnitExponent");
         builder.Property(invoice => invoice.Subtotal).HasPrecision(FinancialDocumentMoney.AmountPrecision, FinancialDocumentMoney.AmountScale);
         builder.Property(invoice => invoice.TotalDiscount).HasPrecision(FinancialDocumentMoney.AmountPrecision, FinancialDocumentMoney.AmountScale);
         builder.Property(invoice => invoice.TaxAmount).HasPrecision(FinancialDocumentMoney.AmountPrecision, FinancialDocumentMoney.AmountScale);

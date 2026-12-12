@@ -125,8 +125,8 @@ public sealed class When_BypassingFinancialDocumentImmutability_Should(Container
             var draft = await editor.Invoices.Include(item => item.Lines).SingleAsync(item => item.Id == invoiceId);
             draft.RemoveLine(draft.Lines.Single().Id);
             await editor.SaveChangesAsync();
-            draft.AddLine("First half", 1, PlanPriceMajorUnits / 2, 0, TaxSnapshot.NoTax());
-            draft.AddLine("Second half", 1, PlanPriceMajorUnits / 2, 0, TaxSnapshot.NoTax());
+            draft.AddLine("First half", 1, PlanPrice / 2, 0, TaxSnapshot.NoTax());
+            draft.AddLine("Second half", 1, PlanPrice / 2, 0, TaxSnapshot.NoTax());
             await editor.SaveChangesAsync();
 
             var issuance = IssueInvoiceAsync(invoiceId);
@@ -142,13 +142,13 @@ public sealed class When_BypassingFinancialDocumentImmutability_Should(Container
         var stored = await QueryAsync(db => db.Invoices.AsNoTracking().Include(item => item.Lines).SingleAsync(item => item.Id == invoiceId));
         stored.Status.ShouldBe(InvoiceStatus.Draft);
         stored.Lines.Count.ShouldBe(2);
-        stored.GrandTotal.ShouldBe(PlanPriceMajorUnits);
+        stored.GrandTotal.ShouldBe(PlanPrice);
         stored.GrandTotal.ShouldBe(stored.Lines.Sum(line => line.Total));
         (await LastAllocatedAsync(FinancialDocumentType.Invoice)).ShouldBe(sequenceBefore);
 
         var reissued = await IssueInvoiceAsync(invoiceId);
         reissued.PublicNumber.ShouldNotBeNull();
-        (await QueryAsync(db => db.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoiceId))).GrandTotal.ShouldBe(PlanPriceMajorUnits);
+        (await QueryAsync(db => db.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoiceId))).GrandTotal.ShouldBe(PlanPrice);
     }
 
     private Task RefusedByDatabaseAsync(Func<AppDbContext, Task<int>> write) =>

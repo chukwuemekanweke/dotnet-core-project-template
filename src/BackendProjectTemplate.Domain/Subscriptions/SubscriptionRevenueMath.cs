@@ -2,7 +2,7 @@ namespace BackendProjectTemplate.Domain.Subscriptions;
 
 /// <summary>
 /// The single recurring-revenue normalization rule used by every subscription analytics calculation.
-/// Values remain decimal minor-currency units without intermediate rounding; API serialization preserves
+/// Values are actual currency amounts without intermediate rounding; API serialization preserves
 /// the resulting decimal precision. Currencies are never converted or combined.
 /// </summary>
 public static class SubscriptionRevenueMath

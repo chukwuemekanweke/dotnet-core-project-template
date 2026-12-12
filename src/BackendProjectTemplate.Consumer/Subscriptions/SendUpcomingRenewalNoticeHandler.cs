@@ -3,8 +3,8 @@ using BackendProjectTemplate.Consumer.Notifications.Payloads;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
 using BackendProjectTemplate.Contracts.Commands.Subscriptions;
 using BackendProjectTemplate.Domain.Common.Auditing;
-using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Messaging;
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Payments.Entities;
@@ -90,7 +90,7 @@ public sealed class SendUpcomingRenewalNoticeHandler(
             return;
         }
 
-        if (!CurrencyMinorUnits.TryFormat(endingPeriod.Price, currency?.CurrencyCode, recipient.Language, out var amount))
+        if (!CurrencyPrecision.TryFormat(endingPeriod.Price, currency?.CurrencyCode, recipient.Language, out var amount))
         {
             logger.LogWarning(
                 "Skipped upcoming renewal notice for subscription {SubscriptionId}: the renewal amount cannot be displayed for its currency.",

@@ -6,7 +6,7 @@ namespace BackendProjectTemplate.Consumer.Notifications.Payloads;
 /// The wallet balance and a receipt are deliberately absent: the email confirms the funded amount and links to the
 /// wallet for the authoritative balance; receipts belong to the financial-document notifications.
 /// </summary>
-/// <param name="AmountCredited">Already formatted from the credited minor-unit amount.</param>
+/// <param name="AmountCredited">Already formatted from the credited amount.</param>
 /// <param name="PaymentProvider">The provider's display name; null or blank omits the row.</param>
 internal sealed record WalletTopUpSucceededPayload(
     string? FirstName,

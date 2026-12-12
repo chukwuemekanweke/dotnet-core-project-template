@@ -17,7 +17,7 @@ public sealed class InvoiceLine : Entity
         decimal quantity,
         decimal unitAmount,
         decimal discount,
-        byte currencyMinorUnitExponent,
+        byte currencyDecimalPlaces,
         TaxSnapshot tax)
     {
         if (sequence <= 0)
@@ -41,16 +41,16 @@ public sealed class InvoiceLine : Entity
                 $"Quantity must be positive, at most {FinancialDocumentMoney.MaximumQuantity}, with at most {FinancialDocumentMoney.QuantityScale} decimal places.");
         }
 
-        if (!FinancialDocumentMoney.HasSupportedScale(FinancialDocumentMoney.EnsureWithinRange(unitAmount, nameof(unitAmount)), currencyMinorUnitExponent))
+        if (!FinancialDocumentMoney.HasSupportedScale(FinancialDocumentMoney.EnsureWithinRange(unitAmount, nameof(unitAmount)), currencyDecimalPlaces))
         {
             throw new ArgumentOutOfRangeException(nameof(unitAmount), "Unit amount exceeds the currency precision.");
         }
 
         var subtotal = FinancialDocumentMoney.EnsureWithinRange(
-            FinancialDocumentMoney.Round(FinancialDocumentMoney.Multiply(quantity, unitAmount, nameof(quantity)), currencyMinorUnitExponent),
+            FinancialDocumentMoney.Round(FinancialDocumentMoney.Multiply(quantity, unitAmount, nameof(quantity)), currencyDecimalPlaces),
             nameof(quantity));
         if (FinancialDocumentMoney.EnsureWithinRange(discount, nameof(discount)) > subtotal ||
-            !FinancialDocumentMoney.HasSupportedScale(discount, currencyMinorUnitExponent))
+            !FinancialDocumentMoney.HasSupportedScale(discount, currencyDecimalPlaces))
         {
             throw new ArgumentOutOfRangeException(nameof(discount), "Discount must not exceed the line subtotal or the currency precision.");
         }
@@ -60,7 +60,7 @@ public sealed class InvoiceLine : Entity
         var taxAmount = FinancialDocumentMoney.EnsureWithinRange(
             FinancialDocumentMoney.Round(
                 FinancialDocumentMoney.Multiply(taxableBase, tax.PercentageRate, nameof(tax)) / 100m,
-                currencyMinorUnitExponent),
+                currencyDecimalPlaces),
             nameof(tax));
 
         Sequence = sequence;
@@ -93,7 +93,7 @@ public sealed class InvoiceLine : Entity
         decimal quantity,
         decimal unitAmount,
         decimal discount,
-        byte currencyMinorUnitExponent,
+        byte currencyDecimalPlaces,
         TaxSnapshot tax) =>
-        new(sequence, description, quantity, unitAmount, discount, currencyMinorUnitExponent, tax);
+        new(sequence, description, quantity, unitAmount, discount, currencyDecimalPlaces, tax);
 }

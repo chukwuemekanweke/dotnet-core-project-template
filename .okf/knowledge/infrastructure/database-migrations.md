@@ -67,6 +67,15 @@ pipeline (`Database:InitializeOnStartup`), but its content root has no `Scripts/
 - Schema changes follow expand → migrate → contract. Rollout failure restores previous application images, not
   the schema, so the previous release must work against the migrated schema. Never drop, rename or retype
   columns the previous release uses in the same release.
+- Exception, recorded: `20261212094501_StandardizeMonetaryAmountsOnCurrencyValues` changes the *meaning* of
+  stored amounts (minor units → actual currency amounts), so no old writer or consumer may run against it. Deploy
+  it stop-the-world: stop WebAPI, Consumer and Jobs of the previous release, run the migrator, then start the new
+  release. A future change of value semantics must follow the same pattern and say so in its migration.
+- Data-rewriting migrations validate first and fail with the offending row ids instead of guessing (unknown
+  currency, non-whole legacy value), keep `Down` lossless (refuse a rollback that would not round-trip), and never
+  edit an applied migration. A column type change rewrites the table inside the migration transaction, after which
+  PostgreSQL re-checks foreign keys on any update of those rows; upgrade-test fixtures that insert legacy rows with
+  `session_replication_role = replica` must therefore give them real parents (see `SubscriptionParentRows`).
 - Never log connection strings or secret values. EF sensitive-data logging stays off.
 
 ## Compose and deployment
@@ -85,3 +94,6 @@ The unit tests cover runner outcomes. The integration tests launch the migrator'
 (`src/.../bin/<Configuration>/net10.0`) as a child process against a Testcontainers PostgreSQL. They assert
 exit codes, that the process terminates (timeout = failure), applied migrations, seed idempotency, and stage
 ordering with a temporary content root holding a failing PreDeploy or PostDeploy script.
+Upgrade tests run the migrator once, step the schema back with `MigrationDatabase.MigrateToAsync(<previous id>)`
+(the later migrations' own `Down`), insert legacy rows, then run the migrator again and assert the converted
+data, and for data-rewriting migrations also the lossless rollback.

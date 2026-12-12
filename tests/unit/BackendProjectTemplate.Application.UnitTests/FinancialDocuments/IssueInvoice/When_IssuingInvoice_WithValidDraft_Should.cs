@@ -34,7 +34,7 @@ public sealed class When_IssuingInvoice_WithValidDraft_Should
         var (purchase, payment) = Purchase(account, Plan(currency), stakeholderId);
         _purchaseRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<SubscriptionPurchase>>(), Arg.Any<CancellationToken>()).Returns(purchase);
         _paymentRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<PaymentTransaction>>(), Arg.Any<CancellationToken>()).Returns(payment);
-        var invoice = ReadyDraft(InvoiceSourceAttribution.ForSubscriptionPurchase(account, purchase, payment, Snapshot(currency)), currency, PlanPriceMajorUnits);
+        var invoice = ReadyDraft(InvoiceSourceAttribution.ForSubscriptionPurchase(account, purchase, payment, Snapshot(currency)), currency, PlanPrice);
         var handler = CreateHandler(invoice, account, currency);
 
         var result = await handler.HandleAsync(new IssueInvoiceCommand(account.TenantId, invoice.Id), CancellationToken.None);
@@ -68,7 +68,7 @@ public sealed class When_IssuingInvoice_WithValidDraft_Should
         var account = StakeholderAccount(Guid.CreateVersion7(), stakeholderId);
         var (purchase, payment) = Purchase(account, Plan(currency), stakeholderId);
         var source = InvoiceSourceAttribution.ForSubscriptionPurchase(account, purchase, payment, Snapshot(currency));
-        var invoice = ReadyDraft(source, currency, PlanPriceMajorUnits + 1);
+        var invoice = ReadyDraft(source, currency, PlanPrice + 1);
         _purchaseRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<SubscriptionPurchase>>(), Arg.Any<CancellationToken>())
             .Returns(purchase);
         _paymentRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<PaymentTransaction>>(), Arg.Any<CancellationToken>())

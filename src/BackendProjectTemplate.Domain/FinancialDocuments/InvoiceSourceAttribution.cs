@@ -51,7 +51,7 @@ public sealed class InvoiceSourceAttribution
 
     /// <summary>
     /// Source amount policy: a subscription-purchase invoice must total exactly the purchase's agreed price (tax
-    /// inclusive), in decimal major units. External operations do not fix an amount in BE-DOC-01.
+    /// inclusive), as an actual currency amount. External operations do not fix an amount in BE-DOC-01.
     /// </summary>
     public decimal? AgreedAmount { get; }
 
@@ -94,7 +94,7 @@ public sealed class InvoiceSourceAttribution
         decimal agreedAmount;
         try
         {
-            agreedAmount = FinancialDocumentMoney.FromWholeMinorUnits(purchase.ExpectedAmount, currency.MinorUnitExponent);
+            agreedAmount = FinancialDocumentMoney.FromSourceAmount(purchase.ExpectedAmount, currency.DecimalPlaces, nameof(purchase));
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -134,7 +134,7 @@ public sealed class InvoiceSourceAttribution
         decimal agreedAmount;
         try
         {
-            agreedAmount = FinancialDocumentMoney.FromWholeMinorUnits(renewal.ExpectedPrice, currency.MinorUnitExponent);
+            agreedAmount = FinancialDocumentMoney.FromSourceAmount(renewal.ExpectedPrice, currency.DecimalPlaces, nameof(renewal));
         }
         catch (ArgumentOutOfRangeException)
         {

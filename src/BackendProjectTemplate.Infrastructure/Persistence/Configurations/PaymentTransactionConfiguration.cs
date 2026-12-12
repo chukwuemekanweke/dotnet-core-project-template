@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -31,11 +32,11 @@ public sealed class PaymentTransactionConfiguration : IEntityTypeConfiguration<P
             .HasMaxLength(100);
 
         builder.Property(transaction => transaction.Amount)
-            .HasPrecision(18, 2)
+            .HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale)
             .IsRequired();
 
         builder.Property(transaction => transaction.AmountPaid)
-            .HasPrecision(18, 2);
+            .HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale);
 
         builder.Property(transaction => transaction.FailureReason)
             .HasMaxLength(200);

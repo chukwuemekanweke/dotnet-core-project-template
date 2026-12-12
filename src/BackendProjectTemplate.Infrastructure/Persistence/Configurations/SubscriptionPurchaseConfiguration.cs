@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using BackendProjectTemplate.Domain.Subscriptions;
@@ -18,7 +19,7 @@ public sealed class SubscriptionPurchaseConfiguration : IEntityTypeConfiguration
             {
                 tableBuilder.HasCheckConstraint(
                     "CK_SubscriptionPurchases_ExpectedAmount",
-                    "\"ExpectedAmount\" > 0 AND \"ExpectedAmount\" = trunc(\"ExpectedAmount\")");
+                    "\"ExpectedAmount\" > 0");
                 tableBuilder.HasCheckConstraint(
                     "CK_SubscriptionPurchases_BillingInterval",
                     "\"BillingInterval\" IN (1, 2)");
@@ -38,7 +39,7 @@ public sealed class SubscriptionPurchaseConfiguration : IEntityTypeConfiguration
         builder.Property(purchase => purchase.RequestFingerprint)
             .HasMaxLength(SubscriptionPurchase.MaxRequestFingerprintLength)
             .IsRequired();
-        builder.Property(purchase => purchase.ExpectedAmount).HasPrecision(18, 0).IsRequired();
+        builder.Property(purchase => purchase.ExpectedAmount).HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale).IsRequired();
         builder.Property(purchase => purchase.FulfillmentBlockedReason).HasMaxLength(100);
         builder.Ignore(purchase => purchase.IsFulfillmentBlocked);
         builder.HasIndex(purchase => purchase.PaymentTransactionId).IsUnique();

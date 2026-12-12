@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Subscriptions;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +15,7 @@ public sealed class SubscriptionPlanPriceConfiguration : IEntityTypeConfiguratio
             SchemaNames.Payments,
             tableBuilder =>
             {
-                tableBuilder.HasCheckConstraint("CK_SubscriptionPlanPrices_Price", "\"Price\" >= 0 AND \"Price\" = trunc(\"Price\")");
+                tableBuilder.HasCheckConstraint("CK_SubscriptionPlanPrices_Price", "\"Price\" >= 0");
                 tableBuilder.HasCheckConstraint(
                     "CK_SubscriptionPlanPrices_BillingInterval",
                     $"\"BillingInterval\" IN ({(int)BillingInterval.Monthly}, {(int)BillingInterval.Yearly})");
@@ -23,7 +24,7 @@ public sealed class SubscriptionPlanPriceConfiguration : IEntityTypeConfiguratio
         builder.HasKey(price => price.Id);
         builder.Property(price => price.PlanId).IsRequired();
         builder.Property(price => price.BillingInterval).IsRequired();
-        builder.Property(price => price.Price).HasPrecision(18, 0).IsRequired();
+        builder.Property(price => price.Price).HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale).IsRequired();
         builder.HasIndex(price => new { price.PlanId, price.BillingInterval }).IsUnique();
     }
 }

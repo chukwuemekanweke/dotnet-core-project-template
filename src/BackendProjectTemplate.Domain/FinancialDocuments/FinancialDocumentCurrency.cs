@@ -1,26 +1,26 @@
 using BackendProjectTemplate.Domain.Common.Exceptions;
-using BackendProjectTemplate.Domain.Common.Formatting;
+using BackendProjectTemplate.Domain.Common.Money;
 using BackendProjectTemplate.Domain.Payments.Entities;
 
 namespace BackendProjectTemplate.Domain.FinancialDocuments;
 
 /// <summary>
 /// A currency snapshot proven against authoritative reference data: the persisted <see cref="Currency"/> row
-/// supplies id and code, and <see cref="CurrencyMinorUnits"/> supplies the ISO 4217 exponent. Documents never
-/// accept a caller-supplied id/code/exponent triple.
+/// supplies id and code, and <see cref="CurrencyPrecision"/> supplies its decimal places. Documents never
+/// accept a caller-supplied id/code/precision triple.
 /// </summary>
 public sealed class FinancialDocumentCurrency
 {
-    private FinancialDocumentCurrency(Guid currencyId, string currencyCode, byte minorUnitExponent)
+    private FinancialDocumentCurrency(Guid currencyId, string currencyCode, byte decimalPlaces)
     {
         CurrencyId = currencyId;
         CurrencyCode = currencyCode;
-        MinorUnitExponent = minorUnitExponent;
+        DecimalPlaces = decimalPlaces;
     }
 
     public Guid CurrencyId { get; }
     public string CurrencyCode { get; }
-    public byte MinorUnitExponent { get; }
+    public byte DecimalPlaces { get; }
 
     public static FinancialDocumentCurrency FromReferenceData(Currency currency)
     {
@@ -31,18 +31,18 @@ public sealed class FinancialDocumentCurrency
             throw new AggregateStateException($"Currency '{currency.Id}' does not have a valid ISO 4217 code.");
         }
 
-        if (!CurrencyMinorUnits.TryGetExponent(code, out var exponent) ||
-            exponent < 0 ||
-            exponent > FinancialDocumentMoney.MaximumCurrencyExponent)
+        if (!CurrencyPrecision.TryGetDecimalPlaces(code, out var decimalPlaces) ||
+            decimalPlaces < 0 ||
+            decimalPlaces > FinancialDocumentMoney.MaximumCurrencyDecimalPlaces)
         {
-            throw new AggregateStateException($"Currency '{code}' has no supported minor-unit exponent.");
+            throw new AggregateStateException($"Currency '{code}' has no supported decimal precision.");
         }
 
-        return new FinancialDocumentCurrency(currency.Id, code, (byte)exponent);
+        return new FinancialDocumentCurrency(currency.Id, code, (byte)decimalPlaces);
     }
 
-    public bool Matches(Guid currencyId, string currencyCode, byte minorUnitExponent) =>
+    public bool Matches(Guid currencyId, string currencyCode, byte decimalPlaces) =>
         CurrencyId == currencyId &&
         string.Equals(CurrencyCode, currencyCode, StringComparison.Ordinal) &&
-        MinorUnitExponent == minorUnitExponent;
+        DecimalPlaces == decimalPlaces;
 }

@@ -184,7 +184,6 @@ public sealed class ProcessBachsWebhookHandler(
                         MerchantReference = paymentTransaction.MerchantReference,
                         PaymentIntent = paymentTransaction.PaymentIntent,
                         PaymentProviderId = paymentTransaction.PaymentProviderId,
-                        Amount = paymentTransaction.Amount,
                         CurrencyId = paymentTransaction.CurrencyId,
                         StakeholderId = paymentTransaction.StakeholderId,
                         TenantId = paymentTransaction.TenantId,

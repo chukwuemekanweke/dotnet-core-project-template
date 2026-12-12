@@ -21,7 +21,7 @@ public sealed class When_HandlingActivateSubscription_WithDuplicatePaymentTransa
                 command.StakeholderId!.Value,
                 command.TenantId,
                 null,
-                command.Amount,
+                5000m,
                 command.CurrencyId,
                 context.Clock.GetUtcNow()));
 
