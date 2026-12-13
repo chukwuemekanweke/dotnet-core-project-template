@@ -1,14 +1,12 @@
 using Asp.Versioning;
-using BackendProjectTemplate.Application.Auditing.Features.ExportAdministrativeAudits;
 using BackendProjectTemplate.Application.Auditing.Features.ListAdministrativeAudits;
+using BackendProjectTemplate.Application.Exports.Features.RequestAdministrativeAuditExport;
 using BackendProjectTemplate.Domain.Auditing.ReadModels;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.WebAPI.Infrastructure;
 using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Globalization;
-using System.Text;
 
 namespace BackendProjectTemplate.WebAPI.Features.Auditing.AdminAuditLogs;
 
@@ -25,11 +23,8 @@ public sealed class AdminAuditLogsController(
     ListAdministrativeAuditLogsValidator listValidator,
     ExportAdministrativeAuditLogsValidator exportValidator,
     ListAdministrativeAuditsHandler listHandler,
-    ExportAdministrativeAuditsHandler exportHandler,
-    TimeProvider timeProvider) : ControllerBase
+    IRequestAdministrativeAuditExportHandler exportHandler) : ControllerBase
 {
-    public const string CsvContentType = "text/csv";
-
     [HttpGet]
     [Authorize(Policy = PermissionPolicyNames.AuditRead)]
     [ProducesResponseType<AdministrativeAuditListPage>(StatusCodes.Status200OK)]
@@ -51,21 +46,24 @@ public sealed class AdminAuditLogsController(
             cancellationToken));
     }
 
-    /// <summary>
-    /// Exports up to <see cref="ExportAdministrativeAuditsHandler.MaxRows"/> matching records as CSV, newest first.
-    /// A filter matching more records returns 422 instead of a truncated file.
-    /// </summary>
-    [HttpGet("export")]
+    [HttpPost("export")]
     [Authorize(Policy = PermissionPolicyNames.AuditExport)]
-    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, CsvContentType)]
+    [ProducesResponseType<AdministrativeAuditExportAcceptedResponse>(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
-    public async Task<IActionResult> Export(
-        [FromQuery] ExportAdministrativeAuditLogsRequest request,
+    public async Task<ActionResult<AdministrativeAuditExportAcceptedResponse>> Export(
+        [FromBody] ExportAdministrativeAuditLogsRequest request,
+        [FromHeader(Name = "Idempotency-Key")] Guid idempotencyKey,
         CancellationToken cancellationToken)
     {
+        if (idempotencyKey == Guid.Empty)
+        {
+            return ApiProblem.Validation(
+                HttpContext,
+                new Dictionary<string, string[]> { ["Idempotency-Key"] = ["A non-empty Idempotency-Key header is required."] });
+        }
+
         var validation = await exportValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {
@@ -73,16 +71,32 @@ public sealed class AdminAuditLogsController(
         }
 
         var result = await exportHandler.HandleAsync(
-            new ExportAdministrativeAuditsQuery(AdministrativeAuditFilterMapper.ToFilter(request)),
+            new RequestAdministrativeAuditExportCommand(idempotencyKey, AdministrativeAuditFilterMapper.ToFilter(request)),
             cancellationToken);
-        if (result.Status == ExportAdministrativeAuditsStatus.TooManyRecords)
+        if (result.RequestStatus == RequestAdministrativeAuditExportStatus.VerifiedEmailRequired)
         {
-            return ApiProblem.UnprocessableEntity(HttpContext, AuditErrorCodes.AuditExportTooLarge, result.Error);
+            return ApiProblem.UnprocessableEntity(
+                HttpContext,
+                AuditErrorCodes.VerifiedEmailRequired,
+                "A verified email address is required to receive an export.");
         }
 
-        var fileName = string.Create(
-            CultureInfo.InvariantCulture,
-            $"administrative-audit-{timeProvider.GetUtcNow():yyyyMMdd'T'HHmmss'Z'}.csv");
-        return File(Encoding.UTF8.GetBytes(result.Csv!), CsvContentType, fileName);
+        if (result.RequestStatus != RequestAdministrativeAuditExportStatus.Accepted)
+        {
+            if (result.RequestStatus == RequestAdministrativeAuditExportStatus.IdempotencyKeyReused)
+            {
+                return ApiProblem.Conflict(
+                    HttpContext,
+                    AuditErrorCodes.IdempotencyKeyReused,
+                    "The idempotency key was already used for a different export request.");
+            }
+
+            return ApiProblem.Forbidden(HttpContext, AuditErrorCodes.AuditExportForbidden, "The requester is no longer available.");
+        }
+
+        return AcceptedAtRoute(
+            "GetExport",
+            new { version = "1.0", exportId = result.ExportId!.Value },
+            new AdministrativeAuditExportAcceptedResponse(result.ExportId.Value, result.Status!.Value));
     }
 }

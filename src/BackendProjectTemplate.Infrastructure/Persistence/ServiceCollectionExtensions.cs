@@ -6,6 +6,7 @@ using BackendProjectTemplate.Domain.Authentication.Persistence;
 using BackendProjectTemplate.Domain.Authentication.ReadModels;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Persistence;
+using BackendProjectTemplate.Domain.Exports;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.ReadModels;
 using BackendProjectTemplate.Domain.Kyc.ReadModels;
@@ -33,6 +34,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FinancialDocumentConflictTranslationInterceptor>();
         services.AddSingleton<SubscriptionConflictTranslationInterceptor>();
         services.AddSingleton<KycConflictTranslationInterceptor>();
+        services.AddSingleton<ExportConflictTranslationInterceptor>();
 
         services.AddDbContext<AppDbContext>((serviceProvider, options) =>
             options.UseNpgsql(GetRequiredConnectionString(configuration, "PostgresWrite"))
@@ -42,7 +44,8 @@ public static class ServiceCollectionExtensions
                     serviceProvider.GetRequiredService<FinancialDocumentImmutabilityInterceptor>(),
                     serviceProvider.GetRequiredService<FinancialDocumentConflictTranslationInterceptor>(),
                     serviceProvider.GetRequiredService<SubscriptionConflictTranslationInterceptor>(),
-                    serviceProvider.GetRequiredService<KycConflictTranslationInterceptor>()));
+                    serviceProvider.GetRequiredService<KycConflictTranslationInterceptor>(),
+                    serviceProvider.GetRequiredService<ExportConflictTranslationInterceptor>()));
 
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IAppUserRepository, AppUserRepository>();
@@ -56,6 +59,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAdminUserSessionAdministration, AdminUserSessionAdministration>();
         services.AddScoped<IAdminUserRoleAdministration, AdminUserRoleAdministration>();
         services.AddScoped<IAdministrativeAuditRecorder, AdministrativeAuditRecorder>();
+        services.AddScoped<IExportMaintenanceRepository, ExportMaintenanceRepository>();
 
         return services;
     }

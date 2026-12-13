@@ -191,17 +191,28 @@ Results are ordered by `occurredAtUtc` descending, then `id` descending.
 
 `changes` is a JSON object or `null`, never an escaped string.
 
-### `GET /api/v1/admin/audit-logs/export`
+### `POST /api/v1/admin/audit-logs/export`
 
-Permission `audit.export`, which is separate from `audit.read`. It accepts the same filters as the list
-except paging and returns `text/csv` named `administrative-audit-<UTC timestamp>.csv`, ordered like the list.
-Columns: `id, occurredAtUtc, actorUserId, actorDisplayName, action, targetType, targetId, targetDisplayName,
-reason, targetTenantId, correlationId`. `Changes` is not exported.
+Permission `audit.export`, separate from `audit.read`. Filters are supplied as JSON using the list filter
+semantics, without paging, and a non-empty `Idempotency-Key` UUID header is required. Replaying the same key
+with the same filters returns the original logical request; reusing it for different filters returns `409`.
+The endpoint persists an export request and generation command atomically and
+returns `202 Accepted` with the export id and `Pending` status. WebAPI never generates or returns the CSV.
 
-Cells follow RFC 4180 quoting. Any cell starting with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with
-an apostrophe so spreadsheets do not run it as a formula. Up to 10,000 rows are exported. When the filter
-matches more, the endpoint returns `422` with a problem message asking to narrow the filter, and never sends a
-truncated file. An empty result is a header-only file.
+Consumer writes the CSV incrementally in configurable keyset batches ordered by `occurredAtUtc DESC, id DESC`,
+uploads it only to private object storage, and queues the generic `ExportReady` notification. There is no fixed
+record limit. Columns remain `id, occurredAtUtc, actorUserId, actorDisplayName, action, targetType, targetId,
+targetDisplayName, reason, targetTenantId, correlationId`; `Changes` remains excluded. RFC 4180 escaping,
+formula-injection protection and header-only empty output are preserved.
+
+The request-time upper watermark bounds the export to rows whose `(occurredAtUtc, id)` is no later than request
+acceptance. This is not a transactionally consistent database snapshot: a row that commits late with an older
+timestamp can be observed by a later batch, while a backdated row committed after its keyset position has passed
+may not be included.
+
+Use `GET /api/v1/exports/{exportId}` for owner-visible status and
+`GET /api/v1/exports/{exportId}/download` for authenticated redemption. Download revalidates ownership,
+`audit.export`, account state and the verified recipient email before issuing a five-minute private R2 GET URL.
 
 ## Request contract changes for the frontend
 
@@ -228,6 +239,8 @@ keep existing clients working.
 - Display names, reasons and changes are untrusted text. Render them escaped. The CSV export applies
   formula-injection protection.
 - Reasons are free text. The portal should tell administrators not to enter personal or financial details.
-- Not implemented: retention or archival, stronger tamper-resistance, and background exports.
+- Export files are retained for the configured period (seven days by default) and Jobs deletes the private
+  object before marking the request expired. An R2 lifecycle rule scoped to the application export prefix is
+  recommended as a secondary orphan safeguard.
 - There is no historical backfill. The journal starts empty at deployment, and earlier actions are only in the
   domain-specific history tables.

@@ -13,6 +13,7 @@ public sealed class When_ValidatingSupportedLanguages_WithCompleteTemplateSets_S
         "CancelledSubscription.html",
         "ConfirmEmail.html",
         "EmailConfirmationFollowUp.html",
+        "ExportReady.html",
         "Invoice.html",
         "KycRejected.html",
         "KycVerified.html",

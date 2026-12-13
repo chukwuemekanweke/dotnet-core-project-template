@@ -270,6 +270,14 @@ public static class EndpointUrl
         public static readonly string ExportV1 = $"{V1}/export";
     }
 
+    public static class Exports
+    {
+        public const string Route = $"api/{Versions.V1Route}/exports";
+        public static readonly string V1 = ToV1(Route);
+        public static string DetailV1(Guid exportId) => $"{V1}/{exportId}";
+        public static string DownloadV1(Guid exportId) => $"{DetailV1(exportId)}/download";
+    }
+
     public static class AdminUserAnalytics
     {
         public const string Route = $"api/{Versions.V1Route}/admin/analytics";

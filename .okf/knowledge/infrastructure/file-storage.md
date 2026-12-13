@@ -38,7 +38,12 @@ status: stable
   quarantine/staging visibility to its final visibility (`ObjectStoragePromotionRequest`, `ObjectStorageVisibility`) once validated. This is the pattern the `AvatarUploads` and `Common/FileUploads`
   features implement — a `FileUploadSession` entity tracks the lifecycle.
 - Rejected/orphaned uploads are cleaned up asynchronously via `Contracts.Commands.Storage.DeleteQuarantinedObject`, dispatched through the outbox (see [[transactional-outbox]]), not deleted synchronously in the request path.
+- Private generated exports use `UploadPrivateAsync` and persist both the logical object key and provider key.
+  `CreatePrivatePresignedDownloadAsync` signs a short-lived GET against that provider's private bucket with a
+  safe attachment filename. Application emails contain an authenticated application route, never this bearer URL.
 
 ## Constraint
 
 New file-upload features reuse `IObjectStorageService` and the existing presign → upload → promote lifecycle rather than inventing a new upload mechanism per feature.
+Generated exports are not client uploads: they use the same provider abstraction but are streamed from Consumer
+to the private bucket and retrieved only after owner authorization.

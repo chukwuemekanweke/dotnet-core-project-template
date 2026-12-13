@@ -23,6 +23,11 @@ internal sealed class NoopObjectStorageProvider : IObjectStorageProvider
             },
             request.ExpiresAtUtc));
 
+    public Task<ObjectStoragePresignedDownloadResult> CreatePrivatePresignedDownloadAsync(
+        ObjectStoragePresignedDownloadRequest request,
+        CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("Private downloads are unavailable because no object storage provider is configured.");
+
     public Task<ObjectStorageObjectMetadata?> GetPrivateObjectMetadataAsync(
         string objectKey,
         CancellationToken cancellationToken) => Task.FromResult<ObjectStorageObjectMetadata?>(null);

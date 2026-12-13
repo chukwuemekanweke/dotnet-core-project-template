@@ -13,4 +13,5 @@ public static class SchemaNames
     public const string Payments = "payments";
     public const string Kyc = "kyc";
     public const string FinancialDocuments = "financial_documents";
+    public const string Exports = "exports";
 }

@@ -180,6 +180,12 @@ where the wallet lives.
 
 ## Delivery policy and preferences
 
+`ExportReady` is one mandatory generic notification for all export types. Its durable content contains the safe
+export id and display metadata, never an object key or presigned URL. `EmailPortalLinkResolver` derives the trusted
+admin-portal `/exports/{id}` URL. Before transport, the dispatcher reloads the completed, unexpired request and
+revalidates current permission, account state, verified email and recipient equality; failures are terminally
+suppressed. A notification retry never regenerates the export.
+
 `Domain/Common/Notifications/NotificationPolicy` is the server-owned category and optional/mandatory map
 for every `NotificationType`; producers and API callers cannot override it, and unclassified values are
 mandatory. Only renewal reminders (`SubscriptionRenewalReminder`, `UpcomingRenewal`) are optional, governed

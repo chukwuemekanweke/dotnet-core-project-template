@@ -28,7 +28,10 @@ internal static class EmailPortalLinkResolver
     /// <param name="includePreferencesLink">Only optional notices carry the email-preferences link; mandatory
     /// notices must not suggest they can be turned off. The key is always present (empty when excluded) so a
     /// payload can never supply it.</param>
-    public static EmailTrustedValues Resolve(EmailNotificationsOptions options, bool includePreferencesLink = false)
+    public static EmailTrustedValues Resolve(
+        EmailNotificationsOptions options,
+        bool includePreferencesLink = false,
+        Guid? exportId = null)
     {
         var brand = options.Brand;
         var supportEmail = brand.SupportEmail?.Trim() ?? string.Empty;
@@ -58,6 +61,9 @@ internal static class EmailPortalLinkResolver
 
         urls["EmailPreferencesUrl"] = includePreferencesLink
             ? Combine(options.UserPortalBaseUrl, "preferences")
+            : string.Empty;
+        urls["ExportDownloadUrl"] = exportId is { } id
+            ? Combine(options.AdminPortalBaseUrl, $"exports/{id:D}")
             : string.Empty;
 
         return new EmailTrustedValues(text, urls);

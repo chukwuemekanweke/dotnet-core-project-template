@@ -39,8 +39,14 @@ All URLs are validated once, at startup. `EmailPortalLinkResolver` builds the ba
 | `ContinueSetupUrl` | user | `/confirm-email` |
 | `VerificationUrl` | user | `/verification` |
 | `AdminPortalUrl` | admin | `/` |
+| `ExportDownloadUrl` | admin | `/exports/{exportId}` |
 
 A route is added here only when the frontend page exists. A CTA whose route does not exist is omitted from the template instead of linking to a placeholder.
+
+`ExportDownloadUrl` is derived from a validated export id in an `ExportReady` command. The durable payload never
+contains a presigned R2 URL. Immediately before delivery, the dispatcher reloads the export and suppresses the
+email if it is unavailable or expired, permission was revoked, the account was locked/deleted, or the verified
+recipient address changed. The link therefore remains application-owned and requires an authenticated download.
 
 ## Template syntax
 

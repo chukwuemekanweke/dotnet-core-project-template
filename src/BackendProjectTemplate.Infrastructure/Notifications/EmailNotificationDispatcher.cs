@@ -1,8 +1,12 @@
 using BackendProjectTemplate.Contracts.Commands.Notifications;
+using BackendProjectTemplate.Domain.Authentication.Persistence;
+using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.Domain.Common.Localization;
 using BackendProjectTemplate.Domain.Common.Notifications;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
+using BackendProjectTemplate.Domain.Exports;
+using BackendProjectTemplate.Domain.Exports.Entities;
 using BackendProjectTemplate.Domain.Notifications.Entities;
 using BackendProjectTemplate.Domain.Notifications.Specifications;
 using BackendProjectTemplate.Domain.Providers.Entities;
@@ -27,7 +31,10 @@ internal sealed class EmailNotificationDispatcher(
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
     ILogger<EmailNotificationDispatcher>? logger = null,
-    ICustomTelemetryContext? telemetry = null) : IEmailNotificationService
+    ICustomTelemetryContext? telemetry = null,
+    IRepository<ExportRequest>? exportRepository = null,
+    IAppUserRepository? appUserRepository = null,
+    IUserPermissionService? permissionService = null) : IEmailNotificationService
 {
     public async Task<EmailNotificationSendResult?> SendAsync(SendNotificationCommand command, CancellationToken cancellationToken)
     {
@@ -73,6 +80,13 @@ internal sealed class EmailNotificationDispatcher(
         if (IsPastDeadline(command))
         {
             await SuppressExpiredAsync(emailNotificationLog, command, cancellationToken);
+            return null;
+        }
+
+        var exportSuppression = await GetExportSuppressionReasonAsync(command, content, cancellationToken);
+        if (exportSuppression is { } suppressionReason)
+        {
+            await SuppressAsync(emailNotificationLog, command, suppressionReason, cancellationToken);
             return null;
         }
 
@@ -122,7 +136,8 @@ internal sealed class EmailNotificationDispatcher(
                 content.Content,
                 EmailPortalLinkResolver.Resolve(
                     notificationsOptions,
-                    includePreferencesLink: NotificationPolicy.IsOptional(command.NotificationType)),
+                    includePreferencesLink: NotificationPolicy.IsOptional(command.NotificationType),
+                    exportId: ResolveExportId(command.NotificationType, content.Content)),
                 resolvedTemplate.Template.Language);
 
             emailNotificationLog.SetRenderedLanguage(resolvedTemplate.Template.Language);
@@ -188,6 +203,41 @@ internal sealed class EmailNotificationDispatcher(
 
     private bool IsPastDeadline(SendNotificationCommand command) =>
         command.DeliverBeforeUtc is { } deliverBeforeUtc && timeProvider.GetUtcNow() >= deliverBeforeUtc;
+
+    private async Task<EmailNotificationSuppressionReason?> GetExportSuppressionReasonAsync(
+        SendNotificationCommand command,
+        EmailNotificationContent content,
+        CancellationToken cancellationToken)
+    {
+        if (command.NotificationType != NotificationType.ExportReady)
+        {
+            return null;
+        }
+
+        if (exportRepository is null || appUserRepository is null || permissionService is null ||
+            ResolveExportId(command.NotificationType, content.Content) is not { } exportId)
+        {
+            throw new NotificationConfigurationException("Export notification authorization is not configured.");
+        }
+
+        var export = await exportRepository.GetByIdAsync(exportId, cancellationToken);
+        if (export is null || export.Status != ExportStatus.Completed || export.ExpiresAtUtc <= timeProvider.GetUtcNow())
+        {
+            return EmailNotificationSuppressionReason.ExportUnavailable;
+        }
+
+        if (!await permissionService.HasPermissionAsync(export.RequestedByUserId, ApplicationPermissions.Audit.Export, cancellationToken))
+        {
+            return EmailNotificationSuppressionReason.AuthorizationRevoked;
+        }
+
+        var user = await appUserRepository.GetByIdAsync(export.RequestedByUserId, cancellationToken);
+        return user is null || user.IsDeleted || user.IsAdministrativelyLocked || !user.EmailConfirmed ||
+            !string.Equals(user.Email, export.RecipientEmail, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(content.To, export.RecipientEmail, StringComparison.OrdinalIgnoreCase)
+                ? EmailNotificationSuppressionReason.RecipientChanged
+                : null;
+    }
 
     private Task SuppressExpiredAsync(
         EmailNotificationLog emailNotificationLog,
@@ -324,6 +374,15 @@ internal sealed class EmailNotificationDispatcher(
             ? [SupportedLanguages.Default]
             : [preferred, SupportedLanguages.Default];
     }
+
+    private static Guid? ResolveExportId(
+        NotificationType notificationType,
+        IReadOnlyDictionary<string, string> content) =>
+        notificationType == NotificationType.ExportReady &&
+        content.TryGetValue("ExportId", out var value) &&
+        Guid.TryParse(value, out var exportId)
+            ? exportId
+            : null;
 
     private string LoadNotificationTemplate(
         EmailNotificationsOptions notificationsOptions,

@@ -56,6 +56,31 @@ internal sealed class CloudflareR2ObjectStorageProvider(
             request.ExpiresAtUtc);
     }
 
+    public async Task<ObjectStoragePresignedDownloadResult> CreatePrivatePresignedDownloadAsync(
+        ObjectStoragePresignedDownloadRequest request,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var configuredOptions = GetConfiguredOptions();
+        using var client = clientFactory.Create(configuredOptions);
+        var downloadUrl = await client.GetPreSignedURLAsync(new GetPreSignedUrlRequest
+        {
+            BucketName = configuredOptions.PrivateBucketName.Trim(),
+            Key = BuildScopedObjectKey(configuredOptions.ApplicationFolder, request.ObjectKey),
+            Verb = HttpVerb.GET,
+            Expires = request.ExpiresAtUtc.UtcDateTime,
+            ResponseHeaderOverrides = new ResponseHeaderOverrides
+            {
+                ContentType = request.ContentType,
+                ContentDisposition = $"attachment; filename=\"{SanitizeFileName(request.DownloadFileName)}\""
+            }
+        });
+
+        return new ObjectStoragePresignedDownloadResult(
+            UseConfiguredEndpointScheme(downloadUrl, configuredOptions.Endpoint),
+            request.ExpiresAtUtc);
+    }
+
     public async Task<ObjectStorageObjectMetadata?> GetPrivateObjectMetadataAsync(
         string objectKey,
         CancellationToken cancellationToken)
@@ -216,4 +241,7 @@ internal sealed class CloudflareR2ObjectStorageProvider(
 
     private static string NormalizeObjectKey(string objectKey) =>
         objectKey.TrimStart('/').Replace("\\", "/", StringComparison.Ordinal);
+
+    private static string SanitizeFileName(string fileName) =>
+        string.Concat(Path.GetFileName(fileName).Where(character => character >= ' ' && character != '"'));
 }

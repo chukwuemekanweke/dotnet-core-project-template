@@ -60,12 +60,22 @@ public sealed class AdministrativeAuditReadModelRepository(AppReadDbContext dbCo
         return new AdministrativeAuditListPage(items, request.Page, request.PageSize, totalCount);
     }
 
-    public async Task<IReadOnlyList<AdministrativeAuditExportRow>> ListForExportAsync(
-        AdministrativeAuditFilter filter,
-        int maxRows,
-        CancellationToken cancellationToken) =>
-        await Order(ApplyFilter(dbContext.AdministrativeAudits.AsNoTracking(), filter))
-            .Take(maxRows)
+    public async Task<IReadOnlyList<AdministrativeAuditExportRow>> ListExportBatchAsync(
+        AdministrativeAuditExportBatchRequest request,
+        CancellationToken cancellationToken)
+    {
+        var audits = ApplyFilter(dbContext.AdministrativeAudits.AsNoTracking(), request.Filter)
+            .Where(audit => audit.OccurredAtUtc < request.CutoffOccurredAtUtc ||
+                (audit.OccurredAtUtc == request.CutoffOccurredAtUtc && audit.Id <= request.CutoffId));
+
+        if (request.BeforeOccurredAtUtc is { } beforeOccurredAtUtc && request.BeforeId is { } beforeId)
+        {
+            audits = audits.Where(audit => audit.OccurredAtUtc < beforeOccurredAtUtc ||
+                (audit.OccurredAtUtc == beforeOccurredAtUtc && audit.Id < beforeId));
+        }
+
+        return await Order(audits)
+            .Take(request.BatchSize)
             .Select(audit => new AdministrativeAuditExportRow(
                 audit.Id,
                 audit.OccurredAtUtc,
@@ -79,6 +89,7 @@ public sealed class AdministrativeAuditReadModelRepository(AppReadDbContext dbCo
                 audit.TargetTenantId,
                 audit.CorrelationId))
             .ToListAsync(cancellationToken);
+    }
 
     private static IQueryable<AdministrativeAudit> ApplyFilter(
         IQueryable<AdministrativeAudit> audits,

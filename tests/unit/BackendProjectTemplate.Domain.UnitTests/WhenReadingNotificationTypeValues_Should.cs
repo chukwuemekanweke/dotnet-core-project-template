@@ -27,7 +27,8 @@ public sealed class WhenReadingNotificationTypeValues_Should
         ["SubscriptionAllocated"] = 17,
         ["UpcomingRenewal"] = 18,
         ["PaymentFailed"] = 19,
-        ["WalletTopUpSucceeded"] = 20
+        ["WalletTopUpSucceeded"] = 20,
+        ["ExportReady"] = 21
     };
 
     [Fact]

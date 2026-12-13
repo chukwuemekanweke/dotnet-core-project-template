@@ -8,6 +8,7 @@ namespace BackendProjectTemplate.Infrastructure.UnitTests;
 public sealed partial class WhenRenderingDefaultEmailCatalog_Should
 {
     private const string Otp = "482916";
+    private static readonly Guid ExportId = Guid.Parse("019b1a9d-d375-7b64-9f6e-c552521daf7a");
     private static readonly string TemplatesRoot = Path.Combine(AppContext.BaseDirectory, "EmailTemplates", "TemplateSets", "default");
 
     private static readonly NotificationType[] OtpTypes =
@@ -28,7 +29,9 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
         rows.Select(row => row.Type).ShouldBe(
             SeededTemplates().Where(row => row.Language != language).Select(row => row.Type),
             ignoreOrder: true);
-        var trustedValues = EmailPortalLinkResolver.Resolve(CreateOptions(withOptionalBrandValues: true));
+        var trustedValues = EmailPortalLinkResolver.Resolve(
+            CreateOptions(withOptionalBrandValues: true),
+            exportId: ExportId);
 
         foreach (var row in rows)
         {
@@ -56,7 +59,9 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
     [MemberData(nameof(Languages))]
     public void OmitOptionalBrandFooterWhenNotConfigured(string language)
     {
-        var trustedValues = EmailPortalLinkResolver.Resolve(CreateOptions(withOptionalBrandValues: false));
+        var trustedValues = EmailPortalLinkResolver.Resolve(
+            CreateOptions(withOptionalBrandValues: false),
+            exportId: ExportId);
         var values = SyntheticValues(language);
         values["SupportEmail"] = "attacker@test.local";
         values["PrivacyUrl"] = "https://attacker.test/privacy";
@@ -75,7 +80,9 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
     [MemberData(nameof(Languages))]
     public void KeepOtpOutOfSubjectsPreheadersAndLinks(string language)
     {
-        var trustedValues = EmailPortalLinkResolver.Resolve(CreateOptions(withOptionalBrandValues: true));
+        var trustedValues = EmailPortalLinkResolver.Resolve(
+            CreateOptions(withOptionalBrandValues: true),
+            exportId: ExportId);
 
         foreach (var row in SeededTemplates().Where(row => row.Language == language))
         {
@@ -292,6 +299,12 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
             ["PaymentProvider"] = "Paystack",
             ["AmountCredited"] = language == "fr" ? "NGN 20 000,00" : "NGN 20,000.00",
             ["CreditedAt"] = language == "fr" ? "3 déc. 2026 · 19:45 UTC" : "3 Dec 2026 · 19:45 UTC",
+            ["ExportLabel"] = language == "fr" ? "journaux d’audit administratif" : "administrative audit logs",
+            ["FileName"] = "administrative-audit-2026-12-03.csv",
+            ["FileFormat"] = "CSV",
+            ["RecordCount"] = "12,345",
+            ["GeneratedAt"] = language == "fr" ? "3 déc. 2026 · 19:45 UTC" : "3 Dec 2026 · 19:45 UTC",
+            ["ExpiresAt"] = language == "fr" ? "10 déc. 2026 · 19:45 UTC" : "10 Dec 2026 · 19:45 UTC",
             ["DashboardUrl"] = "https://attacker.test/dashboard",
             ["ProductName"] = "{{:OtpCode:}}"
         };

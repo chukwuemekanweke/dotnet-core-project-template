@@ -1,0 +1,5 @@
+using BackendProjectTemplate.Domain.Auditing.ReadModels;
+
+namespace BackendProjectTemplate.Application.Exports.Features.RequestAdministrativeAuditExport;
+
+public sealed record RequestAdministrativeAuditExportCommand(Guid IdempotencyKey, AdministrativeAuditFilter Filter);
