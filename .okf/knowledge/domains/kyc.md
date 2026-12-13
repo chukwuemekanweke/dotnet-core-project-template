@@ -54,6 +54,10 @@ normalizes to `Verified`; `completed` with no decision and unknown statuses norm
 results are applied only to active (Pending/InProgress) attempts, so late callbacks never change Verified,
 Rejected, Failed or Expired attempts.
 
+`AddKycVerificationResultNormalization()` registers only the provider-result normalizer needed by the Consumer
+callback handler. Full provider clients and callback-signature services remain behind `AddKycServices()` for hosts
+that call KYCAID; that method includes the same normalization registration.
+
 ## Callbacks
 
 The public KYCAID endpoint verifies `x-data-integrity` over the original request bytes before parsing.

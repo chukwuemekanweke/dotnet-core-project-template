@@ -133,8 +133,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddScoped<UserActivityObservationService>();
-        services.AddScoped<IssueInvoiceHandler>();
-        services.AddScoped<IssueReceiptHandler>();
+        services.AddFinancialDocumentIssuance();
         services.AddScoped<ListInvoicesHandler>();
         services.AddScoped<GetInvoiceHandler>();
         services.AddScoped<ListReceiptsHandler>();
@@ -143,10 +142,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<GetAdminInvoiceHandler>();
         services.AddScoped<ListAdminReceiptsHandler>();
         services.AddScoped<GetAdminReceiptHandler>();
-        services.AddScoped<InvoiceSourceVerifier>();
-        services.AddScoped<FinancialDocumentIssuanceContextResolver>();
-        services.AddScoped<VerifiedSettlementEvidenceLoader>();
-        services.AddScoped<SettleInvoiceHandler>();
         services.AddScoped<FinancialDocumentReconciliationService>();
         services.AddScoped<GetRegistrationAnalyticsHandler>();
         services.AddScoped<ListRegisteredUsersHandler>();
@@ -270,6 +265,17 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SetSubscriptionPlanActivationHandler>();
         services.AddScoped<PaymentReconciliationService>();
 
+        return services;
+    }
+
+    public static IServiceCollection AddFinancialDocumentIssuance(this IServiceCollection services)
+    {
+        services.AddScoped<IssueInvoiceHandler>();
+        services.AddScoped<IssueReceiptHandler>();
+        services.AddScoped<InvoiceSourceVerifier>();
+        services.AddScoped<FinancialDocumentIssuanceContextResolver>();
+        services.AddScoped<VerifiedSettlementEvidenceLoader>();
+        services.AddScoped<SettleInvoiceHandler>();
         return services;
     }
 }

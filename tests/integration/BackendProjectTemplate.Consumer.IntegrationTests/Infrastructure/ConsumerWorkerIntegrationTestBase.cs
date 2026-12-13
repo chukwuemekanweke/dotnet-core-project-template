@@ -1,6 +1,8 @@
+using BackendProjectTemplate.Application;
 using BackendProjectTemplate.Infrastructure.Analytics;
 using BackendProjectTemplate.Infrastructure.Authentication;
 using BackendProjectTemplate.Infrastructure.Caching;
+using BackendProjectTemplate.Infrastructure.Kyc;
 using BackendProjectTemplate.Infrastructure.Messaging;
 using BackendProjectTemplate.Infrastructure.Notifications;
 using BackendProjectTemplate.Infrastructure.Observability;
@@ -128,6 +130,8 @@ public abstract class ConsumerWorkerIntegrationTestBase : IAsyncLifetime
         builder.Services.AddDataProtection();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<WorkerReadinessState>();
+        builder.Services.AddFinancialDocumentIssuance();
+        builder.Services.AddKycVerificationResultNormalization();
         builder.Services.AddPostgresPersistence(configuration);
         builder.Services.AddIdentityUserManagement(configuration);
         builder.Services.AddAuthenticationServices();
