@@ -8,6 +8,6 @@ public sealed class RefreshTokenByHashSpecification : Specification<Authenticati
     public RefreshTokenByHashSpecification(string tokenHash)
     {
         Where(refreshToken => refreshToken.TokenHash == tokenHash);
-        ApplyPaging(0, 1);
+        ApplyLimit(1);
     }
 }

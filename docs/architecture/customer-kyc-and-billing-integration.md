@@ -106,7 +106,7 @@ applicant identifiers, credentials or documents.
 | `POST /api/v1/subscriptions/purchases` | Active session + `Idempotency-Key` UUID | Persist and initiate a server-priced purchase. |
 | `GET /api/v1/subscriptions/purchases/{purchaseId}?BillingAccountOwnerType=Stakeholder` | Active session | Owner-scoped payment, fulfillment and subscription status. |
 | `GET /api/v1/subscriptions/current?BillingAccountOwnerType=Stakeholder` | Active session | Current pending/active entitlement. |
-| `GET /api/v1/subscriptions/billing-history?BillingAccountOwnerType=Stakeholder&Page=1&PageSize=20` | Active session | Owner-scoped, newest-first payment history. |
+| `GET /api/v1/subscriptions/billing-history?BillingAccountOwnerType=Stakeholder&Limit=20` | Active session | Owner-scoped, newest-first payment history. |
 | `POST /api/v1/subscriptions/current/cancellation-at-period-end` | Active session | Idempotently schedule period-end cancellation. |
 
 Plans expose `id`, stable `code`, `name`, optional `description`, `features`, `prices[]` (`billingInterval`,
@@ -194,8 +194,8 @@ boundaries, `nextBillingAtUtc`, `autoRenew`, `cancelAtPeriodEnd`, and cancellati
 `lifecycleStatus` may be `PastDue` while the domain status remains `Active`. Cancellation scheduled at period
 end remains active through `currentPeriodEndUtc`; `nextBillingAtUtc` becomes null.
 
-Billing history is page-number/page-size paginated (`1..100`), ordered by `(createdAtUtc, paymentTransactionId)`
-descending, and combines initial purchase and renewal payments. Rows include authoritative amount/currency,
+Billing history is cursor paginated (`limit` `1..100`, `nextCursor` back as `cursor`), ordered by
+`(createdAtUtc, paymentTransactionId)` descending, and combines initial purchase and renewal payments. Rows include authoritative amount/currency,
 payment status/provider, merchant reference, dates and period boundaries when known.
 
 Cancellation body:

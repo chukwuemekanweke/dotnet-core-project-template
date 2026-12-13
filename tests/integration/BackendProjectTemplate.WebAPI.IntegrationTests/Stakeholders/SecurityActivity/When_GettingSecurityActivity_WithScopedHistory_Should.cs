@@ -251,6 +251,6 @@ public sealed class When_GettingSecurityActivity_WithScopedHistory_Should(Contai
 
     private sealed class FirstCountrySpecification : Specification<Country>
     {
-        public FirstCountrySpecification() => ApplyPaging(0, 1);
+        public FirstCountrySpecification() => ApplyLimit(1);
     }
 }

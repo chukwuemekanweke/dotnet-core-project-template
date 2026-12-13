@@ -188,7 +188,7 @@ public sealed class WhenVerifyingSignUpOtp_Should(ContainersFixture fixture)
     {
         public FirstCountrySpecification()
         {
-            ApplyPaging(0, 1);
+            ApplyLimit(1);
         }
     }
 

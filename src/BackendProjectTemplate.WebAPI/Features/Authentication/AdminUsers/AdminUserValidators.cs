@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Application.Common.Pagination;
 using BackendProjectTemplate.Domain.Authentication.Entities;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using FluentValidation;
@@ -9,8 +10,8 @@ public sealed class ListAdminUsersValidator : AbstractValidator<ListAdminUsersRe
     public ListAdminUsersValidator()
     {
         RuleFor(request => request.Search).MaximumLength(200);
-        RuleFor(request => request.Page).GreaterThan(0);
-        RuleFor(request => request.PageSize).InclusiveBetween(1, 100);
+        RuleFor(request => request.Limit).InclusiveBetween(1, CursorPagination.MaxLimit);
+        RuleFor(request => request.Cursor).Must(CursorPagination.IsValid).WithMessage("Cursor is invalid.");
         RuleFor(request => request.Role)
             .Must(role => role is null || ApplicationRoles.All.Contains(role, StringComparer.Ordinal))
             .WithMessage("Role must be one of the known application roles.");

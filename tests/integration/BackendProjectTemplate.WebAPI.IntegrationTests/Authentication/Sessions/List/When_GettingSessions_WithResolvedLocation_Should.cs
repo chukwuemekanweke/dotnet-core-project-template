@@ -224,6 +224,6 @@ public sealed class When_GettingSessions_WithResolvedLocation_Should(ContainersF
 
     private sealed class FirstCountrySpecification : Specification<Country>
     {
-        public FirstCountrySpecification() => ApplyPaging(0, 1);
+        public FirstCountrySpecification() => ApplyLimit(1);
     }
 }

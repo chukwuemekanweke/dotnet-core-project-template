@@ -18,7 +18,7 @@ public sealed class PendingPaymentReconciliationSpecification : Specification<Pa
             transaction.CreatedAtUtc <= staleThresholdUtc &&
             (transaction.LastStatusCheckAtUtc == null || transaction.LastStatusCheckAtUtc <= nextCheckThresholdUtc));
         ApplyOrderBy(transaction => transaction.CreatedAtUtc);
-        ApplyPaging(0, batchSize);
+        ApplyLimit(batchSize);
         EnableTracking();
     }
 }

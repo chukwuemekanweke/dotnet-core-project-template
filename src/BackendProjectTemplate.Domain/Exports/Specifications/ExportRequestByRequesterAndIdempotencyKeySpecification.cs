@@ -8,6 +8,6 @@ public sealed class ExportRequestByRequesterAndIdempotencyKeySpecification : Spe
     public ExportRequestByRequesterAndIdempotencyKeySpecification(Guid stakeholderId, Guid idempotencyKey)
     {
         Where(export => export.RequestedByStakeholderId == stakeholderId && export.IdempotencyKey == idempotencyKey);
-        ApplyPaging(0, 1);
+        ApplyLimit(1);
     }
 }

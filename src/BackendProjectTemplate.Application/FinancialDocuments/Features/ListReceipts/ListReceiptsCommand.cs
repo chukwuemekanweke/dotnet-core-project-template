@@ -10,5 +10,5 @@ public sealed record ListReceiptsCommand(
     ReceiptSource? Source,
     DateTimeOffset? IssuedFromUtc,
     DateTimeOffset? IssuedToUtc,
-    int Page,
-    int PageSize);
+    string? Cursor,
+    int Limit);

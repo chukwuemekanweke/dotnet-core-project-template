@@ -10,7 +10,7 @@ Read contracts for customer and administrative invoices and receipts (BE-DOC-03)
 - All amounts are **actual currency amounts**: `12500.00` NGN means ₦12,500.00, as everywhere else in the API (billing history included). Format them with `currencyCode` and that currency's `decimalPlaces` from the currency directory. Responses carry no unit or exponent metadata.
 - Timestamps are UTC ISO 8601. Date filters are half-open `[from, to)`: `issuedFromUtc` is inclusive and `issuedToUtc` is exclusive. `to` must be later than `from`.
 - Enum query values are case-sensitive names, for example `Overdue`. Numeric enum values are rejected.
-- Paging is `page` (1–10000, default 1) and `pageSize` (1–100, default 20). Responses carry `items`, `page`, `pageSize` and `totalCount`. Past the last page, `items` is empty.
+- Lists use cursor pagination. `limit` is 1–100 (default 20). Responses carry `items` and `nextCursor`. To get the next page, send `nextCursor` back as `cursor` with the same filters and sort. `nextCursor` is `null` on the last page. Cursors are opaque and tied to the sort that issued them, so a cursor sent with a different `sortBy` or `sortDirection` is rejected with `400`. Lists carry no total count.
 - Invalid query values return `400` `validation_failed` with field errors; unrecognized parameter names are ignored.
 
 ## Endpoints
@@ -41,7 +41,7 @@ A customer sees documents for billing accounts it may access in its own tenant: 
 | `billingAccountOwnerType` | `Stakeholder` or `Tenant`. Omit it to list every accessible account. |
 | `status` | Display status: `Issued`, `Overdue`, `Paid` or `Void`. `Draft` is rejected. |
 | `issuedFromUtc`, `issuedToUtc` | Issue-date range |
-| `page`, `pageSize` | Paging |
+| `cursor`, `limit` | Cursor pagination |
 
 Customer lists are always sorted by issue date, newest first, with the ID as a tie-breaker.
 
@@ -90,9 +90,7 @@ Customer lists are always sorted by issue date, newest first, with the ID as a t
       }
     }
   ],
-  "page": 1,
-  "pageSize": 20,
-  "totalCount": 1
+  "nextCursor": null
 }
 ```
 
@@ -110,7 +108,7 @@ Errors: `404` `invoice_not_found`.
 
 ## Customer receipts
 
-`GET /api/v1/receipts` accepts `billingAccountOwnerType`, `source` (`SubscriptionPurchase`, `SubscriptionRenewal` or `WalletTopUp`), `issuedFromUtc`, `issuedToUtc`, `page` and `pageSize`. It is sorted newest first.
+`GET /api/v1/receipts` accepts `billingAccountOwnerType`, `source` (`SubscriptionPurchase`, `SubscriptionRenewal` or `WalletTopUp`), `issuedFromUtc`, `issuedToUtc`, `cursor` and `limit`. It is sorted newest first.
 
 ```json
 {
@@ -160,9 +158,9 @@ Errors: `404` `receipt_not_found`.
 | `issuedFromUtc`/`issuedToUtc`, `dueFromUtc`/`dueToUtc`, `paidFromUtc`/`paidToUtc` | Half-open ranges |
 | `sortBy` | `IssuedAt` (default), `DueAt`, `PaidAt`, `Total` or `Number` |
 | `sortDirection` | `Descending` (default) or `Ascending` |
-| `page`, `pageSize` | Paging. `totalCount` covers every match, which drives "Showing 1–20 of 1,288". |
+| `cursor`, `limit` | Cursor pagination. The cursor must come from a page with the same `sortBy` and `sortDirection`. |
 
-Sorting is stable: the sort key, then the ID in the same direction. Invoices without a value for the sort key (for example, an unpaid invoice under `PaidAt`) are ordered by PostgreSQL's null ordering.
+Sorting is stable: the sort key, then the ID in the same direction. Invoices without a value for the sort key (for example, an unpaid invoice under `PaidAt`, or a draft under `Number`) come last when ascending and first when descending. Walking every page returns each matching document exactly once.
 
 Items are the customer summary plus `tenantId`, `billingAccountId`, `customerName` and `customerEmail`. `number` is `null` for drafts.
 
@@ -179,7 +177,7 @@ Items are the customer summary plus `tenantId`, `billingAccountId`, `customerNam
 - `source`;
 - `issuedFromUtc`/`issuedToUtc`, and `paidFromUtc`/`paidToUtc` (the verified payment time);
 - `sortBy`: `IssuedAt` (default), `PaidAt`, `Amount` or `Number`;
-- `sortDirection`, `page`, `pageSize`.
+- `sortDirection`, `cursor`, `limit`.
 
 Detail adds `billingAccountDisplayName`, `documentVersion`, and payment `paymentTransactionId` and `providerReference`.
 
@@ -261,7 +259,7 @@ The wallet transactions list is not enriched; open the top-up detail instead.
 
 | Status | Code | When |
 | --- | --- | --- |
-| 400 | `validation_failed` | Invalid page or page size, unknown enum, sort or currency, inverted date range, or `status=Draft` on a customer route |
+| 400 | `validation_failed` | Invalid or mismatched cursor, limit out of range, unknown enum, sort or currency, inverted date range, or `status=Draft` on a customer route |
 | 401 | `authentication_required` / session codes | Missing or revoked session |
 | 403 | `forbidden` | Admin route without `financial-documents.read` |
 | 404 | `invoice_not_found` / `receipt_not_found` | Missing, or not readable by the caller |

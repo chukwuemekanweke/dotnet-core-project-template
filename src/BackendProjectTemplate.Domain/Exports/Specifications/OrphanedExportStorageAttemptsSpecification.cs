@@ -11,6 +11,6 @@ public sealed class OrphanedExportStorageAttemptsSpecification : Specification<E
             attempt.CleanupAfterUtc <= utcNow);
         ApplyOrderBy(attempt => attempt.CleanupAfterUtc);
         ApplyThenBy(attempt => attempt.Id);
-        ApplyPaging(0, batchSize);
+        ApplyLimit(batchSize);
     }
 }

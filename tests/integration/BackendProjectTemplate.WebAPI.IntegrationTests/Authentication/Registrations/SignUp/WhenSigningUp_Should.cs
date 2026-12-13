@@ -205,7 +205,7 @@ public sealed class WhenSigningUp_Should(ContainersFixture fixture)
     {
         public FirstCountrySpecification()
         {
-            ApplyPaging(0, 1);
+            ApplyLimit(1);
         }
     }
 

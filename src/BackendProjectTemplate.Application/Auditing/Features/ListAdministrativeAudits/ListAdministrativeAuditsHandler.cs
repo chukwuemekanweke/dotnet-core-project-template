@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Application.Common.Pagination;
 using BackendProjectTemplate.Domain.Auditing.ReadModels;
 
 namespace BackendProjectTemplate.Application.Auditing.Features.ListAdministrativeAudits;
@@ -8,10 +9,17 @@ namespace BackendProjectTemplate.Application.Auditing.Features.ListAdministrativ
 /// </summary>
 public sealed class ListAdministrativeAuditsHandler(IAdministrativeAuditReadModelRepository repository)
 {
-    public Task<AdministrativeAuditListPage> HandleAsync(
+    public async Task<ListAdministrativeAuditsResult> HandleAsync(
         ListAdministrativeAuditsQuery query,
-        CancellationToken cancellationToken) =>
-        repository.ListAsync(
-            new AdministrativeAuditListRequest(query.Filter, query.Page, query.PageSize),
+        CancellationToken cancellationToken)
+    {
+        var (cursorOccurredAtUtc, cursorId) = CursorPagination.Decode(query.Cursor);
+        var page = await repository.ListAsync(
+            new AdministrativeAuditListRequest(query.Filter, cursorOccurredAtUtc, cursorId, query.Limit),
             cancellationToken);
+        var nextCursor = page.HasMore
+            ? CursorPagination.Encode(page.Items[^1].OccurredAtUtc, page.Items[^1].Id)
+            : null;
+        return new ListAdministrativeAuditsResult(page.Items, nextCursor);
+    }
 }

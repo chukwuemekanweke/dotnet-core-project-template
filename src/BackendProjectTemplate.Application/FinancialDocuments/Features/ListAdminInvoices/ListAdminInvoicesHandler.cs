@@ -21,8 +21,8 @@ public sealed class ListAdminInvoicesHandler(
             new InvoiceListRequest(
                 FinancialDocumentAccessScope.Administrative,
                 now,
-                command.Page,
-                command.PageSize,
+                command.Limit,
+                FinancialDocumentCursor.Decode(command.Cursor, command.SortBy, command.SortDirection),
                 command.SortBy,
                 command.SortDirection,
                 command.Status,
@@ -43,9 +43,7 @@ public sealed class ListAdminInvoicesHandler(
             cancellationToken);
         return new ListAdminInvoicesResponse(
             page.Items.Select(item => ToResponse(item, now)).ToArray(),
-            command.Page,
-            command.PageSize,
-            page.TotalCount);
+            page.Next is null ? null : FinancialDocumentCursor.Encode(command.SortBy, command.SortDirection, page.Next));
     }
 
     internal static AdminInvoiceSummaryResponse ToResponse(InvoiceListItemReadModel item, DateTimeOffset now)

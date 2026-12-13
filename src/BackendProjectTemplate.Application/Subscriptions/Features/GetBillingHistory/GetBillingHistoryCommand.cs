@@ -5,6 +5,6 @@ namespace BackendProjectTemplate.Application.Subscriptions.Features.GetBillingHi
 
 public sealed record GetBillingHistoryCommand(
     BillingAccountOwnerType BillingAccountOwnerType,
-    int Page,
-    int PageSize,
+    string? Cursor,
+    int Limit,
     ActorContext ActorContext);

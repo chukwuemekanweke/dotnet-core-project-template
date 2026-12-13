@@ -19,7 +19,7 @@ public sealed class UsableRecurringPaymentAuthorizationSpecification : Specifica
             authorization.AuthorizationReference != null &&
             (!authorization.ExpiresAtUtc.HasValue || authorization.ExpiresAtUtc.Value > utcNow));
         ApplyOrderByDescending(authorization => authorization.AuthorizedAtUtc ?? authorization.ConsentedAtUtc);
-        ApplyPaging(0, 1);
+        ApplyLimit(1);
         EnableTracking();
     }
 }

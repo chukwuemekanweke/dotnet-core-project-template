@@ -203,7 +203,7 @@ public sealed class WhenCompletingPasswordResetWithValidOtp_Should(ContainersFix
     {
         public FirstCountrySpecification()
         {
-            ApplyPaging(0, 1);
+            ApplyLimit(1);
         }
     }
 

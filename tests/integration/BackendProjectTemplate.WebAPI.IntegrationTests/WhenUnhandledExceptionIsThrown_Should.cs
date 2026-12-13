@@ -139,7 +139,7 @@ public sealed class WhenUnhandledExceptionIsThrown_Should(ContainersFixture fixt
     {
         public FirstCountrySpecification()
         {
-            ApplyPaging(0, 1);
+            ApplyLimit(1);
         }
     }
 }

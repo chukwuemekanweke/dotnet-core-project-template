@@ -195,8 +195,10 @@ FluentValidation, `IFinancialDocumentReadModelRepository` over `AppReadDbContext
   account is tenant-owned or the stakeholder's own. An inaccessible document returns the same 404
   (`invoice_not_found` / `receipt_not_found`) as a missing one. Customers never see drafts; admins see drafts only with
   `status=Draft`. Admin scope is cross-tenant; `tenantId` only narrows.
-- Paging: page/pageSize (≤100, page ≤10 000), total count over the same filters, ordering by the sort key then `Id`
-  in the same direction (unique tie-breaker). Ids are paged first, then rows and related data are loaded in batched
+- Paging: keyset cursor/limit (≤100), no total count, ordering by the sort key then `Id` in the same direction
+  (unique tie-breaker); null keys (`DueAt`/`PaidAt`, draft `Number`) sort last ascending and first descending, as in
+  PostgreSQL. `FinancialDocumentCursor` binds the cursor to its document type, sort field and direction (mismatch →
+  400) and round-trips keys exactly; `FinancialDocumentKeyset` builds the strictly-after predicate. Ids are paged first, then rows and related data are loaded in batched
   lookups (no N+1). Date ranges are half-open `[from, to)`. Search uses escaped `ILIKE`.
 - Status: `InvoiceDisplayStatusRules` is the single definition; `Overdue` is derived from `DueAtUtc < now`
   (`TimeProvider`) for `Issued` invoices, never persisted by reads, and SQL filters mirror it. Paid, Void and Draft are

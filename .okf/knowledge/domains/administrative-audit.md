@@ -87,8 +87,8 @@ both Administrator-only and separate from mutation permissions; no create/update
 step-up. The journal is platform-wide (cross-tenant admin model); `tenantId` filters by target tenant and
 never grants access. Filters: search (ILIKE with escaped wildcards over actor name, target name, reason),
 action (current or retired catalog), actorUserId, targetType, targetId, tenantId, correlationId,
-fromUtc (inclusive), toUtc (exclusive). Order `OccurredAtUtc DESC, Id DESC`, page/pageSize ≤ 100 with total
-count, `AppReadDbContext` projections. Export uses the same filters, allowlisted columns (no `Changes`),
+fromUtc (inclusive), toUtc (exclusive). Order `OccurredAtUtc DESC, Id DESC`, cursor/limit ≤ 100 keyset paging
+(`nextCursor`, no total count), `AppReadDbContext` projections. Export uses the same filters, allowlisted columns (no `Changes`),
 RFC 4180 quoting and apostrophe-prefixing of formula-leading cells. Export is asynchronous: WebAPI atomically
 persists an `ExportRequest` and outbox command, Consumer generates configurable keyset batches without a fixed
 record cap, and authenticated owner-only retrieval uses private storage. The request-time `(OccurredAtUtc, Id)`

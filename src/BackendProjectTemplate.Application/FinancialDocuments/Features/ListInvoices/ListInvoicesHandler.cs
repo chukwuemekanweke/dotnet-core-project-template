@@ -15,21 +15,23 @@ public sealed class ListInvoicesHandler(
         var stakeholderId = command.ActorContext.StakeholderId
             ?? throw new InvalidOperationException("Authenticated stakeholder id is required.");
         var now = timeProvider.GetUtcNow();
+        const InvoiceSortField sortBy = InvoiceSortField.IssuedAt;
+        const FinancialDocumentSortDirection direction = FinancialDocumentSortDirection.Descending;
         var page = await readModelRepository.ListInvoicesAsync(
             new InvoiceListRequest(
                 FinancialDocumentAccessScope.ForCustomer(tenantId, stakeholderId, command.BillingAccountOwnerType),
                 now,
-                command.Page,
-                command.PageSize,
+                command.Limit,
+                FinancialDocumentCursor.Decode(command.Cursor, sortBy, direction),
+                sortBy,
+                direction,
                 Status: command.Status,
                 IssuedFromUtc: command.IssuedFromUtc?.ToUniversalTime(),
                 IssuedToUtc: command.IssuedToUtc?.ToUniversalTime()),
             cancellationToken);
         return new ListInvoicesResponse(
             page.Items.Select(item => ToResponse(item, now)).ToArray(),
-            command.Page,
-            command.PageSize,
-            page.TotalCount);
+            page.Next is null ? null : FinancialDocumentCursor.Encode(sortBy, direction, page.Next));
     }
 
     internal static InvoiceSummaryResponse ToResponse(InvoiceListItemReadModel item, DateTimeOffset now)

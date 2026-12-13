@@ -13,6 +13,6 @@ public sealed class ExpiredExportRequestsSpecification : Specification<ExportReq
              (export.Status != ExportStatus.Completed && export.RequestExpiresAtUtc <= utcNow)));
         ApplyOrderBy(export => export.RequestExpiresAtUtc);
         ApplyThenBy(export => export.Id);
-        ApplyPaging(0, batchSize);
+        ApplyLimit(batchSize);
     }
 }

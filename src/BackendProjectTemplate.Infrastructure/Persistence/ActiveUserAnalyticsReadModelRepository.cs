@@ -58,7 +58,16 @@ public sealed class ActiveUserAnalyticsReadModelRepository(AppReadDbContext dbCo
             join stakeholder in dbContext.Stakeholders.AsNoTracking() on activity.StakeholderId equals stakeholder.Id
             join user in dbContext.Users.AsNoTracking() on stakeholder.AppUserId equals user.Id
             select new { activity, stakeholder, user };
-        var totalCount = await visible.CountAsync(cancellationToken);
+        if (request.CursorLastActivityAtUtc.HasValue && request.CursorStakeholderId.HasValue)
+        {
+            var cursorLastActivityAtUtc = request.CursorLastActivityAtUtc.Value;
+            var cursorStakeholderId = request.CursorStakeholderId.Value;
+            visible = visible.Where(row =>
+                row.activity.LastActivityAtUtc < cursorLastActivityAtUtc ||
+                (row.activity.LastActivityAtUtc == cursorLastActivityAtUtc &&
+                    row.stakeholder.Id.CompareTo(cursorStakeholderId) < 0));
+        }
+
         var items = await visible
             .OrderByDescending(row => row.activity.LastActivityAtUtc)
             .ThenByDescending(row => row.stakeholder.Id)
@@ -77,11 +86,15 @@ public sealed class ActiveUserAnalyticsReadModelRepository(AppReadDbContext dbCo
                         login.ActivityType == SecurityActivityType.InitialLogin)
                     .Select(login => (DateTimeOffset?)login.OccurredAtUtc)
                     .Max()))
-            .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
+            .Take(request.Limit + 1)
             .ToListAsync(cancellationToken);
-        return new ActiveUserListPage(
-            items, request.Page, request.PageSize, totalCount);
+        var hasMore = items.Count > request.Limit;
+        if (hasMore)
+        {
+            items.RemoveAt(items.Count - 1);
+        }
+
+        return new ActiveUserListPage(items, hasMore);
     }
 
     private static IQueryable<UserDailyActivity> ApplyTenant(

@@ -1,10 +1,4 @@
 namespace BackendProjectTemplate.Domain.Analytics.ReadModels;
 
-public sealed record ActiveUserListPage(
-    IReadOnlyList<ActiveUserListItem> Items,
-    int Page,
-    int PageSize,
-    int TotalCount)
-{
-    public int TotalPages => TotalCount == 0 ? 0 : (int)Math.Ceiling((double)TotalCount / PageSize);
-}
+/// <summary>One keyset page of active users, most recently active first. <see cref="HasMore"/> is true when a further page exists.</summary>
+public sealed record ActiveUserListPage(IReadOnlyList<ActiveUserListItem> Items, bool HasMore);

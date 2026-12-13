@@ -1,6 +1,5 @@
 using Asp.Versioning;
 using BackendProjectTemplate.Application.Analytics.Features;
-using BackendProjectTemplate.Domain.Analytics.ReadModels;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.WebAPI.Infrastructure;
 using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
@@ -21,8 +20,8 @@ public sealed class AdminAnalyticsUsersController(
     ListActiveUsersHandler activeUserHandler) : ControllerBase
 {
     [HttpGet("registrations")]
-    [ProducesResponseType<RegisteredUserListPage>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<RegisteredUserListPage>> Registrations(
+    [ProducesResponseType<ListRegisteredUsersResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ListRegisteredUsersResult>> Registrations(
         [FromQuery] RegistrationUserListRequest request,
         CancellationToken cancellationToken)
     {
@@ -34,13 +33,13 @@ public sealed class AdminAnalyticsUsersController(
 
         return Ok(await registrationHandler.HandleAsync(
             new RegistrationListQuery(
-                request.From, request.To, request.TenantId, request.Page, request.PageSize),
+                request.From, request.To, request.TenantId, request.Cursor, request.Limit),
             cancellationToken));
     }
 
     [HttpGet("active")]
-    [ProducesResponseType<ActiveUserListPage>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<ActiveUserListPage>> Active(
+    [ProducesResponseType<ListActiveUsersResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ListActiveUsersResult>> Active(
         [FromQuery] ActiveUserListRequest request,
         CancellationToken cancellationToken)
     {
@@ -52,7 +51,7 @@ public sealed class AdminAnalyticsUsersController(
 
         return Ok(await activeUserHandler.HandleAsync(
             new ActiveUserListQuery(
-                request.Date!.Value, request.TenantId, request.Page, request.PageSize),
+                request.Date!.Value, request.TenantId, request.Cursor, request.Limit),
             cancellationToken));
     }
 }

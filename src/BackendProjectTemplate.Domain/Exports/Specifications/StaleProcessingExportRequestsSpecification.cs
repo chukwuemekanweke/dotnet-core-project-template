@@ -11,6 +11,6 @@ public sealed class StaleProcessingExportRequestsSpecification : Specification<E
             export.ProcessingLeaseExpiresAtUtc <= utcNow && export.RequestExpiresAtUtc > utcNow);
         ApplyOrderBy(export => export.ProcessingLeaseExpiresAtUtc!);
         ApplyThenBy(export => export.Id);
-        ApplyPaging(0, batchSize);
+        ApplyLimit(batchSize);
     }
 }

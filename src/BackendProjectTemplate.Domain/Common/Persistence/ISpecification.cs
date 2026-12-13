@@ -10,7 +10,6 @@ public interface ISpecification<TEntity>
     Expression<Func<TEntity, object>>? ThenBy { get; }
     Expression<Func<TEntity, object>>? OrderByDescending { get; }
     Expression<Func<TEntity, object>>? ThenByDescending { get; }
-    int? Skip { get; }
     int? Take { get; }
     bool AsNoTracking { get; }
 }

@@ -257,7 +257,7 @@ public sealed class WhenCompletingPasskeyCeremonies_Should : WebApiIntegrationTe
 
     private sealed class FirstCountrySpecification : Specification<Country>
     {
-        public FirstCountrySpecification() => ApplyPaging(0, 1);
+        public FirstCountrySpecification() => ApplyLimit(1);
     }
 
     private sealed class MockPasskeyState

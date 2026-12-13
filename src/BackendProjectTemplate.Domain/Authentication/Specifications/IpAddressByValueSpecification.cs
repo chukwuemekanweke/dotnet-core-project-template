@@ -9,7 +9,7 @@ public sealed class IpAddressByValueSpecification : Specification<IpAddress>
     {
         Where(ipAddress => ipAddress.Value == value);
         AddInclude(ipAddress => ipAddress.Locations);
-        ApplyPaging(0, 1);
+        ApplyLimit(1);
         EnableTracking();
     }
 }

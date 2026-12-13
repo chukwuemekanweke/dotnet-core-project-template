@@ -60,7 +60,9 @@ authorization grant. Authorization runs before controller/application cache acce
 
 Only aggregate endpoints are cached through `IJsonCache`. Keys include endpoint, effective dates, interval
 when applicable, tenant or global scope, and UTC. Registration TTL is two minutes, active-user TTL one
-minute, cache failure falls back to PostgreSQL, and lists are not cached.
+minute, cache failure falls back to PostgreSQL, and lists are not cached. Lists are keyset cursor/limit
+paginated without totals: registrations by `(Stakeholder.CreatedAtUtc, Id)`, active users by
+`(LastActivityAtUtc, StakeholderId)`, both descending.
 
 ## Persistence
 

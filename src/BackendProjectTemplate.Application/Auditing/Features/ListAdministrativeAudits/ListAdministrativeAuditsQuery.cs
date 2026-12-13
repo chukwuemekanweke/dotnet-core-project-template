@@ -4,5 +4,5 @@ namespace BackendProjectTemplate.Application.Auditing.Features.ListAdministrativ
 
 public sealed record ListAdministrativeAuditsQuery(
     AdministrativeAuditFilter Filter,
-    int Page,
-    int PageSize);
+    string? Cursor,
+    int Limit);

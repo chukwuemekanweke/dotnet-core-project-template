@@ -4,5 +4,5 @@ public sealed record RegistrationListQuery(
     DateOnly? From,
     DateOnly? To,
     Guid? TenantId,
-    int Page,
-    int PageSize);
+    string? Cursor,
+    int Limit);
