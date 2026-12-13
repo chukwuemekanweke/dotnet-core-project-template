@@ -214,7 +214,7 @@ public sealed class WhenSigningUpWithGoogleIdentity_Should(ContainersFixture fix
     {
         public FirstCountrySpecification()
         {
-            ApplyPaging(0, 1);
+            ApplyLimit(1);
         }
     }
 

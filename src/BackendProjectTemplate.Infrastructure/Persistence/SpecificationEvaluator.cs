@@ -42,11 +42,6 @@ public static class SpecificationEvaluator
             query = orderedQuery;
         }
 
-        if (specification.Skip.HasValue)
-        {
-            query = query.Skip(specification.Skip.Value);
-        }
-
         if (specification.Take.HasValue)
         {
             query = query.Take(specification.Take.Value);

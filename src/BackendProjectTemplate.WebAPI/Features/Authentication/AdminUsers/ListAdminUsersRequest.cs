@@ -1,3 +1,5 @@
+using BackendProjectTemplate.Application.Common.Pagination;
+
 namespace BackendProjectTemplate.WebAPI.Features.Authentication.AdminUsers;
 
 public sealed record ListAdminUsersRequest(
@@ -5,5 +7,5 @@ public sealed record ListAdminUsersRequest(
     string? Role = null,
     bool? IsLocked = null,
     Guid? TenantId = null,
-    int Page = 1,
-    int PageSize = 25);
+    string? Cursor = null,
+    int Limit = CursorPagination.DefaultLimit);

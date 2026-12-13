@@ -217,6 +217,6 @@ public abstract class AvatarUploadIntegrationTestBase : IAsyncLifetime
 
     private sealed class FirstCountrySpecification : Specification<Country>
     {
-        public FirstCountrySpecification() => ApplyPaging(0, 1);
+        public FirstCountrySpecification() => ApplyLimit(1);
     }
 }

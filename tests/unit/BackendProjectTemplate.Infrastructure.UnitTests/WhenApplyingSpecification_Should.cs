@@ -39,7 +39,7 @@ public sealed class WhenApplyingSpecification_Should
         {
             Where(user => user.Email != null && user.Email.Contains("@example.com"));
             ApplyOrderByDescending(user => user.Email!);
-            ApplyPaging(0, 2);
+            ApplyLimit(2);
         }
     }
 }

@@ -19,10 +19,17 @@ public sealed class AdministrativeAuditReadModelRepository(AppReadDbContext dbCo
         CancellationToken cancellationToken)
     {
         var audits = ApplyFilter(dbContext.AdministrativeAudits.AsNoTracking(), request.Filter);
-        var totalCount = await audits.CountAsync(cancellationToken);
+        if (request.CursorOccurredAtUtc.HasValue && request.CursorId.HasValue)
+        {
+            var cursorOccurredAtUtc = request.CursorOccurredAtUtc.Value;
+            var cursorId = request.CursorId.Value;
+            audits = audits.Where(audit =>
+                audit.OccurredAtUtc < cursorOccurredAtUtc ||
+                (audit.OccurredAtUtc == cursorOccurredAtUtc && audit.Id.CompareTo(cursorId) < 0));
+        }
+
         var rows = await Order(audits)
-            .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
+            .Take(request.Limit + 1)
             .Select(audit => new
             {
                 audit.Id,
@@ -42,6 +49,11 @@ public sealed class AdministrativeAuditReadModelRepository(AppReadDbContext dbCo
                 audit.Changes
             })
             .ToListAsync(cancellationToken);
+        var hasMore = rows.Count > request.Limit;
+        if (hasMore)
+        {
+            rows.RemoveAt(rows.Count - 1);
+        }
 
         var items = rows
             .Select(row => new AdministrativeAuditListItem(
@@ -57,7 +69,7 @@ public sealed class AdministrativeAuditReadModelRepository(AppReadDbContext dbCo
                 row.FlowId,
                 ParseChanges(row.Changes)))
             .ToList();
-        return new AdministrativeAuditListPage(items, request.Page, request.PageSize, totalCount);
+        return new AdministrativeAuditListPage(items, hasMore);
     }
 
     public async Task<IReadOnlyList<AdministrativeAuditExportRow>> ListForExportAsync(

@@ -1,4 +1,4 @@
-using BackendProjectTemplate.Application.FinancialDocuments.Reading;
+using BackendProjectTemplate.Application.Common.Pagination;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.WebAPI.Features.Subscriptions;
@@ -12,14 +12,23 @@ public static class FinancialDocumentRequestRules
     public const int MaxNumberLength = 50;
     public const int MaxCustomerLength = 200;
 
-    public static void Paging<T>(AbstractValidator<T> validator, Func<T, int> page, Func<T, int> pageSize)
+    /// <summary>
+    /// <c>Limit</c> is 1..<see cref="CursorPagination.MaxLimit"/>; <c>Cursor</c> must be blank or a cursor issued for the
+    /// request's effective sort (<paramref name="isValidForSort"/>), so changing the sort mid-pagination is a 400.
+    /// </summary>
+    public static void Paging<T>(
+        AbstractValidator<T> validator,
+        Func<T, int> limit,
+        Func<T, string?> cursor,
+        Func<T, string?, bool> isValidForSort)
     {
-        validator.RuleFor(request => page(request))
-            .InclusiveBetween(1, FinancialDocumentPaging.MaxPage)
-            .OverridePropertyName("Page");
-        validator.RuleFor(request => pageSize(request))
-            .InclusiveBetween(1, FinancialDocumentPaging.MaxPageSize)
-            .OverridePropertyName("PageSize");
+        validator.RuleFor(request => limit(request))
+            .InclusiveBetween(1, CursorPagination.MaxLimit)
+            .OverridePropertyName("Limit");
+        validator.RuleFor(request => cursor(request))
+            .Must((request, value) => isValidForSort(request, value))
+            .WithMessage("Cursor is invalid or was issued for a different sort.")
+            .OverridePropertyName("Cursor");
     }
 
     public static void DateRange<T>(

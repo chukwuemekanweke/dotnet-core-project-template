@@ -26,12 +26,16 @@ public sealed class When_ValidatingAdministrativeAnalyticsEndpoints_Should
             "Quarter",
             Guid.Empty))).IsValid.ShouldBeFalse();
         (await registrationList.ValidateAsync(new RegistrationUserListRequest(
-            Page: 0,
-            PageSize: 101))).IsValid.ShouldBeFalse();
+            Cursor: "not-a-cursor",
+            Limit: 101))).IsValid.ShouldBeFalse();
+        (await registrationList.ValidateAsync(new RegistrationUserListRequest(
+            Limit: 0))).IsValid.ShouldBeFalse();
         (await activeList.ValidateAsync(new ActiveUserListRequest(
             new DateOnly(2026, 11, 21),
-            Page: 1,
-            PageSize: 20))).IsValid.ShouldBeFalse();
+            Limit: 20))).IsValid.ShouldBeFalse();
+        (await activeList.ValidateAsync(new ActiveUserListRequest(
+            new DateOnly(2026, 11, 20),
+            Cursor: "not-a-cursor"))).IsValid.ShouldBeFalse();
     }
 
     [Theory]

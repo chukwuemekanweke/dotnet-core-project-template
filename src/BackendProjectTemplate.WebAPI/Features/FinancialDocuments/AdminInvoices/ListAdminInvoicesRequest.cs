@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Application.Common.Pagination;
 namespace BackendProjectTemplate.WebAPI.Features.FinancialDocuments.AdminInvoices;
 
 /// <summary>
@@ -23,5 +24,5 @@ public sealed record ListAdminInvoicesRequest(
     DateTimeOffset? PaidToUtc = null,
     string? SortBy = null,
     string? SortDirection = null,
-    int Page = 1,
-    int PageSize = 20);
+    string? Cursor = null,
+    int Limit = CursorPagination.DefaultLimit);

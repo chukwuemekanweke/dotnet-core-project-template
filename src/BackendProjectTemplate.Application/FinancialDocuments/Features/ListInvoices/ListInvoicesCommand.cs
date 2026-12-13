@@ -10,5 +10,5 @@ public sealed record ListInvoicesCommand(
     InvoiceDisplayStatus? Status,
     DateTimeOffset? IssuedFromUtc,
     DateTimeOffset? IssuedToUtc,
-    int Page,
-    int PageSize);
+    string? Cursor,
+    int Limit);

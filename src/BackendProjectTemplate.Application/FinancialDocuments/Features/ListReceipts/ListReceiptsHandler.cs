@@ -11,20 +11,22 @@ public sealed class ListReceiptsHandler(IFinancialDocumentReadModelRepository re
             ?? throw new InvalidOperationException("Authenticated tenant id is required.");
         var stakeholderId = command.ActorContext.StakeholderId
             ?? throw new InvalidOperationException("Authenticated stakeholder id is required.");
+        const ReceiptSortField sortBy = ReceiptSortField.IssuedAt;
+        const FinancialDocumentSortDirection direction = FinancialDocumentSortDirection.Descending;
         var page = await readModelRepository.ListReceiptsAsync(
             new ReceiptListRequest(
                 FinancialDocumentAccessScope.ForCustomer(tenantId, stakeholderId, command.BillingAccountOwnerType),
-                command.Page,
-                command.PageSize,
+                command.Limit,
+                FinancialDocumentCursor.Decode(command.Cursor, sortBy, direction),
+                sortBy,
+                direction,
                 Source: command.Source,
                 IssuedFromUtc: command.IssuedFromUtc?.ToUniversalTime(),
                 IssuedToUtc: command.IssuedToUtc?.ToUniversalTime()),
             cancellationToken);
         return new ListReceiptsResponse(
             page.Items.Select(ToResponse).ToArray(),
-            command.Page,
-            command.PageSize,
-            page.TotalCount);
+            page.Next is null ? null : FinancialDocumentCursor.Encode(sortBy, direction, page.Next));
     }
 
     internal static ReceiptSummaryResponse ToResponse(ReceiptListItemReadModel item) =>

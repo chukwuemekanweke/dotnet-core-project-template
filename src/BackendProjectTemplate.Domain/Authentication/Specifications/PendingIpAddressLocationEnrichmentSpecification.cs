@@ -12,7 +12,7 @@ public sealed class PendingIpAddressLocationEnrichmentSpecification : Specificat
             ipAddress.LocationLookupTimestampUtc < staleThresholdUtc);
         AddInclude(ipAddress => ipAddress.Locations);
         ApplyOrderBy(ipAddress => ipAddress.CreatedAtUtc);
-        ApplyPaging(0, batchSize);
+        ApplyLimit(batchSize);
         EnableTracking();
     }
 }

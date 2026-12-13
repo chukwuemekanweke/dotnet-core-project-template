@@ -176,6 +176,6 @@ public sealed class When_UpdatingProfile_WithAuthenticatedStakeholder_Should(Con
 
     private sealed class FirstCountrySpecification : Specification<Country>
     {
-        public FirstCountrySpecification() => ApplyPaging(0, 1);
+        public FirstCountrySpecification() => ApplyLimit(1);
     }
 }

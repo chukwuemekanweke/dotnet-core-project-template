@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Application.Auditing.Features.ListAdministrativeAudits;
 using BackendProjectTemplate.Application.Subscriptions.Administration;
 using BackendProjectTemplate.Domain.Auditing;
 using BackendProjectTemplate.Domain.Auditing.ReadModels;
@@ -95,8 +96,9 @@ public sealed class When_ListingAdministrativeAuditLogs_Should(ContainersFixture
             preferences.StatusCode.ShouldBe(HttpStatusCode.NoContent, await preferences.Content.ReadAsStringAsync());
         }
 
-        var all = await ListAsync($"actorUserId={AdminUserId}&pageSize=100");
-        all.TotalCount.ShouldBe(5);
+        var all = await ListAsync($"actorUserId={AdminUserId}&limit=100");
+        all.Items.Count.ShouldBe(5);
+        all.NextCursor.ShouldBeNull();
         all.Items.Select(item => item.Action).ShouldBe(
         [
             AdministrativeAuditActions.Subscriptions.Cancelled,
@@ -112,10 +114,35 @@ public sealed class When_ListingAdministrativeAuditLogs_Should(ContainersFixture
             item.ActorTenantId == AdminTenantId);
         all.Items.Select(item => item.CorrelationId).Distinct().Count().ShouldBe(5);
 
-        var page = await ListAsync($"actorUserId={AdminUserId}&page=2&pageSize=2");
-        page.TotalCount.ShouldBe(5);
-        page.Page.ShouldBe(2);
-        page.Items.Select(item => item.Id).ShouldBe(all.Items.Skip(2).Take(2).Select(item => item.Id));
+        // Walking the cursor two at a time visits every record exactly once, in the same order.
+        var walked = new List<Guid>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var cursorQuery = cursor is null ? string.Empty : $"&cursor={Uri.EscapeDataString(cursor)}";
+            var page = await ListAsync($"actorUserId={AdminUserId}&limit=2{cursorQuery}");
+            page.Items.Count.ShouldBeLessThanOrEqualTo(2);
+            walked.AddRange(page.Items.Select(item => item.Id));
+            cursor = page.NextCursor;
+            pages++;
+        }
+        while (cursor is not null);
+        pages.ShouldBe(3);
+        walked.ShouldBe(all.Items.Select(item => item.Id));
+
+        using (var invalidCursor = await Client.GetAsync($"{EndpointUrl.AdminAuditLogs.V1}?cursor=not-a-cursor"))
+        {
+            invalidCursor.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+
+        using (var body = await Client.GetAsync($"{EndpointUrl.AdminAuditLogs.V1}?actorUserId={AdminUserId}&limit=1"))
+        {
+            var json = JsonDocument.Parse(await body.Content.ReadAsStringAsync()).RootElement;
+            json.TryGetProperty("nextCursor", out _).ShouldBeTrue();
+            json.TryGetProperty("totalCount", out _).ShouldBeFalse();
+            json.TryGetProperty("page", out _).ShouldBeFalse();
+        }
 
         // Actor tenant and target tenant differ: the allocation affects the customer's tenant.
         var allocated = all.Items.Single(item => item.Action == AdministrativeAuditActions.Subscriptions.Allocated);
@@ -144,9 +171,9 @@ public sealed class When_ListingAdministrativeAuditLogs_Should(ContainersFixture
 
         (await ListAsync($"actorUserId={AdminUserId}&action={AdministrativeAuditActions.Subscriptions.Allocated}"))
             .Items.Single().Id.ShouldBe(allocated.Id);
-        (await ListAsync($"actorUserId={AdminUserId}&tenantId={TargetTenantId}")).TotalCount.ShouldBe(2);
+        (await ListAsync($"actorUserId={AdminUserId}&tenantId={TargetTenantId}")).Items.Count.ShouldBe(2);
         (await ListAsync($"actorUserId={AdminUserId}&tenantId={ForeignTenantId}")).Items.ShouldBeEmpty();
-        (await ListAsync($"targetType={AdministrativeAuditTargetTypes.SubscriptionPlan}&targetId={plan.Id}")).TotalCount.ShouldBe(3);
+        (await ListAsync($"targetType={AdministrativeAuditTargetTypes.SubscriptionPlan}&targetId={plan.Id}")).Items.Count.ShouldBe(3);
         (await ListAsync($"correlationId={Uri.EscapeDataString(allocated.CorrelationId)}")).Items.Single().Id.ShouldBe(allocated.Id);
         (await ListAsync($"actorUserId={AdminUserId}&search=audit%20orig")).Items.Single().Action
             .ShouldBe(AdministrativeAuditActions.SubscriptionPlans.Created);
@@ -159,12 +186,12 @@ public sealed class When_ListingAdministrativeAuditLogs_Should(ContainersFixture
         (await ListAsync($"actorUserId={AdminUserId}&tenantId={TargetTenantId}&action={AdministrativeAuditActions.Subscriptions.Cancelled}&search=terminated"))
             .Items.Single().Id.ShouldBe(cancelledRecord.Id);
 
-        using (var invalid = await Client.GetAsync($"{EndpointUrl.AdminAuditLogs.V1}?action=users.deleted&pageSize=500"))
+        using (var invalid = await Client.GetAsync($"{EndpointUrl.AdminAuditLogs.V1}?action=users.deleted&limit=500"))
         {
             invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
             var problem = await invalid.Content.ReadAsStringAsync();
             problem.ShouldContain("Action");
-            problem.ShouldContain("PageSize");
+            problem.ShouldContain("Limit");
         }
 
         using (var raw = await Client.GetAsync($"{EndpointUrl.AdminAuditLogs.V1}?actorUserId={AdminUserId}&pageSize=100"))
@@ -198,10 +225,10 @@ public sealed class When_ListingAdministrativeAuditLogs_Should(ContainersFixture
         revoked.StatusCode.ShouldBeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
     }
 
-    private async Task<AdministrativeAuditListPage> ListAsync(string query)
+    private async Task<ListAdministrativeAuditsResult> ListAsync(string query)
     {
         using var response = await Client.GetAsync($"{EndpointUrl.AdminAuditLogs.V1}?{query}");
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
-        return (await response.Content.ReadFromJsonAsync<AdministrativeAuditListPage>())!;
+        return (await response.Content.ReadFromJsonAsync<ListAdministrativeAuditsResult>())!;
     }
 }

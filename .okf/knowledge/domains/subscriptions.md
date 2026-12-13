@@ -293,7 +293,8 @@ so handlers remain complete vertical slices rather than pass-through wrappers ar
 
 User-facing plan listing is anonymous (the host still resolves `X-Tenant-Id`) and exposes only active plans
 with their per-interval `prices`, description and features. Provider discovery, purchase, purchase-status lookup, current-subscription lookup,
-scheduled cancellation and paginated billing history require the active-session policy and derive
+scheduled cancellation and cursor-paginated billing history (keyset on `CreatedAtUtc`, `PaymentTransactionId`)
+require the active-session policy and derive
 tenant/stakeholder identity from the authenticated actor. Provider discovery is scoped to the selected active
 plan's currency, the actor's active country/currency mapping, enabled subscription configurations and active
 providers; recurring capability is reported separately from initial-payment eligibility. Purchase status joins

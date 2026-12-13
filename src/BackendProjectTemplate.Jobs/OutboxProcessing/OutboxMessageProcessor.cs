@@ -116,7 +116,7 @@ public sealed class OutboxMessageProcessor(
             Where(message => message.SentAtUtc == null && message.AvailableAtUtc <= utcNow);
             ApplyOrderBy(message => message.AvailableAtUtc);
             ApplyThenBy(message => message.EnqueuedAtUtc);
-            ApplyPaging(0, batchSize);
+            ApplyLimit(batchSize);
             EnableTracking();
         }
     }
@@ -128,7 +128,7 @@ public sealed class OutboxMessageProcessor(
             Where(message => message.SentAtUtc == null);
             ApplyOrderBy(message => message.AvailableAtUtc);
             ApplyThenBy(message => message.EnqueuedAtUtc);
-            ApplyPaging(0, 1);
+            ApplyLimit(1);
         }
     }
 }

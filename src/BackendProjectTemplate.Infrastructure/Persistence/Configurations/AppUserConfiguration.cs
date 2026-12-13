@@ -21,5 +21,6 @@ public sealed class AppUserConfiguration : IEntityTypeConfiguration<AppUser>
             .HasFilter("\"NormalizedUserName\" IS NOT NULL AND \"IsDeleted\" = FALSE");
 
         builder.HasIndex(user => user.IsAdministrativelyLocked);
+        builder.HasIndex(user => new { user.CreatedAtUtc, user.Id });
     }
 }

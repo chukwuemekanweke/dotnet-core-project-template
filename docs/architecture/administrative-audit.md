@@ -162,9 +162,10 @@ Permission `audit.read`.
 | `tenantId` | Affected (target) tenant; excludes global records |
 | `correlationId` | Request correlation id |
 | `fromUtc` / `toUtc` | Inclusive start / exclusive end; `toUtc` must be later than `fromUtc` |
-| `page` / `pageSize` | Defaults 1 / 20; `pageSize` at most 100 |
+| `cursor` / `limit` | `cursor` is the previous page's `nextCursor`; `limit` defaults to 20, at most 100 |
 
-Results are ordered by `occurredAtUtc` descending, then `id` descending.
+Results are ordered by `occurredAtUtc` descending, then `id` descending. `nextCursor` is `null` on the last page; an
+invalid cursor returns 400. There is no total count.
 
 ```json
 {
@@ -183,9 +184,7 @@ Results are ordered by `occurredAtUtc` descending, then `id` descending.
       "changes": { "isAdministrativelyLocked": { "previous": false, "current": true } }
     }
   ],
-  "page": 1,
-  "pageSize": 20,
-  "totalCount": 1
+  "nextCursor": "eyJ..."
 }
 ```
 

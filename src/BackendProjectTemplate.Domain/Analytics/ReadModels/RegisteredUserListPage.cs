@@ -1,10 +1,4 @@
 namespace BackendProjectTemplate.Domain.Analytics.ReadModels;
 
-public sealed record RegisteredUserListPage(
-    IReadOnlyList<RegisteredUserListItem> Items,
-    int Page,
-    int PageSize,
-    int TotalCount)
-{
-    public int TotalPages => TotalCount == 0 ? 0 : (int)Math.Ceiling((double)TotalCount / PageSize);
-}
+/// <summary>One keyset page of registrations, newest first. <see cref="HasMore"/> is true when a further page exists.</summary>
+public sealed record RegisteredUserListPage(IReadOnlyList<RegisteredUserListItem> Items, bool HasMore);

@@ -13,8 +13,8 @@ public sealed class ListAdminReceiptsHandler(IFinancialDocumentReadModelReposito
         var page = await readModelRepository.ListReceiptsAsync(
             new ReceiptListRequest(
                 FinancialDocumentAccessScope.Administrative,
-                command.Page,
-                command.PageSize,
+                command.Limit,
+                FinancialDocumentCursor.Decode(command.Cursor, command.SortBy, command.SortDirection),
                 command.SortBy,
                 command.SortDirection,
                 command.Number,
@@ -31,9 +31,7 @@ public sealed class ListAdminReceiptsHandler(IFinancialDocumentReadModelReposito
             cancellationToken);
         return new ListAdminReceiptsResponse(
             page.Items.Select(ToResponse).ToArray(),
-            command.Page,
-            command.PageSize,
-            page.TotalCount);
+            page.Next is null ? null : FinancialDocumentCursor.Encode(command.SortBy, command.SortDirection, page.Next));
     }
 
     internal static AdminReceiptSummaryResponse ToResponse(ReceiptListItemReadModel item) =>

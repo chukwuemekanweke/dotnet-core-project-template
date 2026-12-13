@@ -184,6 +184,6 @@ public sealed class When_GettingProfile_WithAuthenticatedStakeholder_Should(Cont
 
     private sealed class FirstCountrySpecification : Specification<Country>
     {
-        public FirstCountrySpecification() => ApplyPaging(0, 1);
+        public FirstCountrySpecification() => ApplyLimit(1);
     }
 }

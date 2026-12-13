@@ -152,7 +152,7 @@ evaluates its own permission policy, tenant rules and step-up MFA, and a `403` f
 ## Administrative user management
 
 `GET /api/v1/admin/users` provides server-side search, role/account-lock/tenant filters, deterministic
-ordering, offset pagination, total count, and explicit safe projections. `GET /api/v1/admin/users/{id}`
+ordering, cursor pagination (`cursor`/`limit`, `nextCursor`), and explicit safe projections. `GET /api/v1/admin/users/{id}`
 returns the bounded Identity, stakeholder, latest KYC, active-session, latest-login, and current
 stakeholder-subscription summaries. `GET /api/v1/admin/users/{id}/roles` returns current server-side
 Identity membership. These reads require `users.read`; they never return password/token hashes,

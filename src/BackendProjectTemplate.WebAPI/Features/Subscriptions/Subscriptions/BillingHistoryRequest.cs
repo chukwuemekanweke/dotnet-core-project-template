@@ -1,6 +1,8 @@
+using BackendProjectTemplate.Application.Common.Pagination;
+
 namespace BackendProjectTemplate.WebAPI.Features.Subscriptions.Subscriptions;
 
 public sealed record BillingHistoryRequest(
     string BillingAccountOwnerType,
-    int Page = 1,
-    int PageSize = 20);
+    string? Cursor = null,
+    int Limit = CursorPagination.DefaultLimit);
