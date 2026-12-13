@@ -75,7 +75,8 @@ public sealed class WhenSendingEmailNotificationWithMissingReplacementKey_Should
             hostEnvironment,
             options,
             unitOfWork,
-            timeProvider);
+            timeProvider,
+            Substitute.For<IExportNotificationValidator>());
 
         var exception = await Should.ThrowAsync<NotificationConfigurationException>(() =>
             sut.SendAsync(command, CancellationToken.None));

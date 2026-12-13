@@ -22,6 +22,7 @@ public static class ServiceCollectionExtensions
 
         services.Configure<EmailNotificationsOptions>(configuration.GetSection(EmailNotificationsOptions.SectionName));
         services.AddScoped<IEmailNotificationService, EmailNotificationDispatcher>();
+        services.AddScoped<IExportNotificationValidator, ExportNotificationValidator>();
         services.AddScoped<IEmailTransportProvider, MailtrapEmailTransportProvider>();
 
         return services;

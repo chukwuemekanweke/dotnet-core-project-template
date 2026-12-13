@@ -12,5 +12,5 @@ public sealed record GetExportResult(
     long? RecordCount,
     DateTimeOffset RequestedAtUtc,
     DateTimeOffset? CompletedAtUtc,
-    DateTimeOffset ExpiresAtUtc,
+    DateTimeOffset? ExpiresAtUtc,
     string? FailureCode);

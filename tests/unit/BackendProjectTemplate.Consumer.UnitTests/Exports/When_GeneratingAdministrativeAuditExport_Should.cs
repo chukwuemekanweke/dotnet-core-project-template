@@ -23,13 +23,19 @@ public sealed class When_GeneratingAdministrativeAuditExport_Should
             .Returns(_ => Task.FromResult(batches.Dequeue()));
         var generator = new AdministrativeAuditExportGenerator(
             repository,
-            Options.Create(new ExportOptions { GenerationBatchSize = 10_000 }));
-        var export = ExportRequest.CreateAdministrativeAudit(
+            Options.Create(new ExportOptions
+            {
+                GenerationBatchSize = 10_000,
+                MaximumTemporaryFileSizeBytes = 104_857_600
+            }));
+        var export = ExportRequest.Create(
+            ExportType.AdministrativeAudit,
             Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
             "admin@example.com",
-            new AdministrativeAuditExportParameters(null, null, null, null, null, null, null, null, null,
-                occurredAtUtc, new Guid("ffffffff-ffff-ffff-ffff-ffffffffffff")),
-            occurredAtUtc, occurredAtUtc.AddDays(7));
+            ExportParametersSerializer.Serialize(new AdministrativeAuditExportParameters(
+                null, null, null, null, null, null, null, null, null,
+                occurredAtUtc, new Guid("ffffffff-ffff-ffff-ffff-ffffffffffff"))),
+            occurredAtUtc, occurredAtUtc.AddHours(1));
         await using var output = new MemoryStream();
 
         var result = await generator.GenerateAsync(export, output, CancellationToken.None);

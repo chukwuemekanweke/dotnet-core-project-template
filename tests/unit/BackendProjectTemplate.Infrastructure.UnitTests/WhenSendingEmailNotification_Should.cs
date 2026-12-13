@@ -109,7 +109,8 @@ public sealed class WhenSendingEmailNotification_Should
             hostEnvironment,
             options,
             unitOfWork,
-            timeProvider);
+            timeProvider,
+            Substitute.For<IExportNotificationValidator>());
 
         var result = await sut.SendAsync(command, CancellationToken.None);
 

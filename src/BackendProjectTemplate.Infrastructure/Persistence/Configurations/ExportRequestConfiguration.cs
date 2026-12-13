@@ -23,6 +23,7 @@ public sealed class ExportRequestConfiguration : IEntityTypeConfiguration<Export
         builder.HasIndex(export => new { export.RequestedByStakeholderId, export.IdempotencyKey })
             .IsUnique()
             .HasDatabaseName(ExportPersistenceConstraints.RequesterIdempotencyUniqueIndexName);
+        builder.HasIndex(export => new { export.Status, export.RequestExpiresAtUtc });
         builder.HasIndex(export => new { export.Status, export.ExpiresAtUtc });
         builder.HasIndex(export => new { export.Status, export.ProcessingLeaseExpiresAtUtc });
     }

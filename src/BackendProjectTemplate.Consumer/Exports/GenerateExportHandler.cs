@@ -1,8 +1,6 @@
 using BackendProjectTemplate.Contracts.Commands.Exports;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
-using BackendProjectTemplate.Domain.Authentication.Persistence;
 using BackendProjectTemplate.Domain.Common.Auditing;
-using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.Domain.Common.Formatting;
 using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Notifications;
@@ -11,7 +9,6 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Common.Storage;
 using BackendProjectTemplate.Domain.Exports;
 using BackendProjectTemplate.Domain.Exports.Entities;
-using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
 using Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions;
 using Microsoft.Extensions.Options;
@@ -22,9 +19,8 @@ namespace BackendProjectTemplate.Consumer.Exports;
 public sealed class GenerateExportHandler(
     IEnumerable<IExportGenerator> generators,
     IRepository<ExportRequest> exportRepository,
-    IRepository<Stakeholder> stakeholderRepository,
-    IAppUserRepository appUserRepository,
-    IUserPermissionService permissionService,
+    IRepository<ExportStorageAttempt> storageAttemptRepository,
+    ExportRequesterValidator requesterValidator,
     IObjectStorageService objectStorageService,
     ICommandSender commandSender,
     IOptions<ExportOptions> options,
@@ -39,7 +35,11 @@ public sealed class GenerateExportHandler(
         customTelemetryContext, currentActorAccessor, messageContext, messageInboxRepository,
         unitOfWork, timeProvider, logger)
 {
-    protected override async Task HandleAsyncInternal(GenerateExportCommand message, CancellationToken cancellationToken)
+    private readonly IUnitOfWork _unitOfWork = unitOfWork;
+
+    protected override async Task HandleAsyncInternal(
+        GenerateExportCommand message,
+        CancellationToken cancellationToken)
     {
         var export = await exportRepository.GetByIdAsync(message.ExportRequestId, cancellationToken);
         if (export is null || export.Status is ExportStatus.Completed or ExportStatus.Expired or ExportStatus.Failed)
@@ -48,11 +48,19 @@ public sealed class GenerateExportHandler(
         }
 
         var configuredOptions = options.Value;
-        configuredOptions.Validate();
+        var utcNow = Clock.GetUtcNow();
+        if (export.IsExpired(utcNow))
+        {
+            export.MarkExpired(utcNow);
+            exportRepository.Update(export);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
         Guid processingToken;
         try
         {
-            processingToken = export.Claim(Clock.GetUtcNow(), TimeSpan.FromMinutes(configuredOptions.ProcessingLeaseMinutes));
+            processingToken = export.Claim(utcNow, TimeSpan.FromMinutes(configuredOptions.ProcessingLeaseMinutes));
         }
         catch (InvalidOperationException) when (export.Status == ExportStatus.Processing)
         {
@@ -60,177 +68,268 @@ public sealed class GenerateExportHandler(
         }
 
         exportRepository.Update(export);
-        await UnitOfWork.SaveChangesAsync(cancellationToken);
-        CustomTelemetryContext.AddCustomEvent(
-            Observability.EventNames.Exports.GenerationStarted,
-            new Dictionary<string, string>
-            {
-                [Observability.PropertyNames.Exports.ExportType] = export.ExportType.ToString(),
-                [Observability.PropertyNames.Exports.Status] = ExportStatus.Processing.ToString()
-            });
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        Track(Observability.EventNames.Exports.GenerationStarted, export, ExportStatus.Processing);
 
-        if (!await IsRequesterStillAuthorizedAsync(export, cancellationToken))
+        var requester = await requesterValidator.ValidateAsync(export, null, cancellationToken);
+        if (!requester.IsValid)
         {
-            export.Fail(processingToken, "authorization_revoked", Clock.GetUtcNow());
-            exportRepository.Update(export);
-            await UnitOfWork.SaveChangesAsync(cancellationToken);
+            await FailCurrentAttemptAsync(
+                message.ExportRequestId,
+                processingToken,
+                requester.Status == ExportRequesterValidationStatus.UnsupportedExportType
+                    ? "unsupported_export_type"
+                    : "authorization_revoked",
+                cancellationToken);
             return;
+        }
+
+        if (!ExportDefinitions.TryGet(export.ExportType, out var definition))
+        {
+            await FailCurrentAttemptAsync(message.ExportRequestId, processingToken, "unsupported_export_type", cancellationToken);
+            throw new CannotProcessMessageNonTransientException($"Export type '{export.ExportType}' is not supported.");
         }
 
         var generator = generators.SingleOrDefault(candidate => candidate.ExportType == export.ExportType);
         if (generator is null)
         {
-            export.Fail(processingToken, "unsupported_export_type", Clock.GetUtcNow());
-            exportRepository.Update(export);
-            await UnitOfWork.SaveChangesAsync(cancellationToken);
+            await FailCurrentAttemptAsync(message.ExportRequestId, processingToken, "unsupported_export_type", cancellationToken);
             throw new CannotProcessMessageNonTransientException($"No export generator is registered for '{export.ExportType}'.");
         }
-        var tempPath = Path.Combine(Path.GetTempPath(), $"export-{export.Id:N}-{processingToken:N}.tmp");
-        string? objectKey = null;
-        string? providerKey = null;
+
+        var tempDirectory = Path.Combine(Path.GetTempPath(), "backend-project-template", "exports");
+        Directory.CreateDirectory(tempDirectory);
+        var tempPath = Path.Combine(tempDirectory, $"export-{export.Id:N}-{processingToken:N}.tmp");
+        using var processingTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        processingTimeout.CancelAfter(TimeSpan.FromMinutes(configuredOptions.ProcessingTimeoutMinutes));
+
         try
         {
-            ExportGenerationResult generated;
-            await using (var tempFile = new FileStream(
-                tempPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 64 * 1024,
-                FileOptions.Asynchronous | FileOptions.SequentialScan))
-            {
-                generated = await generator.GenerateAsync(export, tempFile, cancellationToken);
-                await tempFile.FlushAsync(cancellationToken);
-                tempFile.Position = 0;
-                objectKey = $"exports/administrative-audit/{export.Id:N}/{processingToken:N}{generated.FileExtension}";
-                providerKey = await objectStorageService.GetActiveProviderKeyAsync(cancellationToken);
-                await objectStorageService.UploadPrivateAsync(
-                    new ObjectStorageUploadRequest(objectKey, tempFile, generated.ContentType),
-                    providerKey,
-                    cancellationToken);
-            }
-
-            var fileInfo = new FileInfo(tempPath);
-            var fileName = string.Create(
-                CultureInfo.InvariantCulture,
-                $"administrative-audit-{Clock.GetUtcNow():yyyyMMdd'T'HHmmss'Z'}{generated.FileExtension}");
-            export.Complete(
-                processingToken, objectKey, providerKey!, fileName, generated.ContentType,
-                fileInfo.Length, generated.RecordCount, Clock.GetUtcNow());
-            exportRepository.Update(export);
-
-            var stakeholder = await stakeholderRepository.GetByIdAsync(export.RequestedByStakeholderId, cancellationToken)
-                ?? throw new InvalidOperationException("The export stakeholder no longer exists.");
-            var notification = new SendNotificationCommand(
-                stakeholder.TenantId,
-                stakeholder.CountryId,
-                NotificationType.ExportReady,
-                NotificationMedium.Email,
-                new EmailNotificationContent(export.RecipientEmail, BuildNotificationContent(export, stakeholder)))
-            {
-                StakeholderId = stakeholder.Id,
-                Language = stakeholder.Language,
-                DeliverBeforeUtc = export.ExpiresAtUtc,
-                MessageId = NotificationMessageId.Derive(export.Id, NotificationType.ExportReady)
-            };
-            await commandSender.SendAsync(notification, cancellationToken);
-            await UnitOfWork.SaveChangesAsync(cancellationToken);
-            CustomTelemetryContext.AddCustomEvent(
-                Observability.EventNames.Exports.GenerationCompleted,
-                new Dictionary<string, string>
-                {
-                    [Observability.PropertyNames.Exports.ExportType] = export.ExportType.ToString(),
-                    [Observability.PropertyNames.Exports.Status] = ExportStatus.Completed.ToString(),
-                    [Observability.PropertyNames.Exports.RecordCount] = generated.RecordCount.ToString(CultureInfo.InvariantCulture),
-                    [Observability.PropertyNames.Exports.FileSize] = fileInfo.Length.ToString(CultureInfo.InvariantCulture)
-                });
+            await GenerateUploadAndCompleteAsync(
+                export,
+                processingToken,
+                definition,
+                generator,
+                requester,
+                configuredOptions,
+                tempPath,
+                processingTimeout.Token,
+                cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            await ReleaseCurrentAttemptAsync(message.ExportRequestId, processingToken, "generation_cancelled", CancellationToken.None);
             throw;
+        }
+        catch (OperationCanceledException exception) when (processingTimeout.IsCancellationRequested)
+        {
+            await ReleaseCurrentAttemptAsync(message.ExportRequestId, processingToken, "generation_timed_out", cancellationToken);
+            throw new TimeoutException("Export generation exceeded its configured processing timeout.", exception);
         }
         catch (ExportResourceLimitExceededException exception)
         {
-            UnitOfWork.DiscardChanges();
-            var current = await exportRepository.GetByIdAsync(message.ExportRequestId, cancellationToken);
-            if (current?.Status == ExportStatus.Processing && current.ProcessingToken == processingToken)
-            {
-                current.Fail(processingToken, "resource_limit_exceeded", Clock.GetUtcNow());
-                exportRepository.Update(current);
-                await UnitOfWork.SaveChangesAsync(cancellationToken);
-            }
-
+            await FailCurrentAttemptAsync(message.ExportRequestId, processingToken, "resource_limit_exceeded", cancellationToken);
             throw new CannotProcessMessageNonTransientException(exception.Message, exception);
         }
         catch
         {
-            CustomTelemetryContext.AddCustomEvent(
-                Observability.EventNames.Exports.GenerationFailed,
-                new Dictionary<string, string>
-                {
-                    [Observability.PropertyNames.Exports.ExportType] = export.ExportType.ToString(),
-                    [Observability.PropertyNames.Exports.Status] = ExportStatus.Pending.ToString(),
-                    [Observability.PropertyNames.Exports.FailureCategory] = "generation"
-                });
-            UnitOfWork.DiscardChanges();
+            Track(Observability.EventNames.Exports.GenerationFailed, export, ExportStatus.Pending, "generation");
+            _unitOfWork.DiscardChanges();
             var current = await exportRepository.GetByIdAsync(message.ExportRequestId, cancellationToken);
+            if (current?.Status == ExportStatus.Completed)
+            {
+                return;
+            }
+
             if (current?.Status == ExportStatus.Processing && current.ProcessingToken == processingToken)
             {
                 current.ReleaseForRetry(processingToken, "generation_failed");
                 exportRepository.Update(current);
-                await UnitOfWork.SaveChangesAsync(cancellationToken);
-            }
-
-            if (objectKey is not null)
-            {
-                await TryDeleteOrphanAsync(objectKey, cancellationToken);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
 
             throw;
         }
         finally
         {
-            try
-            {
-                File.Delete(tempPath);
-            }
-            catch (IOException exception)
-            {
-                logger.LogWarning(exception, "Could not remove an export temporary file.");
-            }
+            TryDeleteTemporaryFile(tempPath);
         }
     }
 
-    private async Task<bool> IsRequesterStillAuthorizedAsync(ExportRequest export, CancellationToken cancellationToken)
+    private async Task GenerateUploadAndCompleteAsync(
+        ExportRequest export,
+        Guid processingToken,
+        ExportDefinition definition,
+        IExportGenerator generator,
+        ExportRequesterValidationResult requester,
+        ExportOptions configuredOptions,
+        string tempPath,
+        CancellationToken processingTokenCancellation,
+        CancellationToken persistenceCancellation)
     {
-        if (!await permissionService.HasPermissionAsync(export.RequestedByUserId, ApplicationPermissions.Audit.Export, cancellationToken))
+        await using var tempFile = new FileStream(
+            tempPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 64 * 1024,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await using var limitedDestination = new MaximumLengthWriteStream(
+            tempFile,
+            configuredOptions.MaximumTemporaryFileSizeBytes);
+        var generated = await generator.GenerateAsync(export, limitedDestination, processingTokenCancellation);
+        await limitedDestination.FlushAsync(processingTokenCancellation);
+
+        var providerKey = await objectStorageService.GetActiveProviderKeyAsync(processingTokenCancellation);
+        var objectKey = $"exports/{definition.ObjectKeyPrefix}/{export.Id:N}/{processingToken:N}{generated.FileExtension}";
+        var attempt = ExportStorageAttempt.Create(
+            export.Id,
+            processingToken,
+            objectKey,
+            providerKey,
+            export.ProcessingLeaseExpiresAtUtc!.Value);
+        await storageAttemptRepository.AddAsync(attempt, persistenceCancellation);
+        await _unitOfWork.SaveChangesAsync(persistenceCancellation);
+
+        tempFile.Position = 0;
+        await objectStorageService.UploadPrivateAsync(
+            new ObjectStorageUploadRequest(objectKey, tempFile, generated.ContentType),
+            providerKey,
+            processingTokenCancellation);
+        attempt.MarkUploaded(Clock.GetUtcNow());
+        storageAttemptRepository.Update(attempt);
+        await _unitOfWork.SaveChangesAsync(persistenceCancellation);
+
+        var completedAtUtc = Clock.GetUtcNow();
+        if (completedAtUtc >= export.RequestExpiresAtUtc)
         {
-            return false;
+            export.MarkExpired(completedAtUtc);
+            exportRepository.Update(export);
+            await _unitOfWork.SaveChangesAsync(persistenceCancellation);
+            return;
         }
 
-        var user = await appUserRepository.GetByIdAsync(export.RequestedByUserId, cancellationToken);
-        return user is not null && !user.IsDeleted && !user.IsAdministrativelyLocked && user.EmailConfirmed &&
-            string.Equals(user.Email, export.RecipientEmail, StringComparison.OrdinalIgnoreCase);
+        var fileName = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{definition.FileNamePrefix}-{completedAtUtc:yyyyMMdd'T'HHmmss'Z'}{generated.FileExtension}");
+        export.Complete(
+            processingToken,
+            objectKey,
+            providerKey,
+            fileName,
+            generated.ContentType,
+            tempFile.Length,
+            generated.RecordCount,
+            completedAtUtc,
+            completedAtUtc.AddDays(configuredOptions.RetentionDays));
+        attempt.MarkCommitted(completedAtUtc);
+        exportRepository.Update(export);
+        storageAttemptRepository.Update(attempt);
+
+        var stakeholder = requester.Stakeholder!;
+        var notification = new SendNotificationCommand(
+            stakeholder.TenantId,
+            stakeholder.CountryId,
+            NotificationType.ExportReady,
+            NotificationMedium.Email,
+            new EmailNotificationContent(
+                export.RecipientEmail,
+                BuildNotificationContent(export, stakeholder.Language, stakeholder.FirstName, definition)))
+        {
+            StakeholderId = stakeholder.Id,
+            Language = stakeholder.Language,
+            DeliverBeforeUtc = export.ExpiresAtUtc,
+            MessageId = NotificationMessageId.Derive(export.Id, NotificationType.ExportReady)
+        };
+        await commandSender.SendAsync(notification, persistenceCancellation);
+        await _unitOfWork.SaveChangesAsync(persistenceCancellation);
+        TrackCompleted(export);
     }
 
-    private static Dictionary<string, string> BuildNotificationContent(ExportRequest export, Stakeholder stakeholder) =>
+    private async Task FailCurrentAttemptAsync(
+        Guid exportId,
+        Guid processingToken,
+        string failureCode,
+        CancellationToken cancellationToken)
+    {
+        _unitOfWork.DiscardChanges();
+        var current = await exportRepository.GetByIdAsync(exportId, cancellationToken);
+        if (current?.Status == ExportStatus.Processing && current.ProcessingToken == processingToken)
+        {
+            current.Fail(processingToken, failureCode, Clock.GetUtcNow());
+            exportRepository.Update(current);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    private async Task ReleaseCurrentAttemptAsync(
+        Guid exportId,
+        Guid processingToken,
+        string failureCode,
+        CancellationToken cancellationToken)
+    {
+        _unitOfWork.DiscardChanges();
+        var current = await exportRepository.GetByIdAsync(exportId, cancellationToken);
+        if (current?.Status == ExportStatus.Processing && current.ProcessingToken == processingToken)
+        {
+            current.ReleaseForRetry(processingToken, failureCode);
+            exportRepository.Update(current);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    private static Dictionary<string, string> BuildNotificationContent(
+        ExportRequest export,
+        string language,
+        string firstName,
+        ExportDefinition definition) =>
         new(StringComparer.Ordinal)
         {
             ["ExportId"] = export.Id.ToString("D"),
-            ["FirstName"] = stakeholder.FirstName,
-            ["ExportLabel"] = "Administrative Audit Logs",
+            ["FirstName"] = firstName,
+            ["ExportLabel"] = ExportDefinitions.GetLocalizedLabel(definition, language),
             ["FileName"] = export.FileName!,
-            ["FileFormat"] = "CSV",
-            ["RecordCount"] = export.RecordCount!.Value.ToString("N0", CultureInfo.InvariantCulture),
-            ["GeneratedAt"] = EmailValueFormatter.FormatDateTime(export.CompletedAtUtc!.Value, stakeholder.Language),
-            ["ExpiresAt"] = EmailValueFormatter.FormatDateTime(export.ExpiresAtUtc, stakeholder.Language)
+            ["FileFormat"] = definition.FileFormat,
+            ["RecordCount"] = export.RecordCount!.Value.ToString("N0", CultureInfo.GetCultureInfo(language)),
+            ["GeneratedAt"] = EmailValueFormatter.FormatDateTime(export.CompletedAtUtc!.Value, language),
+            ["ExpiresAt"] = EmailValueFormatter.FormatDateTime(export.ExpiresAtUtc!.Value, language)
         };
 
-    private async Task TryDeleteOrphanAsync(string objectKey, CancellationToken cancellationToken)
+    private void TryDeleteTemporaryFile(string tempPath)
     {
         try
         {
-            await objectStorageService.DeletePrivateObjectAsync(objectKey, cancellationToken);
+            File.Delete(tempPath);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (IOException exception)
         {
-            logger.LogError(exception, "Failed to remove an orphaned export object.");
+            logger.LogWarning(exception, "Could not remove an export temporary file.");
         }
     }
+
+    private void Track(
+        string eventName,
+        ExportRequest export,
+        ExportStatus status,
+        string? failureCategory = null)
+    {
+        var properties = new Dictionary<string, string>
+        {
+            [Observability.PropertyNames.Exports.ExportType] = export.ExportType.ToString(),
+            [Observability.PropertyNames.Exports.Status] = status.ToString()
+        };
+        if (failureCategory is not null)
+        {
+            properties[Observability.PropertyNames.Exports.FailureCategory] = failureCategory;
+        }
+
+        CustomTelemetryContext.AddCustomEvent(eventName, properties);
+    }
+
+    private void TrackCompleted(ExportRequest export) =>
+        CustomTelemetryContext.AddCustomEvent(
+            Observability.EventNames.Exports.GenerationCompleted,
+            new Dictionary<string, string>
+            {
+                [Observability.PropertyNames.Exports.ExportType] = export.ExportType.ToString(),
+                [Observability.PropertyNames.Exports.Status] = ExportStatus.Completed.ToString(),
+                [Observability.PropertyNames.Exports.RecordCount] = export.RecordCount!.Value.ToString(CultureInfo.InvariantCulture),
+                [Observability.PropertyNames.Exports.FileSize] = export.FileSizeInBytes!.Value.ToString(CultureInfo.InvariantCulture)
+            });
 }

@@ -84,6 +84,7 @@ public abstract class AppDbContextBase<TContext>(DbContextOptions<TContext> opti
     public DbSet<TenantFinancialDocumentSettings> TenantFinancialDocumentSettings => Set<TenantFinancialDocumentSettings>();
     public DbSet<FinancialDocumentReconciliationRequest> FinancialDocumentReconciliationRequests => Set<FinancialDocumentReconciliationRequest>();
     public DbSet<ExportRequest> ExportRequests => Set<ExportRequest>();
+    public DbSet<ExportStorageAttempt> ExportStorageAttempts => Set<ExportStorageAttempt>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

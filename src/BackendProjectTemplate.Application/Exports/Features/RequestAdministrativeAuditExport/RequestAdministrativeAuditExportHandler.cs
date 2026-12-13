@@ -17,10 +17,11 @@ public sealed class RequestAdministrativeAuditExportHandler(
     IRepository<Stakeholder> stakeholderRepository,
     IAppUserRepository appUserRepository,
     IRepository<ExportRequest> exportRepository,
+    ExportRequesterValidator requesterValidator,
     ICommandSender commandSender,
     IUnitOfWork unitOfWork,
     IOptions<ExportOptions> options,
-    TimeProvider timeProvider) : IRequestAdministrativeAuditExportHandler
+    TimeProvider timeProvider)
 {
     public async Task<RequestAdministrativeAuditExportResult> HandleAsync(
         RequestAdministrativeAuditExportCommand command,
@@ -42,7 +43,12 @@ public sealed class RequestAdministrativeAuditExportHandler(
             return new(RequestAdministrativeAuditExportStatus.RequesterUnavailable, null, null);
         }
         var user = await appUserRepository.GetByIdAsync(stakeholder.AppUserId, cancellationToken);
-        if (user is null || user.IsDeleted || user.IsAdministrativelyLocked || !user.EmailConfirmed || string.IsNullOrWhiteSpace(user.Email))
+        if (user is null || user.IsDeleted || user.IsAdministrativelyLocked)
+        {
+            return new(RequestAdministrativeAuditExportStatus.RequesterUnavailable, null, null);
+        }
+
+        if (!user.EmailConfirmed || string.IsNullOrWhiteSpace(user.Email))
         {
             return new(RequestAdministrativeAuditExportStatus.VerifiedEmailRequired, null, null);
         }
@@ -54,7 +60,6 @@ public sealed class RequestAdministrativeAuditExportHandler(
         }
 
         var configuredOptions = options.Value;
-        configuredOptions.Validate();
         var utcNow = timeProvider.GetUtcNow();
         var parameters = new AdministrativeAuditExportParameters(
             command.Filter.Search,
@@ -68,15 +73,20 @@ public sealed class RequestAdministrativeAuditExportHandler(
             command.Filter.ToUtc,
             utcNow,
             new Guid("ffffffff-ffff-ffff-ffff-ffffffffffff"));
-        var export = ExportRequest.CreateAdministrativeAudit(
+        var export = ExportRequest.Create(
+            ExportType.AdministrativeAudit,
             user.Id,
             stakeholder.Id,
             currentActor.TenantId,
             command.IdempotencyKey,
             user.Email,
-            parameters,
+            ExportParametersSerializer.Serialize(parameters),
             utcNow,
-            utcNow.AddDays(configuredOptions.RetentionDays));
+            utcNow.AddMinutes(configuredOptions.RequestExpirationMinutes));
+        if (!(await requesterValidator.ValidateAsync(export, stakeholder.Id, cancellationToken)).IsValid)
+        {
+            return new(RequestAdministrativeAuditExportStatus.RequesterUnavailable, null, null);
+        }
 
         await exportRepository.AddAsync(export, cancellationToken);
         await commandSender.SendAsync(new GenerateExportCommand(export.Id)
@@ -112,7 +122,7 @@ public sealed class RequestAdministrativeAuditExportHandler(
             return null;
         }
 
-        var parameters = existing.GetAdministrativeAuditParameters();
+        var parameters = ExportParametersSerializer.Deserialize<AdministrativeAuditExportParameters>(existing.ParametersJson);
         var existingFilter = new BackendProjectTemplate.Domain.Auditing.ReadModels.AdministrativeAuditFilter(
             parameters.Search, parameters.Action, parameters.ActorUserId, parameters.TargetType,
             parameters.TargetId, parameters.TenantId, parameters.CorrelationId, parameters.FromUtc, parameters.ToUtc);

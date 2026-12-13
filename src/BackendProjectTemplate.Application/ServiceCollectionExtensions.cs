@@ -153,7 +153,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<GetActiveUserAnalyticsHandler>();
         services.AddScoped<ListActiveUsersHandler>();
         services.AddScoped<ListAdministrativeAuditsHandler>();
-        services.AddScoped<IRequestAdministrativeAuditExportHandler, RequestAdministrativeAuditExportHandler>();
+        services.AddScoped<RequestAdministrativeAuditExportHandler>();
         services.AddScoped<GetExportHandler>();
         services.AddScoped<CreateExportDownloadHandler>();
         services.AddScoped<StakeholderResolver>();

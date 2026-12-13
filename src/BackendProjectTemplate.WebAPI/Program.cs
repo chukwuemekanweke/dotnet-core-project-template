@@ -56,7 +56,8 @@ builder.Services.Configure<BackendProjectTemplate.Application.Subscriptions.Anal
     builder.Configuration.GetSection(BackendProjectTemplate.Application.Subscriptions.Analytics.SubscriptionAnalyticsOptions.SectionName));
 builder.Services.Configure<BackendProjectTemplate.Application.Analytics.AdministrativeAnalyticsOptions>(
     builder.Configuration.GetSection(BackendProjectTemplate.Application.Analytics.AdministrativeAnalyticsOptions.SectionName));
-builder.Services.Configure<ExportOptions>(builder.Configuration.GetSection(ExportOptions.SectionName));
+builder.Services.AddExportServices(builder.Configuration);
+builder.Services.AddExportAuthorizationServices();
 builder.Services.AddApplication();
 builder.Services.AddUserActivityAnalytics();
 builder.Services.AddPostgresWritePersistence(builder.Configuration);

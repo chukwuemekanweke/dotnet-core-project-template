@@ -29,8 +29,6 @@ public abstract class BaseMessageHandler<TMessage>(
 
     protected TimeProvider Clock => timeProvider;
 
-    protected IUnitOfWork UnitOfWork { get; } = unitOfWork;
-
     public async Task HandleAsync(TMessage message, CancellationToken cancellationToken)
     {
         using var activity = ActivitySource.StartActivity($"{typeof(TMessage).Name}_process", ActivityKind.Consumer);
@@ -129,7 +127,7 @@ public abstract class BaseMessageHandler<TMessage>(
 
         var inbox = MessageInbox.Create(messageId, messageType, timeProvider.GetUtcNow());
         await messageInboxRepository.AddAsync(inbox, cancellationToken);
-        await UnitOfWork.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     protected virtual IEnumerable<(string Key, string Value)> GetTelemetryParameters(TMessage message) => [];

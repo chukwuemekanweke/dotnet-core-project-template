@@ -6,7 +6,6 @@ using BackendProjectTemplate.Domain.Authentication.Persistence;
 using BackendProjectTemplate.Domain.Authentication.ReadModels;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Persistence;
-using BackendProjectTemplate.Domain.Exports;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.ReadModels;
 using BackendProjectTemplate.Domain.Kyc.ReadModels;
@@ -59,7 +58,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAdminUserSessionAdministration, AdminUserSessionAdministration>();
         services.AddScoped<IAdminUserRoleAdministration, AdminUserRoleAdministration>();
         services.AddScoped<IAdministrativeAuditRecorder, AdministrativeAuditRecorder>();
-        services.AddScoped<IExportMaintenanceRepository, ExportMaintenanceRepository>();
 
         return services;
     }

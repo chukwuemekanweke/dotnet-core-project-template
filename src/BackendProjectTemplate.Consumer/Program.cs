@@ -23,7 +23,8 @@ builder.Services.Configure<HostOptions>(options =>
     options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.Configure<ExportOptions>(builder.Configuration.GetSection(ExportOptions.SectionName));
+builder.Services.AddExportServices(builder.Configuration);
+builder.Services.AddExportAuthorizationServices();
 builder.Services.AddSingleton<WorkerReadinessState>();
 builder.Services.AddPostgresWritePersistence(builder.Configuration);
 builder.Services.AddPostgresReadPersistence(builder.Configuration);

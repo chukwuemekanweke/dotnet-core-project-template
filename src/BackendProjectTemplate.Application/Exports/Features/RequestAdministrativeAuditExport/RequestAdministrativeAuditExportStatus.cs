@@ -2,8 +2,8 @@ namespace BackendProjectTemplate.Application.Exports.Features.RequestAdministrat
 
 public enum RequestAdministrativeAuditExportStatus
 {
-    Accepted,
-    RequesterUnavailable,
-    VerifiedEmailRequired,
-    IdempotencyKeyReused
+    Accepted = 1,
+    RequesterUnavailable = 2,
+    VerifiedEmailRequired = 3,
+    IdempotencyKeyReused = 4
 }

@@ -53,7 +53,8 @@ public sealed class WhenSendingEmailNotificationWithExistingSentLog_Should
             hostEnvironment,
             Options.Create(CreateOptions()),
             unitOfWork,
-            timeProvider);
+            timeProvider,
+            Substitute.For<IExportNotificationValidator>());
 
         var result = await sut.SendAsync(command, CancellationToken.None);
 

@@ -1,11 +1,8 @@
-using BackendProjectTemplate.Domain.Authentication.Persistence;
 using BackendProjectTemplate.Domain.Common.Auditing;
-using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Common.Storage;
 using BackendProjectTemplate.Domain.Exports;
 using BackendProjectTemplate.Domain.Exports.Entities;
-using BackendProjectTemplate.Domain.Stakeholders.Entities;
 using Microsoft.Extensions.Options;
 
 namespace BackendProjectTemplate.Application.Exports.Features.CreateExportDownload;
@@ -13,9 +10,7 @@ namespace BackendProjectTemplate.Application.Exports.Features.CreateExportDownlo
 public sealed class CreateExportDownloadHandler(
     ICurrentActor currentActor,
     IRepository<ExportRequest> exportRepository,
-    IRepository<Stakeholder> stakeholderRepository,
-    IAppUserRepository appUserRepository,
-    IUserPermissionService permissionService,
+    ExportRequesterValidator requesterValidator,
     IObjectStorageService objectStorageService,
     IOptions<ExportOptions> options,
     TimeProvider timeProvider)
@@ -33,37 +28,39 @@ public sealed class CreateExportDownloadHandler(
             return new(CreateExportDownloadStatus.NotFound, null);
         }
 
-        if (export.Status != ExportStatus.Completed || export.ObjectKey is null || export.StorageProviderKey is null || export.FileName is null || export.ContentType is null)
+        var utcNow = timeProvider.GetUtcNow();
+        var validation = await requesterValidator.ValidateAsync(export, stakeholderId, cancellationToken);
+        if (!validation.IsValid)
         {
-            return new(CreateExportDownloadStatus.NotReady, null);
+            return new(
+                validation.Status == ExportRequesterValidationStatus.IdentityChanged
+                    ? CreateExportDownloadStatus.IdentityChanged
+                    : CreateExportDownloadStatus.Forbidden,
+                null);
         }
 
-        var utcNow = timeProvider.GetUtcNow();
-        if (utcNow >= export.ExpiresAtUtc)
+        if (export.IsExpired(utcNow))
         {
             return new(CreateExportDownloadStatus.Expired, null);
         }
 
-        if (!await permissionService.HasPermissionAsync(export.RequestedByUserId, ApplicationPermissions.Audit.Export, cancellationToken))
+        if (export.Status != ExportStatus.Completed || export.ObjectKey is null || export.StorageProviderKey is null ||
+            export.FileName is null || export.ContentType is null || export.ExpiresAtUtc is null)
         {
-            return new(CreateExportDownloadStatus.Forbidden, null);
-        }
-
-        var stakeholder = await stakeholderRepository.GetByIdAsync(stakeholderId, cancellationToken);
-        var user = await appUserRepository.GetByIdAsync(export.RequestedByUserId, cancellationToken);
-        if (stakeholder is null || user is null || user.IsDeleted || user.IsAdministrativelyLocked ||
-            !user.EmailConfirmed || !string.Equals(user.Email, export.RecipientEmail, StringComparison.OrdinalIgnoreCase))
-        {
-            return new(CreateExportDownloadStatus.IdentityChanged, null);
+            return new(CreateExportDownloadStatus.NotReady, null);
         }
 
         var configuredOptions = options.Value;
-        configuredOptions.Validate();
+        var signedUrlExpiresAtUtc = new DateTimeOffset(
+            Math.Min(
+                utcNow.AddMinutes(configuredOptions.PresignedDownloadExpiryMinutes).UtcTicks,
+                export.ExpiresAtUtc.Value.UtcTicks),
+            TimeSpan.Zero);
         var result = await objectStorageService.CreatePrivatePresignedDownloadAsync(
             new ObjectStoragePresignedDownloadRequest(
                 export.ObjectKey,
                 export.StorageProviderKey,
-                utcNow.AddMinutes(configuredOptions.PresignedDownloadExpiryMinutes),
+                signedUrlExpiresAtUtc,
                 export.FileName,
                 export.ContentType),
             cancellationToken);

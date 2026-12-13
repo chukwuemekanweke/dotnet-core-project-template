@@ -18,8 +18,7 @@ public sealed class AdministrativeAuditExportGenerator(
         CancellationToken cancellationToken)
     {
         var configuredOptions = options.Value;
-        configuredOptions.Validate();
-        var parameters = request.GetAdministrativeAuditParameters();
+        var parameters = ExportParametersSerializer.Deserialize<AdministrativeAuditExportParameters>(request.ParametersJson);
         var filter = new AdministrativeAuditFilter(
             parameters.Search, parameters.Action, parameters.ActorUserId, parameters.TargetType,
             parameters.TargetId, parameters.TenantId, parameters.CorrelationId, parameters.FromUtc, parameters.ToUtc);

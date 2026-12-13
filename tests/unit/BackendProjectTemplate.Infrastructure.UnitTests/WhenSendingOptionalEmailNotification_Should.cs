@@ -152,6 +152,7 @@ public sealed class WhenSendingOptionalEmailNotification_Should
                 }),
                 UnitOfWork,
                 timeProvider,
+                exportNotificationValidator: Substitute.For<IExportNotificationValidator>(),
                 telemetry: Telemetry);
         }
 

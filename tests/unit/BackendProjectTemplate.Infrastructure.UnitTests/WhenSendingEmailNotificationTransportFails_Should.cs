@@ -76,7 +76,8 @@ public sealed class WhenSendingEmailNotificationTransportFails_Should
                 FromName = "Backend Project Template"
             }),
             unitOfWork,
-            timeProvider);
+            timeProvider,
+            Substitute.For<IExportNotificationValidator>());
         var command = new SendNotificationCommand(
             tenantId,
             Guid.CreateVersion7(),

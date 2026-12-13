@@ -1,6 +1,4 @@
 using BackendProjectTemplate.Domain.Common.Entities;
-using System.Text.Json;
-
 namespace BackendProjectTemplate.Domain.Exports.Entities;
 
 public sealed class ExportRequest : Entity, IAggregateRoot
@@ -11,8 +9,6 @@ public sealed class ExportRequest : Entity, IAggregateRoot
     public const int MaxProviderKeyLength = 100;
     public const int MaxEmailLength = 320;
     public const int MaxFailureCodeLength = 100;
-
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     private ExportRequest()
     {
@@ -27,7 +23,7 @@ public sealed class ExportRequest : Entity, IAggregateRoot
         string recipientEmail,
         string parametersJson,
         DateTimeOffset requestedAtUtc,
-        DateTimeOffset expiresAtUtc)
+        DateTimeOffset requestExpiresAtUtc)
     {
         ExportType = exportType;
         Status = ExportStatus.Pending;
@@ -36,9 +32,9 @@ public sealed class ExportRequest : Entity, IAggregateRoot
         ActorTenantId = actorTenantId;
         IdempotencyKey = idempotencyKey != Guid.Empty ? idempotencyKey : throw new ArgumentException("A valid idempotency key is required.", nameof(idempotencyKey));
         RecipientEmail = NormalizeRequired(recipientEmail, nameof(recipientEmail), MaxEmailLength);
-        ParametersJson = parametersJson;
+        ParametersJson = NormalizeRequired(parametersJson, nameof(parametersJson), int.MaxValue);
         RequestedAtUtc = requestedAtUtc;
-        ExpiresAtUtc = expiresAtUtc;
+        RequestExpiresAtUtc = requestExpiresAtUtc;
     }
 
     public ExportType ExportType { get; private set; }
@@ -59,53 +55,44 @@ public sealed class ExportRequest : Entity, IAggregateRoot
     public DateTimeOffset? ProcessingStartedAtUtc { get; private set; }
     public DateTimeOffset? CompletedAtUtc { get; private set; }
     public DateTimeOffset? FailedAtUtc { get; private set; }
-    public DateTimeOffset ExpiresAtUtc { get; private set; }
+    public DateTimeOffset RequestExpiresAtUtc { get; private set; }
+    public DateTimeOffset? ExpiresAtUtc { get; private set; }
     public int AttemptCount { get; private set; }
     public string? FailureCode { get; private set; }
     public Guid? ProcessingToken { get; private set; }
     public DateTimeOffset? ProcessingLeaseExpiresAtUtc { get; private set; }
 
-    public static ExportRequest CreateAdministrativeAudit(
+    public static ExportRequest Create(
+        ExportType exportType,
         Guid requestedByUserId,
         Guid requestedByStakeholderId,
         Guid? actorTenantId,
         Guid idempotencyKey,
         string recipientEmail,
-        AdministrativeAuditExportParameters parameters,
+        string parametersJson,
         DateTimeOffset requestedAtUtc,
-        DateTimeOffset expiresAtUtc)
+        DateTimeOffset requestExpiresAtUtc)
     {
         if (requestedByUserId == Guid.Empty || requestedByStakeholderId == Guid.Empty)
         {
             throw new ArgumentException("A valid requester identity is required.");
         }
 
-        if (expiresAtUtc <= requestedAtUtc)
+        if (requestExpiresAtUtc <= requestedAtUtc)
         {
-            throw new ArgumentOutOfRangeException(nameof(expiresAtUtc));
+            throw new ArgumentOutOfRangeException(nameof(requestExpiresAtUtc));
         }
 
         return new ExportRequest(
-            ExportType.AdministrativeAudit,
+            exportType,
             requestedByUserId,
             requestedByStakeholderId,
             actorTenantId,
             idempotencyKey,
             recipientEmail,
-            JsonSerializer.Serialize(parameters, SerializerOptions),
+            parametersJson,
             requestedAtUtc,
-            expiresAtUtc);
-    }
-
-    public AdministrativeAuditExportParameters GetAdministrativeAuditParameters()
-    {
-        if (ExportType != ExportType.AdministrativeAudit)
-        {
-            throw new InvalidOperationException("The export request does not contain administrative audit parameters.");
-        }
-
-        return JsonSerializer.Deserialize<AdministrativeAuditExportParameters>(ParametersJson, SerializerOptions)
-            ?? throw new InvalidOperationException("The administrative audit export parameters are invalid.");
+            requestExpiresAtUtc);
     }
 
     public Guid Claim(DateTimeOffset utcNow, TimeSpan leaseDuration)
@@ -118,6 +105,11 @@ public sealed class ExportRequest : Entity, IAggregateRoot
         if (Status == ExportStatus.Processing && ProcessingLeaseExpiresAtUtc > utcNow)
         {
             throw new InvalidOperationException("The export is already being processed.");
+        }
+
+        if (utcNow >= RequestExpiresAtUtc)
+        {
+            throw new InvalidOperationException("An expired export request cannot be claimed.");
         }
 
         Status = ExportStatus.Processing;
@@ -159,7 +151,8 @@ public sealed class ExportRequest : Entity, IAggregateRoot
         string contentType,
         long fileSizeInBytes,
         long recordCount,
-        DateTimeOffset completedAtUtc)
+        DateTimeOffset completedAtUtc,
+        DateTimeOffset expiresAtUtc)
     {
         EnsureCurrentWorker(processingToken);
         ObjectKey = NormalizeRequired(objectKey, nameof(objectKey), MaxObjectKeyLength);
@@ -168,7 +161,13 @@ public sealed class ExportRequest : Entity, IAggregateRoot
         ContentType = NormalizeRequired(contentType, nameof(contentType), MaxContentTypeLength);
         FileSizeInBytes = fileSizeInBytes >= 0 ? fileSizeInBytes : throw new ArgumentOutOfRangeException(nameof(fileSizeInBytes));
         RecordCount = recordCount >= 0 ? recordCount : throw new ArgumentOutOfRangeException(nameof(recordCount));
+        if (expiresAtUtc <= completedAtUtc)
+        {
+            throw new ArgumentOutOfRangeException(nameof(expiresAtUtc));
+        }
+
         CompletedAtUtc = completedAtUtc;
+        ExpiresAtUtc = expiresAtUtc;
         Status = ExportStatus.Completed;
         ProcessingToken = null;
         ProcessingLeaseExpiresAtUtc = null;
@@ -187,13 +186,22 @@ public sealed class ExportRequest : Entity, IAggregateRoot
 
     public void MarkExpired(DateTimeOffset utcNow)
     {
-        if (utcNow < ExpiresAtUtc || Status is not (ExportStatus.Completed or ExportStatus.Failed))
+        var expiration = Status == ExportStatus.Completed ? ExpiresAtUtc : RequestExpiresAtUtc;
+        if (Status == ExportStatus.Expired || expiration is null || utcNow < expiration)
         {
-            throw new InvalidOperationException("Only elapsed completed or failed exports can expire.");
+            throw new InvalidOperationException("The export has not reached its applicable expiration time.");
         }
 
         Status = ExportStatus.Expired;
+        ProcessingToken = null;
+        ProcessingLeaseExpiresAtUtc = null;
     }
+
+    public bool IsExpired(DateTimeOffset utcNow) =>
+        Status == ExportStatus.Expired ||
+        (Status == ExportStatus.Completed
+            ? ExpiresAtUtc is { } expiresAtUtc && utcNow >= expiresAtUtc
+            : utcNow >= RequestExpiresAtUtc);
 
     private void EnsureCurrentWorker(Guid processingToken)
     {

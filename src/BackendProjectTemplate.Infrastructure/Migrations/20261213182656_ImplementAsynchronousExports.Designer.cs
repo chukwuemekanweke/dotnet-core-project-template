@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BackendProjectTemplate.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261213130256_ImplementAsynchronousExports")]
+    [Migration("20261213182656_ImplementAsynchronousExports")]
     partial class ImplementAsynchronousExports
     {
         /// <inheritdoc />
@@ -1049,7 +1049,7 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                    b.Property<DateTimeOffset?>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("ExportType")
@@ -1100,6 +1100,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<long?>("RecordCount")
                         .HasColumnType("bigint");
 
+                    b.Property<DateTimeOffset>("RequestExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("RequestedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1141,7 +1144,92 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.HasIndex("Status", "ProcessingLeaseExpiresAtUtc");
 
+                    b.HasIndex("Status", "RequestExpiresAtUtc");
+
                     b.ToTable("ExportRequests", "exports");
+                });
+
+            modelBuilder.Entity("BackendProjectTemplate.Domain.Exports.Entities.ExportStorageAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CleanedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CleanupAfterUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CleanupFailureCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CommittedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("ExportRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LastCleanupFailureCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<Guid>("ProcessingToken")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("StorageProviderKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("UploadedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExportRequestId");
+
+                    b.HasIndex("ProcessingToken")
+                        .IsUnique();
+
+                    b.HasIndex("CommittedAtUtc", "CleanedAtUtc", "CleanupAfterUtc");
+
+                    b.ToTable("ExportStorageAttempts", "exports");
                 });
 
             modelBuilder.Entity("BackendProjectTemplate.Domain.FinancialDocuments.Entities.FinancialDocumentReconciliationRequest", b =>

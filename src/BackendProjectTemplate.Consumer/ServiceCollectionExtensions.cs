@@ -61,6 +61,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SubscriptionRenewalCharger>();
         services.AddScoped<SubscriptionNotificationRecipients>();
         services.AddScoped<IExportGenerator, AdministrativeAuditExportGenerator>();
+        services.AddHostedService<ExportTemporaryFileCleanupService>();
         var upcomingRenewalNoticeOptions = configuration.GetSection(UpcomingRenewalNoticeOptions.SectionName).Get<UpcomingRenewalNoticeOptions>()
             ?? new UpcomingRenewalNoticeOptions();
         upcomingRenewalNoticeOptions.Validate();

@@ -2,10 +2,10 @@ namespace BackendProjectTemplate.Application.Exports.Features.CreateExportDownlo
 
 public enum CreateExportDownloadStatus
 {
-    Created,
-    NotFound,
-    NotReady,
-    Expired,
-    IdentityChanged,
-    Forbidden
+    Created = 1,
+    NotFound = 2,
+    NotReady = 3,
+    Expired = 4,
+    IdentityChanged = 5,
+    Forbidden = 6
 }

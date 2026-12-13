@@ -1,12 +1,15 @@
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Persistence;
+using BackendProjectTemplate.Domain.Exports;
 using BackendProjectTemplate.Domain.Exports.Entities;
 
 namespace BackendProjectTemplate.Application.Exports.Features.GetExport;
 
 public sealed class GetExportHandler(
     ICurrentActor currentActor,
-    IRepository<ExportRequest> exportRepository)
+    IRepository<ExportRequest> exportRepository,
+    ExportRequesterValidator requesterValidator,
+    TimeProvider timeProvider)
 {
     public async Task<GetExportResult?> HandleAsync(Guid exportId, CancellationToken cancellationToken)
     {
@@ -21,10 +24,18 @@ public sealed class GetExportHandler(
             return null;
         }
 
+        var validation = await requesterValidator.ValidateAsync(export, stakeholderId, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return null;
+        }
+
+        var status = export.IsExpired(timeProvider.GetUtcNow()) ? ExportStatus.Expired : export.Status;
+
         return new GetExportResult(
             export.Id,
             export.ExportType,
-            export.Status,
+            status,
             export.FileName,
             export.ContentType,
             export.FileSizeInBytes,

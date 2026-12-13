@@ -23,7 +23,7 @@ public sealed class AdminAuditLogsController(
     ListAdministrativeAuditLogsValidator listValidator,
     ExportAdministrativeAuditLogsValidator exportValidator,
     ListAdministrativeAuditsHandler listHandler,
-    IRequestAdministrativeAuditExportHandler exportHandler) : ControllerBase
+    RequestAdministrativeAuditExportHandler exportHandler) : ControllerBase
 {
     [HttpGet]
     [Authorize(Policy = PermissionPolicyNames.AuditRead)]
