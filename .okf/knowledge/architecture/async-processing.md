@@ -29,6 +29,8 @@ status: stable
 - `Contracts` defines the commands and events that cross process boundaries (`BaseCommand`, `BaseEvent`, and concrete types like `UserCreated`, `UserActivityObserved`, `SuccessfulPaymentConfirmed`, `SendNotificationCommand`).
   Application, Infrastructure, Consumer and Jobs all reference `Contracts`; `Contracts` references nothing else in the solution.
 - Application handlers that need to trigger async work write to the transactional outbox (`IOutboxWriter`) in the same database transaction as their domain change — never publish directly to RabbitMQ from a request-handling path.
+- File exports follow the same rule: `ExportRequest` and `GenerateExportCommand` commit together; only Consumer
+  generates and uploads the file. Jobs owns stale-lease recovery and expiration cleanup, not generation.
 - `Jobs.OutboxProcessing.OutboxMessageProcessor` polls/listens (`OutboxNotificationListener`) for pending outbox rows and hands them to `RabbitMqOutboxMessageDispatcher`, which publishes to RabbitMQ and marks the row dispatched.
 - `Consumer` hosts message handlers (subclassing `BaseMessageHandler`) that receive `Contracts` commands/events from RabbitMQ and perform the actual side effect (send email, credit wallet, activate subscription, etc).
   Inbound messages are deduplicated via a message inbox.

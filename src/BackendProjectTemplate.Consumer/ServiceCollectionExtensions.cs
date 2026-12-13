@@ -1,12 +1,14 @@
 using BackendProjectTemplate.Application.FinancialDocuments;
 using BackendProjectTemplate.Consumer.Analytics;
 using BackendProjectTemplate.Consumer.Authentication;
+using BackendProjectTemplate.Consumer.Exports;
 using BackendProjectTemplate.Consumer.FinancialDocuments;
 using BackendProjectTemplate.Consumer.Kyc;
 using BackendProjectTemplate.Consumer.Notifications;
 using BackendProjectTemplate.Consumer.Payments;
 using BackendProjectTemplate.Consumer.Storage;
 using BackendProjectTemplate.Consumer.Subscriptions;
+using BackendProjectTemplate.Contracts.Commands.Exports;
 using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Commands.Payments;
 using BackendProjectTemplate.Contracts.Commands.Storage;
@@ -58,6 +60,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SubscriptionRenewalInvoiceIssuer>();
         services.AddScoped<SubscriptionRenewalCharger>();
         services.AddScoped<SubscriptionNotificationRecipients>();
+        services.AddScoped<IExportGenerator, AdministrativeAuditExportGenerator>();
+        services.AddHostedService<ExportTemporaryFileCleanupService>();
         var upcomingRenewalNoticeOptions = configuration.GetSection(UpcomingRenewalNoticeOptions.SectionName).Get<UpcomingRenewalNoticeOptions>()
             ?? new UpcomingRenewalNoticeOptions();
         upcomingRenewalNoticeOptions.Validate();
@@ -137,7 +141,8 @@ public static class ServiceCollectionExtensions
                 .AddHandler<ActivateAllocatedSubscriptionCommand, ActivateAllocatedSubscriptionHandler>()
                 .AddHandler<SendSubscriptionNotificationCommand, SendSubscriptionNotificationHandler>()
                 .AddHandler<SendUpcomingRenewalNoticeCommand, SendUpcomingRenewalNoticeHandler>()
-                .AddHandler<DeleteQuarantinedObject, DeleteQuarantinedObjectHandler>())
+                .AddHandler<DeleteQuarantinedObject, DeleteQuarantinedObjectHandler>()
+                .AddHandler<GenerateExportCommand, GenerateExportHandler>())
             .AddHostedService(serviceProvider => new Worker(
                 serviceProvider.GetRequiredKeyedService<ISubscriber>(subscriberConfig.Key),
                 serviceProvider.GetRequiredKeyedService<IConsumer>(consumerConfig.Key),

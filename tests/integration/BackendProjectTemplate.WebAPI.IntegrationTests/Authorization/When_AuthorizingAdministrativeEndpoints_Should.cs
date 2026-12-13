@@ -6,6 +6,7 @@ using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.ReferenceData.Entities;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
+using BackendProjectTemplate.WebAPI.Features.Auditing.AdminAuditLogs;
 using BackendProjectTemplate.WebAPI.Features.Authentication.Sessions;
 using BackendProjectTemplate.WebAPI.Features.Payments.Providers;
 using BackendProjectTemplate.WebAPI.Features.Providers;
@@ -161,7 +162,10 @@ public sealed class When_AuthorizingAdministrativeEndpoints_Should(ContainersFix
         (await GetActiveUserListAsync()).StatusCode.ShouldBe(expectedUserAnalyticsStatus);
         // Only Administrator holds audit.read and audit.export, so they follow the user-analytics expectation.
         (await GetAuditLogsAsync()).StatusCode.ShouldBe(expectedUserAnalyticsStatus);
-        (await ExportAuditLogsAsync()).StatusCode.ShouldBe(expectedUserAnalyticsStatus);
+        var expectedExportStatus = expectedUserAnalyticsStatus == HttpStatusCode.OK
+            ? HttpStatusCode.Accepted
+            : expectedUserAnalyticsStatus;
+        (await ExportAuditLogsAsync()).StatusCode.ShouldBe(expectedExportStatus);
 
         (await userManager.RemoveFromRoleAsync(user, role)).Succeeded.ShouldBeTrue();
     }
@@ -193,7 +197,12 @@ public sealed class When_AuthorizingAdministrativeEndpoints_Should(ContainersFix
 
     private async Task<HttpResponseMessage> ExportAuditLogsAsync()
     {
-        var response = await Client.GetAsync($"{EndpointUrl.AdminAuditLogs.ExportV1}?actorUserId={_user.Id}");
+        using var request = new HttpRequestMessage(HttpMethod.Post, EndpointUrl.AdminAuditLogs.ExportV1)
+        {
+            Content = JsonContent.Create(new ExportAdministrativeAuditLogsRequest(ActorUserId: _user.Id))
+        };
+        request.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+        var response = await Client.SendAsync(request);
         _responses.Add(response);
         return response;
     }

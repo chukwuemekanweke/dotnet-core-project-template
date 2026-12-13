@@ -4,6 +4,7 @@ using BackendProjectTemplate.Domain.Authentication.Entities;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.FileUploads.Entities;
 using BackendProjectTemplate.Domain.Common.Messaging;
+using BackendProjectTemplate.Domain.Exports.Entities;
 using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 using BackendProjectTemplate.Domain.Kyc.Entities;
 using BackendProjectTemplate.Domain.Notifications.Entities;
@@ -82,6 +83,8 @@ public abstract class AppDbContextBase<TContext>(DbContextOptions<TContext> opti
     public DbSet<FinancialDocumentNumberSequence> FinancialDocumentNumberSequences => Set<FinancialDocumentNumberSequence>();
     public DbSet<TenantFinancialDocumentSettings> TenantFinancialDocumentSettings => Set<TenantFinancialDocumentSettings>();
     public DbSet<FinancialDocumentReconciliationRequest> FinancialDocumentReconciliationRequests => Set<FinancialDocumentReconciliationRequest>();
+    public DbSet<ExportRequest> ExportRequests => Set<ExportRequest>();
+    public DbSet<ExportStorageAttempt> ExportStorageAttempts => Set<ExportStorageAttempt>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

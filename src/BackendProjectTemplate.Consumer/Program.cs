@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Consumer;
+using BackendProjectTemplate.Domain.Exports;
 using BackendProjectTemplate.Infrastructure.Analytics;
 using BackendProjectTemplate.Infrastructure.Authentication;
 using BackendProjectTemplate.Infrastructure.Caching;
@@ -22,6 +23,8 @@ builder.Services.Configure<HostOptions>(options =>
     options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddExportServices(builder.Configuration);
+builder.Services.AddExportAuthorizationServices();
 builder.Services.AddSingleton<WorkerReadinessState>();
 builder.Services.AddPostgresWritePersistence(builder.Configuration);
 builder.Services.AddPostgresReadPersistence(builder.Configuration);

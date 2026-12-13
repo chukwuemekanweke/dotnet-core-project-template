@@ -75,7 +75,8 @@ public sealed class WhenSendingEmailNotificationWithHtmlBodyTemplate_Should
             hostEnvironment,
             options,
             unitOfWork,
-            timeProvider);
+            timeProvider,
+            Substitute.For<IExportNotificationValidator>());
 
         await sut.SendAsync(command, CancellationToken.None);
 

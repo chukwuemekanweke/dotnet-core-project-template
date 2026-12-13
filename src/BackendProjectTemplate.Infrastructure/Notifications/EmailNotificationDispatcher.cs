@@ -26,6 +26,7 @@ internal sealed class EmailNotificationDispatcher(
     IOptions<EmailNotificationsOptions> options,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
+    IExportNotificationValidator exportNotificationValidator,
     ILogger<EmailNotificationDispatcher>? logger = null,
     ICustomTelemetryContext? telemetry = null) : IEmailNotificationService
 {
@@ -76,6 +77,13 @@ internal sealed class EmailNotificationDispatcher(
             return null;
         }
 
+        var exportSuppression = await exportNotificationValidator.GetSuppressionReasonAsync(command, content, cancellationToken);
+        if (exportSuppression is { } suppressionReason)
+        {
+            await SuppressAsync(emailNotificationLog, command, suppressionReason, cancellationToken);
+            return null;
+        }
+
         // Preferences are read at delivery time, so an opt-out recorded after the message was queued still applies.
         if (NotificationPolicy.IsOptional(command.NotificationType) &&
             await IsOptedOutAsync(command, cancellationToken))
@@ -122,7 +130,8 @@ internal sealed class EmailNotificationDispatcher(
                 content.Content,
                 EmailPortalLinkResolver.Resolve(
                     notificationsOptions,
-                    includePreferencesLink: NotificationPolicy.IsOptional(command.NotificationType)),
+                    includePreferencesLink: NotificationPolicy.IsOptional(command.NotificationType),
+                    exportId: ResolveExportId(command.NotificationType, content.Content)),
                 resolvedTemplate.Template.Language);
 
             emailNotificationLog.SetRenderedLanguage(resolvedTemplate.Template.Language);
@@ -324,6 +333,15 @@ internal sealed class EmailNotificationDispatcher(
             ? [SupportedLanguages.Default]
             : [preferred, SupportedLanguages.Default];
     }
+
+    private static Guid? ResolveExportId(
+        NotificationType notificationType,
+        IReadOnlyDictionary<string, string> content) =>
+        notificationType == NotificationType.ExportReady &&
+        content.TryGetValue("ExportId", out var value) &&
+        Guid.TryParse(value, out var exportId)
+            ? exportId
+            : null;
 
     private string LoadNotificationTemplate(
         EmailNotificationsOptions notificationsOptions,

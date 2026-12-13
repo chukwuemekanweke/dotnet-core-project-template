@@ -33,6 +33,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FinancialDocumentConflictTranslationInterceptor>();
         services.AddSingleton<SubscriptionConflictTranslationInterceptor>();
         services.AddSingleton<KycConflictTranslationInterceptor>();
+        services.AddSingleton<ExportConflictTranslationInterceptor>();
 
         services.AddDbContext<AppDbContext>((serviceProvider, options) =>
             options.UseNpgsql(GetRequiredConnectionString(configuration, "PostgresWrite"))
@@ -42,7 +43,8 @@ public static class ServiceCollectionExtensions
                     serviceProvider.GetRequiredService<FinancialDocumentImmutabilityInterceptor>(),
                     serviceProvider.GetRequiredService<FinancialDocumentConflictTranslationInterceptor>(),
                     serviceProvider.GetRequiredService<SubscriptionConflictTranslationInterceptor>(),
-                    serviceProvider.GetRequiredService<KycConflictTranslationInterceptor>()));
+                    serviceProvider.GetRequiredService<KycConflictTranslationInterceptor>(),
+                    serviceProvider.GetRequiredService<ExportConflictTranslationInterceptor>()));
 
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IAppUserRepository, AppUserRepository>();

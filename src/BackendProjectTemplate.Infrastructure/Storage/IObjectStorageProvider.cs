@@ -11,6 +11,9 @@ internal interface IObjectStorageProvider
     Task<ObjectStoragePresignedUploadResult> CreatePrivatePresignedUploadAsync(
         ObjectStoragePresignedUploadRequest request,
         CancellationToken cancellationToken);
+    Task<ObjectStoragePresignedDownloadResult> CreatePrivatePresignedDownloadAsync(
+        ObjectStoragePresignedDownloadRequest request,
+        CancellationToken cancellationToken);
     Task<ObjectStorageObjectMetadata?> GetPrivateObjectMetadataAsync(
         string objectKey,
         CancellationToken cancellationToken);

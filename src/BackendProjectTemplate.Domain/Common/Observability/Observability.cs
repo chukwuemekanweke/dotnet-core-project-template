@@ -37,6 +37,15 @@ public static class Observability
             public const string SuppressionReason = "suppression_reason";
         }
 
+        public static class Exports
+        {
+            public const string ExportType = "export_type";
+            public const string Status = "export_status";
+            public const string FailureCategory = "export_failure_category";
+            public const string RecordCount = "export_record_count";
+            public const string FileSize = "export_file_size_bytes";
+        }
+
         public static class Payments
         {
             public const string Provider = "provider";
@@ -138,6 +147,15 @@ public static class Observability
             public const string EmailRejected = "EmailNotificationRejected";
             public const string EmailFailed = "EmailNotificationFailed";
             public const string EmailSuppressed = "EmailNotificationSuppressed";
+        }
+
+        public static class Exports
+        {
+            public const string GenerationStarted = "ExportGenerationStarted";
+            public const string GenerationCompleted = "ExportGenerationCompleted";
+            public const string GenerationFailed = "ExportGenerationFailed";
+            public const string StaleProcessingRecovered = "ExportStaleProcessingRecovered";
+            public const string Expired = "ExportExpired";
         }
 
         public static class Payments

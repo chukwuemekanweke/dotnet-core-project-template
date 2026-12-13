@@ -1,6 +1,5 @@
 using BackendProjectTemplate.Application.Analytics;
 using BackendProjectTemplate.Application.Analytics.Features;
-using BackendProjectTemplate.Application.Auditing.Features.ExportAdministrativeAudits;
 using BackendProjectTemplate.Application.Auditing.Features.ListAdministrativeAudits;
 using BackendProjectTemplate.Application.Authentication;
 using BackendProjectTemplate.Application.Authentication.Features.AssignAdminUserRole;
@@ -47,6 +46,9 @@ using BackendProjectTemplate.Application.Authentication.Features.VerifyStepUpMfa
 using BackendProjectTemplate.Application.Authentication.Features.VerifyTwoFactorEnrollment;
 using BackendProjectTemplate.Application.Authentication.Stakeholders;
 using BackendProjectTemplate.Application.Common.FileUploads;
+using BackendProjectTemplate.Application.Exports.Features.CreateExportDownload;
+using BackendProjectTemplate.Application.Exports.Features.GetExport;
+using BackendProjectTemplate.Application.Exports.Features.RequestAdministrativeAuditExport;
 using BackendProjectTemplate.Application.FinancialDocuments;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminInvoice;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminReceipt;
@@ -151,7 +153,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<GetActiveUserAnalyticsHandler>();
         services.AddScoped<ListActiveUsersHandler>();
         services.AddScoped<ListAdministrativeAuditsHandler>();
-        services.AddScoped<ExportAdministrativeAuditsHandler>();
+        services.AddScoped<RequestAdministrativeAuditExportHandler>();
+        services.AddScoped<GetExportHandler>();
+        services.AddScoped<CreateExportDownloadHandler>();
         services.AddScoped<StakeholderResolver>();
         services.AddScoped<RegistrationCountryValidator>();
         services.AddScoped<AuthenticationSessionIssuer>();

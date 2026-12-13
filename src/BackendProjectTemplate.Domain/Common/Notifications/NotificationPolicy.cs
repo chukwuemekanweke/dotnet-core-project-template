@@ -32,7 +32,8 @@ public static class NotificationPolicy
             [NotificationType.SubscriptionAllocated] = (NotificationCategory.Subscriptions, false),
             [NotificationType.UpcomingRenewal] = (NotificationCategory.Subscriptions, true),
             [NotificationType.PaymentFailed] = (NotificationCategory.Payments, false),
-            [NotificationType.WalletTopUpSucceeded] = (NotificationCategory.Wallet, false)
+            [NotificationType.WalletTopUpSucceeded] = (NotificationCategory.Wallet, false),
+            [NotificationType.ExportReady] = (NotificationCategory.Account, false)
         };
 
     public static NotificationCategory GetCategory(NotificationType notificationType) =>

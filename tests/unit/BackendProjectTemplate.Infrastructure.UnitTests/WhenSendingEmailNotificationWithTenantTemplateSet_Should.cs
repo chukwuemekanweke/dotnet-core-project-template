@@ -103,7 +103,8 @@ public sealed class WhenSendingEmailNotificationWithTenantTemplateSet_Should
                     FromName = "Backend Project Template"
                 }),
                 unitOfWork,
-                timeProvider);
+                timeProvider,
+                Substitute.For<IExportNotificationValidator>());
         }
 
         public string SentHtml { get; private set; } = string.Empty;

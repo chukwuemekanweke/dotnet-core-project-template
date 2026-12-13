@@ -77,7 +77,8 @@ public sealed class WhenSendingEmailNotificationWithoutFrenchTemplate_Should
                 FromName = "Backend Project Template"
             }),
             unitOfWork,
-            timeProvider);
+            timeProvider,
+            Substitute.For<IExportNotificationValidator>());
         var command = new SendNotificationCommand(
             Guid.Empty,
             Guid.CreateVersion7(),

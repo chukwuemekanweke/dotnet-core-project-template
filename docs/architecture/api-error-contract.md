@@ -139,7 +139,13 @@ The values in `AuthenticationErrorCodes` are published contract and keep their e
 | Profiles | 400 | `invalid_profile`, `unsupported_preference`, `invalid_avatar`, `avatar_upload_expired` |
 | Profiles | 404 | `stakeholder_not_found`, `avatar_upload_not_found` |
 | Profiles | 409 | `avatar_upload_changed` |
-| Audit | 422 | `audit_export_too_large` |
+| Audit export | 422 | `verified_email_required` |
+| Audit export | 403 | `audit_export_forbidden` |
+| Audit export | 409 | `idempotency_key_reused` |
+| Export | 404 | `export_not_found` |
+| Export | 409 | `export_not_ready` |
+| Export | 410 | `export_expired` |
+| Export | 403 | `export_identity_changed`, `export_forbidden` |
 | Admin users | 400 | `unknown_role` |
 | Admin users | 403 | `admin_self_protection` |
 | Admin users | 409 | `last_administrator`, `identity_operation_failed` |
