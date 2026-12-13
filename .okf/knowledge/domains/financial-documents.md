@@ -137,6 +137,11 @@ payment, wallet credit or renewal change commits, so a document failure never ro
 its own and every step first reloads committed state, so redelivery resumes an interrupted run (existing draft →
 issue, issued → settle, missing receipt → issue).
 
+`Application.ServiceCollectionExtensions.AddFinancialDocumentIssuance()` is the shared composition boundary for the
+Application issuance handlers, verifiers and resolvers used by both WebAPI and Consumer. Consumer must register this
+narrow set rather than the complete `AddApplication()` graph; its integration composition test resolves every
+registered Consumer handler to catch missing constructor dependencies before message dispatch.
+
 Failure policy (never log-and-acknowledge a failure):
 
 - Permanent data/config failures throw `CannotProcessMessageNonTransientException` (dead-lettered at once, no inbox

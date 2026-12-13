@@ -79,8 +79,9 @@ remain build secrets only. The production migrator sets `DOTNET_ENVIRONMENT: Pro
 sits in the `migration` profile, and no service depends on it. The ordinary `docker-compose.yml` runs every
 host as `Container` (the migrator through `DOTNET_ENVIRONMENT`) and must keep
 working without runtime-secret delivery: never `Production` (it would require `/run/secrets/app`) and never
-`Development` (its DI `ValidateOnBuild` currently fails for Consumer, Jobs and DatabaseMigrator, which register
-unused Application/Identity services). WebAPI gets the dev-only JWT key there via
+`Development` (its DI `ValidateOnBuild` currently fails for Jobs and DatabaseMigrator, which register unused
+Application/Identity services). Consumer registers only the shared Application workflows its message handlers use
+and verifies that every registered handler resolves in its integration composition test. WebAPI gets the dev-only JWT key there via
 `${JWT_SIGNING_KEY:-development-only-signing-key-not-for-production}`.
 
 ## Lifecycle

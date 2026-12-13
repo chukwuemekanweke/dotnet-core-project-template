@@ -21,6 +21,12 @@ public static class ServiceCollectionExtensions
         });
         services.AddScoped<IKycProviderService>(provider => provider.GetRequiredService<KycaidClient>());
         services.AddScoped<IKycCallbackSignatureValidator, KycaidCallbackSignatureValidator>();
+        services.AddKycVerificationResultNormalization();
+        return services;
+    }
+
+    public static IServiceCollection AddKycVerificationResultNormalization(this IServiceCollection services)
+    {
         services.AddSingleton<IKycVerificationResultNormalizer, KycaidVerificationResultNormalizer>();
         return services;
     }

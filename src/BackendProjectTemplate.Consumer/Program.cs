@@ -1,9 +1,11 @@
+using BackendProjectTemplate.Application;
 using BackendProjectTemplate.Consumer;
 using BackendProjectTemplate.Domain.Exports;
 using BackendProjectTemplate.Infrastructure.Analytics;
 using BackendProjectTemplate.Infrastructure.Authentication;
 using BackendProjectTemplate.Infrastructure.Caching;
 using BackendProjectTemplate.Infrastructure.Configuration;
+using BackendProjectTemplate.Infrastructure.Kyc;
 using BackendProjectTemplate.Infrastructure.Messaging;
 using BackendProjectTemplate.Infrastructure.Notifications;
 using BackendProjectTemplate.Infrastructure.Observability;
@@ -25,6 +27,8 @@ builder.Services.Configure<HostOptions>(options =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddExportServices(builder.Configuration);
 builder.Services.AddExportAuthorizationServices();
+builder.Services.AddFinancialDocumentIssuance();
+builder.Services.AddKycVerificationResultNormalization();
 builder.Services.AddSingleton<WorkerReadinessState>();
 builder.Services.AddPostgresWritePersistence(builder.Configuration);
 builder.Services.AddPostgresReadPersistence(builder.Configuration);
