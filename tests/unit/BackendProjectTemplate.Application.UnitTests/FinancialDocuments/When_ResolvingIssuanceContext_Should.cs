@@ -22,8 +22,6 @@ public sealed class When_ResolvingIssuanceContext_Should
     private readonly BillingAccount _account;
     private readonly FinancialDocumentIssuanceOptions _projectOptions = new()
     {
-        Enabled = true,
-        AutomaticIssuanceStartsAtUtc = Boundary,
         IssuerName = "Project Issuer Ltd",
         IssuerCountryCode = "NG",
         ExplicitNoTaxApproved = true
@@ -68,20 +66,8 @@ public sealed class When_ResolvingIssuanceContext_Should
     }
 
     [Fact]
-    public async Task ReportADisabledProjectFallbackAsDisabled()
+    public async Task FailWhenTheProjectFallbackIsIncomplete()
     {
-        _projectOptions.Enabled = false;
-
-        (await ResolveAsync()).ShouldBe(FinancialDocumentIssuanceResolution.Disabled);
-    }
-
-    [Fact]
-    public async Task FailWhenTheEnabledProjectFallbackIsIncomplete()
-    {
-        _projectOptions.AutomaticIssuanceStartsAtUtc = null;
-        await Should.ThrowAsync<FinancialDocumentIssuanceException>(() => ResolveAsync());
-
-        _projectOptions.AutomaticIssuanceStartsAtUtc = Boundary;
         _projectOptions.IssuerCountryCode = "Nigeria";
         await Should.ThrowAsync<FinancialDocumentIssuanceException>(() => ResolveAsync());
     }
@@ -97,18 +83,18 @@ public sealed class When_ResolvingIssuanceContext_Should
     }
 
     [Fact]
-    public async Task ExcludeOperationsBeforeTheActivationBoundary()
+    public async Task ApplyTheProjectFallbackWithoutAnActivationBoundary()
     {
-        (await ResolveAsync(Boundary.AddTicks(-1))).ShouldBe(FinancialDocumentIssuanceResolution.BeforeActivationBoundary);
-        (await ResolveAsync(Boundary)).Status.ShouldBe(FinancialDocumentIssuanceStatus.Resolved);
+        (await ResolveAsync(DateTimeOffset.MinValue)).Status.ShouldBe(FinancialDocumentIssuanceStatus.Resolved);
     }
 
     [Fact]
-    public async Task ExcludeHistoricalOperationsEvenWhenTheConfigurationIsIncomplete()
+    public async Task ExcludeOperationsBeforeATenantActivationBoundary()
     {
-        _projectOptions.ExplicitNoTaxApproved = false;
+        UseTenantSettings(enabled: true, "Tenant Issuer Ltd");
 
-        (await ResolveAsync(Boundary.AddDays(-1))).ShouldBe(FinancialDocumentIssuanceResolution.BeforeActivationBoundary);
+        (await ResolveAsync(Boundary.AddTicks(-1))).ShouldBe(FinancialDocumentIssuanceResolution.BeforeActivationBoundary);
+        (await ResolveAsync(Boundary)).Status.ShouldBe(FinancialDocumentIssuanceStatus.Resolved);
     }
 
     [Fact]

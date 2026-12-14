@@ -7,15 +7,13 @@ using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 using BackendProjectTemplate.Domain.FinancialDocuments.ReadModels;
 using BackendProjectTemplate.Domain.FinancialDocuments.Specifications;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace BackendProjectTemplate.Application.FinancialDocuments.Features.ReconcileFinancialDocuments;
 
 /// <summary>
 /// Re-requests incomplete automatic documents (interrupted processing, dead-lettered messages, or configuration that was
 /// invalid and has since been corrected) through the same idempotent outbox commands the workflows use. Only operations
-/// inside a bounded look-back window and at or after the activation boundary are considered, so this never backfills
-/// historical operations.
+/// inside a bounded look-back window are considered, and tenant-specific activation boundaries remain authoritative.
 /// <para>
 /// Every re-request is recorded in the same transaction as its outbox command. An operation is not re-requested while
 /// its last request may still be in flight (<see cref="FinancialDocumentReconciliationPolicy.RecheckDelay"/>), and
@@ -29,7 +27,6 @@ public sealed class FinancialDocumentReconciliationService(
     IRepository<FinancialDocumentReconciliationRequest> requestRepository,
     ICommandSender commandSender,
     IUnitOfWork unitOfWork,
-    IOptions<FinancialDocumentIssuanceOptions> projectOptions,
     TimeProvider timeProvider,
     ILogger<FinancialDocumentReconciliationService> logger)
 {
@@ -40,9 +37,7 @@ public sealed class FinancialDocumentReconciliationService(
         CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        var options = projectOptions.Value;
         var query = new FinancialDocumentReconciliationQuery(
-            new FinancialDocumentActivationBoundary(options.Enabled ? options.AutomaticIssuanceStartsAtUtc : null),
             now - policy.LookBack,
             now - policy.SettleDelay,
             now,

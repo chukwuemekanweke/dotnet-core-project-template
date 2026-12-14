@@ -13,18 +13,19 @@ public sealed class When_ReconcilingFinancialDocuments_Should(ContainersFixture 
     private const string RenewalVoidCommandType = ".VoidSubscriptionRenewalInvoiceCommand";
 
     [Fact]
-    public async Task ReRequestOnlyEligiblePaymentsUntilTheyAreDocumented()
+    public async Task ReRequestPaymentsUsingTenantOrProjectIssuerProfilesUntilTheyAreDocumented()
     {
         var eligiblePaymentId = await CreateWalletTopUpAsync(TenantId, StakeholderId);
         var foreignPaymentId = await CreateWalletTopUpAsync(ForeignTenantId, ForeignStakeholderId);
 
         await ReconcileAsync();
         (await CountOutboxAsync(PaymentCommandType, eligiblePaymentId)).ShouldBe(1);
-        (await CountOutboxAsync(PaymentCommandType, foreignPaymentId)).ShouldBe(0);
+        (await CountOutboxAsync(PaymentCommandType, foreignPaymentId)).ShouldBe(1);
 
         await ProcessPaymentAsync(eligiblePaymentId);
         await ReconcileAsync();
         (await CountOutboxAsync(PaymentCommandType, eligiblePaymentId)).ShouldBe(1);
+        (await CountOutboxAsync(PaymentCommandType, foreignPaymentId)).ShouldBe(2);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using BackendProjectTemplate.Application.FinancialDocuments;
 using BackendProjectTemplate.Domain.Common.Authentication;
 using BackendProjectTemplate.Domain.Payments.Services;
 using Microsoft.AspNetCore.Hosting;
@@ -79,6 +80,12 @@ public sealed class CustomWebApplicationFactory(
 
         builder.ConfigureServices(services =>
         {
+            services.Configure<FinancialDocumentIssuanceOptions>(options =>
+            {
+                options.IssuerName = "BackendProjectTemplate Integration Tests";
+                options.IssuerCountryCode = "NG";
+                options.ExplicitNoTaxApproved = true;
+            });
             services.RemoveAll<IGoogleIdentityTokenService>();
             services.AddSingleton<IGoogleIdentityTokenService>(GoogleIdentityTokenService);
 
