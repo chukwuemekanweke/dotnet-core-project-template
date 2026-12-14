@@ -190,16 +190,16 @@ public sealed class When_DocumentingSubscriptionPurchasePayment_Should(Container
     }
 
     [Fact]
-    public async Task CompleteWithoutDocumentsWhileIssuanceIsDisabledEverywhere()
+    public async Task UseTheProjectIssuerWhenTheTenantHasNoSettings()
     {
-        // No tenant settings and the project fallback is off (the default).
         await RemoveTenantSettingsAsync();
         var (purchaseId, paymentId) = await CreatePurchaseAsync(TenantId, StakeholderAccountId, StakeholderId);
         var command = PaymentCommand(paymentId, TenantId);
 
         await HandleAsync(command);
 
-        (await InvoicesForPurchaseAsync(purchaseId)).ShouldBeEmpty();
+        (await InvoicesForPurchaseAsync(purchaseId)).ShouldHaveSingleItem().Issuer!.Name.ShouldBe(ProjectIssuerName);
+        (await ReceiptsForPaymentAsync(paymentId)).ShouldHaveSingleItem().Issuer.Name.ShouldBe(ProjectIssuerName);
         (await IsInInboxAsync(command)).ShouldBeTrue();
     }
 

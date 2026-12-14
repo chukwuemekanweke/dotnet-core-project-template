@@ -13,11 +13,11 @@ namespace BackendProjectTemplate.Application.FinancialDocuments;
 /// <summary>
 /// Resolves who issues an automatic document, to whom, and under which tax policy. Issuer resolution is all-or-nothing
 /// per legal entity: a tenant settings record (enabled or explicitly disabled) always wins, and only a tenant with no
-/// record falls back to the project profile, so identity fields from two entities are never mixed.
+/// record falls back to the always-enabled project profile, so identity fields from two entities are never mixed.
 /// <para>
-/// Disabled issuance and operations before the activation boundary are documented exclusions. Everything else that
-/// prevents an eligible operation from being documented (missing boundary, invalid issuer, no approved tax policy,
-/// missing billing account or recipient, invalid recipient snapshot) throws <see cref="FinancialDocumentIssuanceException"/>.
+/// A tenant opt-out and operations before a tenant-specific activation boundary are documented exclusions. Everything
+/// else that prevents an operation from being documented (invalid issuer, no approved tax policy, missing billing
+/// account or recipient, invalid recipient snapshot) throws <see cref="FinancialDocumentIssuanceException"/>.
 /// </para>
 /// </summary>
 public sealed class FinancialDocumentIssuanceContextResolver(
@@ -29,8 +29,8 @@ public sealed class FinancialDocumentIssuanceContextResolver(
 {
     /// <param name="eligibleFromUtc">
     /// When the business operation began: the payment's creation for wallet top-ups and initial purchases, the
-    /// renewal's creation for every document of a renewal. Operations before the issuer profile's fixed activation
-    /// boundary are historical and never receive automatic documents.
+    /// renewal's creation for every document of a renewal. Only tenant-specific profiles apply an activation boundary;
+    /// the project fallback applies regardless of when the operation began.
     /// </param>
     public async Task<FinancialDocumentIssuanceResolution> ResolveAsync(
         Guid tenantId,
@@ -51,7 +51,7 @@ public sealed class FinancialDocumentIssuanceContextResolver(
             return FinancialDocumentIssuanceResolution.Disabled;
         }
 
-        if (eligibleFromUtc < profile.Value.ActivatedAtUtc)
+        if (profile.Value.ActivatedAtUtc is { } activatedAtUtc && eligibleFromUtc < activatedAtUtc)
         {
             return FinancialDocumentIssuanceResolution.BeforeActivationBoundary;
         }
@@ -94,8 +94,7 @@ public sealed class FinancialDocumentIssuanceContextResolver(
             billingAccount,
             profile.Value.Issuer,
             recipient,
-            TaxSnapshot.NoTax(),
-            profile.Value.ActivatedAtUtc));
+            TaxSnapshot.NoTax()));
     }
 
     private static Profile? ResolveTenantProfile(TenantFinancialDocumentSettings settings)
@@ -135,20 +134,9 @@ public sealed class FinancialDocumentIssuanceContextResolver(
     private Profile? ResolveProjectProfile(Guid tenantId)
     {
         var options = projectOptions.Value;
-        if (!options.Enabled)
-        {
-            return null;
-        }
-
-        if (!options.AutomaticIssuanceStartsAtUtc.HasValue)
-        {
-            throw new FinancialDocumentIssuanceException(
-                $"The enabled project issuer fallback used by tenant '{tenantId}' has no activation boundary.");
-        }
-
         try
         {
-            return new Profile(options.AutomaticIssuanceStartsAtUtc.Value, options.CreateIssuer(), options.ExplicitNoTaxApproved);
+            return new Profile(null, options.CreateIssuer(), options.ExplicitNoTaxApproved);
         }
         catch (ArgumentException)
         {
@@ -161,11 +149,10 @@ public sealed class FinancialDocumentIssuanceContextResolver(
         BillingAccount BillingAccount,
         DocumentPartySnapshot Issuer,
         DocumentPartySnapshot Recipient,
-        TaxSnapshot Tax,
-        DateTimeOffset ActivatedAtUtc);
+        TaxSnapshot Tax);
 
     private readonly record struct Profile(
-        DateTimeOffset ActivatedAtUtc,
+        DateTimeOffset? ActivatedAtUtc,
         DocumentPartySnapshot Issuer,
         bool ExplicitNoTaxApproved);
 }

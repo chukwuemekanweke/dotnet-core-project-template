@@ -30,6 +30,7 @@ namespace BackendProjectTemplate.WebAPI.IntegrationTests.FinancialDocuments;
 public abstract class FinancialDocumentWorkflowIntegrationTestBase(ContainersFixture fixture)
     : FinancialDocumentIntegrationTestBase(fixture)
 {
+    protected const string ProjectIssuerName = "BackendProjectTemplate Integration Tests";
     protected const string TenantIssuerName = "Tenant Issuer Ltd";
 
     protected DateTimeOffset ActivationBoundaryUtc { get; } = DateTimeOffset.UtcNow.AddDays(-60);

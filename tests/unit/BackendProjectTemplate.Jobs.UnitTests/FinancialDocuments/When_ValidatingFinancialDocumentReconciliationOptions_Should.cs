@@ -18,7 +18,10 @@ public sealed class When_ValidatingFinancialDocumentReconciliationOptions_Should
         [$"{Section}:SettleDelay"] = "00:15:00",
         [$"{Section}:LookBack"] = "14.00:00:00",
         [$"{Section}:RecheckDelay"] = "06:00:00",
-        [$"{Section}:MaxRequests"] = "5"
+        [$"{Section}:MaxRequests"] = "5",
+        [$"{FinancialDocumentIssuanceOptions.SectionName}:IssuerName"] = "BackendProjectTemplate",
+        [$"{FinancialDocumentIssuanceOptions.SectionName}:IssuerCountryCode"] = "NG",
+        [$"{FinancialDocumentIssuanceOptions.SectionName}:ExplicitNoTaxApproved"] = "true"
     };
 
     [Fact]
@@ -119,11 +122,11 @@ public sealed class When_ValidatingFinancialDocumentReconciliationOptions_Should
     }
 
     [Fact]
-    public void RejectAnEnabledIssuanceFallbackThatIsIncomplete()
+    public void RejectAnIncompleteIssuanceFallback()
     {
         var values = new Dictionary<string, string?>(ValidSection)
         {
-            [$"{FinancialDocumentIssuanceOptions.SectionName}:Enabled"] = "true"
+            [$"{FinancialDocumentIssuanceOptions.SectionName}:IssuerName"] = null
         };
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
