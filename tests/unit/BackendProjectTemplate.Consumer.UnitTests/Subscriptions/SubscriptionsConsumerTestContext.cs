@@ -97,6 +97,7 @@ internal sealed class SubscriptionsConsumerTestContext
             RenewalRepository,
             AuthorizationRepository,
             PaymentRepository,
+            Substitute.For<IRepository<SubscriptionPlan>>(),
             charger,
             CommandSender,
             options,

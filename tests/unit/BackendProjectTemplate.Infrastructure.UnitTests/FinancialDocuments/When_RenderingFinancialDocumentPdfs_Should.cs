@@ -1,9 +1,11 @@
+using BackendProjectTemplate.Contracts.Payments;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.ReadModels;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Infrastructure.FinancialDocuments;
 using Shouldly;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace BackendProjectTemplate.Infrastructure.UnitTests.FinancialDocuments;
 
@@ -38,9 +40,9 @@ public sealed class When_RenderingFinancialDocumentPdfs_Should
             null,
             null);
         var party = new DocumentPartyReadModel(
-            "Snapshot party",
-            null,
-            null,
+            "Société Ọlá",
+            "12 Rue de l’Église\nDeuxième étage",
+            new string('W', 240),
             null,
             null,
             null,
@@ -80,7 +82,37 @@ public sealed class When_RenderingFinancialDocumentPdfs_Should
         var result = new SkiaFinancialDocumentPdfRenderer().RenderInvoice(invoice);
 
         Encoding.ASCII.GetString(result.Content, 0, 5).ShouldBe("%PDF-");
-        result.Content.Length.ShouldBeGreaterThan(1000);
+        var pdf = Encoding.Latin1.GetString(result.Content);
+        Regex.Matches(pdf, @"/Type\s*/Page\b").Count.ShouldBeGreaterThan(1);
+        pdf.ShouldContain("/ToUnicode");
         result.FileName.ShouldBe("invoice-INV-2026-0001.pdf");
+        SaveSample(result.FileName, result.Content);
+    }
+
+    [Fact]
+    public void RenderAVerifiedReceiptWithAnEmbeddedUnicodeFont()
+    {
+        var now = DateTimeOffset.Parse("2026-12-23T10:00:00Z");
+        var party = new DocumentPartyReadModel("Société Ọlá", "12 Rue de l’Église", null, "Montréal", null, null, "CA",
+            "client@example.test", null, "TAX-123");
+        var payment = new FinancialDocumentPaymentReadModel(Guid.NewGuid(), "Example Payments", PaymentMethodType.Card,
+            "PAY-" + new string('W', 150), "internal-provider-reference", now);
+        var summary = new ReceiptListItemReadModel(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            BillingAccountOwnerType.Stakeholder, "RCT-001", ReceiptSource.WalletTopUp, "Wallet funding", party.Name, party.Email,
+            "JPY", 0, 2000m, now, now, payment, null, null, null);
+        var result = new SkiaFinancialDocumentPdfRenderer().RenderReceipt(new ReceiptDetailReadModel(summary, party, party, "", null, 1));
+        var pdf = Encoding.Latin1.GetString(result.Content);
+        Regex.Matches(pdf, @"/Type\s*/Page\b").Count.ShouldBe(1);
+        pdf.ShouldContain("/ToUnicode");
+        SaveSample(result.FileName, result.Content);
+    }
+
+    private static void SaveSample(string name, byte[] content)
+    {
+        // Optional output for visual and text inspection on the target runtime.
+        if (Environment.GetEnvironmentVariable("FINANCIAL_DOCUMENT_PDF_TEST_OUTPUT") is { Length: > 0 } directory)
+        {
+            File.WriteAllBytes(Path.Combine(directory, name), content);
+        }
     }
 }

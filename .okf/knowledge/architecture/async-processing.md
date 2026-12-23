@@ -32,6 +32,9 @@ status: stable
 - File exports follow the same rule: `ExportRequest` and `GenerateExportCommand` commit together; only Consumer
   generates and uploads the file. Jobs owns stale-lease recovery and expiration cleanup, not generation.
 - `Jobs.OutboxProcessing.OutboxMessageProcessor` polls/listens (`OutboxNotificationListener`) for pending outbox rows and hands them to `RabbitMqOutboxMessageDispatcher`, which publishes to RabbitMQ and marks the row dispatched.
+- Financial document resend uses `ICommandSender` and a deterministic message ID. PostgreSQL's existing outbox
+  message-ID unique index resolves concurrent inserts. Only a collision on that index is treated as accepted,
+  and the losing EF entry is detached. Duplicate acceptance is guaranteed while the outbox row is retained.
 - `Consumer` hosts message handlers (subclassing `BaseMessageHandler`) that receive `Contracts` commands/events from RabbitMQ and perform the actual side effect (send email, credit wallet, activate subscription, etc).
   Inbound messages are deduplicated via a message inbox.
 

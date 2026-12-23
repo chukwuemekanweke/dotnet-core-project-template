@@ -39,6 +39,15 @@ public sealed class When_CreatingSubscriptionRenewal_Should
         renewal.ExpectedPrice.ShouldBe(5000m);
         renewal.CurrencyId.ShouldBe(currencyId);
         renewal.PayerStakeholderId.ShouldBe(payerStakeholderId);
+        renewal.PayerSourcePaymentTransactionId.ShouldBe(purchase.PaymentTransactionId);
+        renewal.PlanCode.ShouldBe("MONTHLY");
+        renewal.PlanName.ShouldBe("Monthly");
         renewal.Status.ShouldBe(SubscriptionRenewalStatus.Pending);
+
+        var laterPayment = Guid.CreateVersion7();
+        subscription.RenewFromPayment(renewal, laterPayment, renewal.TargetPeriodStartUtc, Guid.CreateVersion7());
+        subscription.LastSuccessfulPaymentTransactionId.ShouldBe(laterPayment);
+        renewal.PayerSourcePaymentTransactionId.ShouldBe(purchase.PaymentTransactionId);
+        renewal.PayerStakeholderId.ShouldBe(payerStakeholderId);
     }
 }

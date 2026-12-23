@@ -16,6 +16,9 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
     public async Task ReturnTheCustomersPersistedInvoiceAndReceipt()
     {
         var purchase = await CreatePaidPurchaseAsync(StakeholderAccountId, StakeholderId);
+        var originalName = await QueryAsync(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions
+            .SingleAsync(db.SubscriptionPlans.Where(plan => plan.Id == PlanId).Select(plan => plan.Name)));
+        await ExecuteSqlAsync($"""UPDATE payments."SubscriptionPlans" SET "Name" = 'Renamed plan' WHERE "Id" = {PlanId}""");
         var client = await SignInAsync(StakeholderId);
 
         var invoices = await GetOkAsync<ListInvoicesResponse>(client, EndpointUrl.Invoices.V1);
@@ -34,6 +37,7 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
         summary.Receipt!.Id.ShouldBe(purchase.ReceiptId);
         summary.Receipt.Number.ShouldBe(purchase.ReceiptNumber);
         summary.Subscription!.SubscriptionPurchaseId.ShouldBe(purchase.PurchaseId);
+        summary.Subscription.PlanName.ShouldBe(originalName);
 
         var invoice = await GetOkAsync<InvoiceDetailResponse>(client, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId));
         invoice.Issuer!.Name.ShouldBe(TenantIssuerName);
@@ -58,6 +62,7 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
         receiptSummary.Source.ShouldBe("SubscriptionPurchase");
         receiptSummary.Invoice!.Id.ShouldBe(purchase.InvoiceId);
         receiptSummary.AmountReceived.ShouldBe(PlanPrice);
+        receiptSummary.Subscription!.PlanName.ShouldBe(originalName);
         var receipt = await GetOkAsync<ReceiptDetailResponse>(client, EndpointUrl.Receipts.DetailV1(purchase.ReceiptId));
         receipt.Number.ShouldBe(purchase.ReceiptNumber);
         receipt.InvoiceBreakdown!.Total.ShouldBe(PlanPrice);

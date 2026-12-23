@@ -1,26 +1,23 @@
 using BackendProjectTemplate.Application.FinancialDocuments.Rendering;
 using BackendProjectTemplate.Contracts.Commands.Notifications;
-using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Notifications;
 using BackendProjectTemplate.Domain.FinancialDocuments.ReadModels;
 using BackendProjectTemplate.Domain.ReferenceData.Entities;
 using BackendProjectTemplate.Infrastructure.Persistence;
+using BackendProjectTemplate.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
-using System.Diagnostics;
+using Npgsql;
 using System.Globalization;
-using System.Text.Json;
 
 namespace BackendProjectTemplate.Infrastructure.FinancialDocuments;
 
 public sealed class FinancialDocumentResendService(
     IFinancialDocumentReadModelRepository readModelRepository,
     AppDbContext dbContext,
-    ICurrentActor currentActor,
+    ICommandSender commandSender,
     TimeProvider timeProvider) : IFinancialDocumentResendService
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
-
     public async Task<FinancialDocumentResendResult> ResendInvoiceAsync(
         FinancialDocumentAccessScope scope,
         Guid invoiceId,
@@ -108,11 +105,6 @@ public sealed class FinancialDocumentResendService(
             documentId,
             NotificationType.SubscriptionInvoice,
             $"resend:{documentType}:{idempotencyKey:N}");
-        if (await dbContext.Set<OutboxMessage>().AnyAsync(message => message.MessageId == messageId, cancellationToken))
-        {
-            return FinancialDocumentResendResult.AlreadyQueued;
-        }
-
         var now = timeProvider.GetUtcNow();
         var command = new SendNotificationCommand(
             tenantId,
@@ -133,17 +125,24 @@ public sealed class FinancialDocumentResendService(
             TenantId = tenantId,
             RequestedAt = now
         };
-        var type = command.GetType();
-        var outbox = OutboxMessage.CreateCommand(
-            messageId,
-            type.FullName ?? type.Name,
-            JsonSerializer.Serialize(command, type, SerializerOptions),
-            now,
-            now,
-            currentActor.CorrelationId,
-            Activity.Current?.Id);
-        await dbContext.Set<OutboxMessage>().AddAsync(outbox, cancellationToken);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return FinancialDocumentResendResult.Queued;
+        await commandSender.SendAsync(command, cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return FinancialDocumentResendResult.Queued;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: OutboxMessageConfiguration.MessageIdUniqueIndexName
+        } && exception.Entries.Any(entry => entry.Entity is OutboxMessage message && message.MessageId == messageId))
+        {
+            // The deterministic message id is the database arbitration point. Clear the failed Added entry so this
+            // scoped context remains usable and report the committed winner as the same accepted operation.
+            var entry = exception.Entries.Single(candidate =>
+                candidate.Entity is OutboxMessage message && message.MessageId == messageId);
+            entry.State = EntityState.Detached;
+            return FinancialDocumentResendResult.AlreadyQueued;
+        }
     }
 }

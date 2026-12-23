@@ -20,7 +20,6 @@ public sealed class RetrySubscriptionRenewalHandler(
     IRepository<SubscriptionRenewal> renewalRepository,
     IRepository<SubscriptionAggregate> subscriptionRepository,
     IRepository<RecurringPaymentAuthorization> authorizationRepository,
-    IRepository<PaymentTransaction> paymentTransactionRepository,
     ICommandSender commandSender,
     SubscriptionRenewalCharger renewalCharger,
     IUnitOfWork unitOfWork,
@@ -75,14 +74,12 @@ public sealed class RetrySubscriptionRenewalHandler(
             return;
         }
 
-        var identitySource = subscription.LastSuccessfulPaymentTransactionId.HasValue
-            ? await paymentTransactionRepository.GetByIdAsync(subscription.LastSuccessfulPaymentTransactionId.Value, cancellationToken)
-            : null;
-        if (identitySource is null)
+        if (!await renewalCharger.IsAuthorizationForPayerAsync(renewal, authorization, cancellationToken))
         {
-            throw new InvalidOperationException($"Subscription '{subscription.Id}' has no successful payment identity for renewal.");
+            renewal.MarkAwaitingAuthorization();
+            return;
         }
 
-        await renewalCharger.ChargeAsync(renewal, subscription, authorization, identitySource, cancellationToken);
+        await renewalCharger.ChargeAsync(renewal, subscription, authorization, cancellationToken);
     }
 }

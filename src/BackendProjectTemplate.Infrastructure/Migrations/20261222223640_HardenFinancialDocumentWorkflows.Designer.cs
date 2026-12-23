@@ -1011,7 +1011,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("MessageId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_OutboxMessages_MessageId");
 
                     b.HasIndex("SentAtUtc", "AvailableAtUtc");
 
@@ -3633,6 +3634,10 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("PlanName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -3741,6 +3746,10 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PlanName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<decimal>("Price")
                         .HasPrecision(28, 9)
@@ -3966,6 +3975,10 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("PlanName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("RequestFingerprint")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -4058,8 +4071,19 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("NextRetryAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("PayerSourcePaymentTransactionId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("PayerStakeholderId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PlanCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("PlanName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<int>("ReminderSequenceSent")
                         .HasColumnType("integer");
@@ -4099,12 +4123,14 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                     b.HasIndex("CurrencyId");
 
-                    b.HasIndex("PayerStakeholderId");
-
                     b.HasIndex("Status", "NextRetryAtUtc");
 
                     b.HasIndex("SubscriptionId", "TargetPeriodStartUtc")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "PayerStakeholderId");
+
+                    b.HasIndex("TenantId", "PayerSourcePaymentTransactionId", "CurrencyId");
 
                     b.ToTable("SubscriptionRenewals", "payments");
                 });
@@ -5308,12 +5334,6 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("BackendProjectTemplate.Domain.Stakeholders.Entities.Stakeholder", null)
-                        .WithMany()
-                        .HasForeignKey("PayerStakeholderId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("BackendProjectTemplate.Domain.Subscriptions.Entities.Subscription", null)
                         .WithMany()
                         .HasForeignKey("SubscriptionId")
@@ -5330,6 +5350,20 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("TenantId", "BillingAccountId")
                         .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackendProjectTemplate.Domain.Stakeholders.Entities.Stakeholder", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PayerStakeholderId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.PaymentTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PayerSourcePaymentTransactionId", "CurrencyId")
+                        .HasPrincipalKey("TenantId", "Id", "CurrencyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

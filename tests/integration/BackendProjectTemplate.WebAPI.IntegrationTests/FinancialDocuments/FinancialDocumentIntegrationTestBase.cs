@@ -37,6 +37,7 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
     private readonly Dictionary<Guid, string> _emails = [];
     private readonly List<Guid> _createdCurrencyIds = [];
     private readonly List<Guid> _stakeholderTypeIds = [];
+    private readonly List<Guid> _additionalPlanIds = [];
     private readonly string _planCode = $"FD{Guid.CreateVersion7():N}"[..20].ToUpperInvariant();
     private Guid _countryId;
     private Guid _planId;
@@ -87,11 +88,17 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         Guid stakeholderId,
         bool succeeded = true,
         DateTimeOffset? completedAtUtc = null,
-        DateTimeOffset? expiresAtUtc = null)
+        DateTimeOffset? expiresAtUtc = null,
+        SubscriptionPlan? additionalPlan = null)
     {
         using var scope = CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var plan = await dbContext.SubscriptionPlans.SingleAsync(item => item.Id == _planId);
+        var plan = additionalPlan ?? await dbContext.SubscriptionPlans.SingleAsync(item => item.Id == _planId);
+        if (additionalPlan is not null)
+        {
+            dbContext.SubscriptionPlans.Add(additionalPlan);
+            _additionalPlanIds.Add(additionalPlan.Id);
+        }
         var now = DateTimeOffset.UtcNow;
         var subscription = Subscription.CreatePending(
             tenantId, accountId, plan.Id, BillingInterval.Monthly, false, now, Guid.CreateVersion7(), null);
@@ -354,8 +361,9 @@ public abstract class FinancialDocumentIntegrationTestBase(ContainersFixture fix
         await dbContext.Subscriptions.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
         await dbContext.PaymentTransactions.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
         await dbContext.BillingAccounts.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
-        await dbContext.SubscriptionPlanPrices.IgnoreQueryFilters().Where(item => item.PlanId == _planId).ExecuteDeleteAsync();
-        await dbContext.SubscriptionPlans.IgnoreQueryFilters().Where(item => item.Id == _planId).ExecuteDeleteAsync();
+        var planIds = _additionalPlanIds.Append(_planId).ToArray();
+        await dbContext.SubscriptionPlanPrices.IgnoreQueryFilters().Where(item => planIds.Contains(item.PlanId)).ExecuteDeleteAsync();
+        await dbContext.SubscriptionPlans.IgnoreQueryFilters().Where(item => planIds.Contains(item.Id)).ExecuteDeleteAsync();
         await dbContext.Stakeholders.IgnoreQueryFilters().Where(item => tenantIds.Contains(item.TenantId)).ExecuteDeleteAsync();
         await dbContext.StakeholderTypes.IgnoreQueryFilters().Where(item => _stakeholderTypeIds.Contains(item.Id)).ExecuteDeleteAsync();
         await dbContext.Countries.IgnoreQueryFilters().Where(item => item.Id == _countryId).ExecuteDeleteAsync();

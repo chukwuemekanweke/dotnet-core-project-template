@@ -9,7 +9,8 @@ public sealed class UsableRecurringPaymentAuthorizationSpecification : Specifica
         Guid tenantId,
         Guid billingAccountId,
         Guid currencyId,
-        DateTimeOffset utcNow)
+        DateTimeOffset utcNow,
+        bool includeAll = false)
     {
         Where(authorization =>
             authorization.TenantId == tenantId &&
@@ -19,7 +20,10 @@ public sealed class UsableRecurringPaymentAuthorizationSpecification : Specifica
             authorization.AuthorizationReference != null &&
             (!authorization.ExpiresAtUtc.HasValue || authorization.ExpiresAtUtc.Value > utcNow));
         ApplyOrderByDescending(authorization => authorization.AuthorizedAtUtc ?? authorization.ConsentedAtUtc);
-        ApplyLimit(1);
+        if (!includeAll)
+        {
+            ApplyLimit(1);
+        }
         EnableTracking();
     }
 }

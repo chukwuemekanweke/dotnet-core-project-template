@@ -26,13 +26,39 @@ public sealed class SubscriptionRenewalCharger(
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider)
 {
+    public async Task<bool> IsAuthorizationForPayerAsync(
+        SubscriptionRenewal renewal, RecurringPaymentAuthorization authorization, CancellationToken cancellationToken)
+    {
+        if (authorization.TenantId != renewal.TenantId || authorization.BillingAccountId != renewal.BillingAccountId ||
+            authorization.CurrencyId != renewal.CurrencyId)
+        {
+            return false;
+        }
+
+        var consentPayment = await paymentTransactionRepository.GetByIdAsync(authorization.SourcePaymentTransactionId, cancellationToken);
+        return consentPayment is not null && consentPayment.TenantId == renewal.TenantId &&
+            consentPayment.StakeholderId == renewal.PayerStakeholderId && consentPayment.CurrencyId == renewal.CurrencyId &&
+            consentPayment.PaymentProviderId == authorization.PaymentProviderId && consentPayment.PaymentIntent == PaymentIntent.Subscription &&
+            consentPayment.PaymentStatus == PaymentStatus.Succeeded;
+    }
+
     public async Task ChargeAsync(
         SubscriptionRenewal renewal,
         SubscriptionAggregate subscription,
         RecurringPaymentAuthorization authorization,
-        PaymentTransaction identitySource,
         CancellationToken cancellationToken)
     {
+        var identitySource = await paymentTransactionRepository.GetByIdAsync(renewal.PayerSourcePaymentTransactionId, cancellationToken);
+        if (identitySource is null ||
+            identitySource.TenantId != renewal.TenantId ||
+            identitySource.StakeholderId != renewal.PayerStakeholderId ||
+            identitySource.CurrencyId != renewal.CurrencyId ||
+            identitySource.PaymentStatus != PaymentStatus.Succeeded ||
+            !await IsAuthorizationForPayerAsync(renewal, authorization, cancellationToken))
+        {
+            throw new InvalidOperationException($"Renewal '{renewal.Id}' has inconsistent payer or recurring authorization evidence.");
+        }
+
         var currency = await currencyRepository.GetByIdAsync(renewal.CurrencyId, cancellationToken)
             ?? throw new InvalidOperationException($"Currency '{renewal.CurrencyId}' was not found.");
         var provider = await paymentProviderRepository.GetByIdAsync(authorization.PaymentProviderId, cancellationToken)
@@ -99,6 +125,13 @@ public sealed class SubscriptionRenewalCharger(
         RecurringPaymentAuthorization authorization,
         CancellationToken cancellationToken)
     {
+        if (payment.TenantId != renewal.TenantId || payment.StakeholderId != renewal.PayerStakeholderId ||
+            payment.CurrencyId != renewal.CurrencyId || payment.PaymentProviderId != authorization.PaymentProviderId ||
+            !await IsAuthorizationForPayerAsync(renewal, authorization, cancellationToken))
+        {
+            throw new InvalidOperationException($"Renewal attempt '{attempt.Id}' has inconsistent payer or recurring authorization evidence.");
+        }
+
         if (attempt.Status is SubscriptionRenewalAttemptStatus.Succeeded or SubscriptionRenewalAttemptStatus.Failed)
         {
             return;

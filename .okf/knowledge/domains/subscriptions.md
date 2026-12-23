@@ -50,6 +50,26 @@ code_refs:
     - tests/unit/BackendProjectTemplate.WebAPI.UnitTests/Features/Stakeholders/AdminTenants/**
 governance: context
 ---
+
+## Renewal payer evidence
+
+A renewal captures the stakeholder and successful transaction associated with the paid period ending at its
+boundary. Charging uses that transaction's identity fields. A recurring authorization can originate from an
+earlier payment, provided that payment proves the same payer, tenant, account authorization, currency and
+provider. Retries use the captured identity and the previous attempt's authorization. Reconciliation follows
+the persisted attempt, payment and authorization. The tenant-scoped stakeholder foreign key restricts deletion.
+
+Before deploying `HardenFinancialDocumentWorkflows`, run
+`Migrations/ValidateSubscriptionRenewalPayerAttribution.sql` and inspect every non-null `ResolutionIssue`.
+The migration uses the same query. A verified payment from the exact prior period, an attempt's linked consent
+payment, or the renewal's own verified collection provides identity. Other attempts corroborate the payer.
+Recipient owner IDs identify billing accounts,
+and snapshot email addresses do not prove stakeholder identity. Resolve missing, conflicting or cross-scope
+evidence through audited data repair before retrying deployment. The transaction aborts if any row is unresolved.
+Stop old renewal writers before migrating because they cannot supply the new required payer fields. The
+schema downgrade drops those fields and the plan-name snapshots and restores the prior void trigger.
+A preview database that already applied the earlier PR version of this migration needs that build's
+downgrade before it can apply the revised migration with the same identifier.
 ## Boundary
 
 `BillingAccount` owns the commercial relationship, `Subscription` owns entitlement and lifecycle,

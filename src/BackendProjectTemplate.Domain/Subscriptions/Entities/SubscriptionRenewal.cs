@@ -16,6 +16,9 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
         Guid tenantId,
         Guid billingAccountId,
         Guid payerStakeholderId,
+        Guid payerSourcePaymentTransactionId,
+        string planCode,
+        string? planName,
         DateTimeOffset targetPeriodStartUtc,
         DateTimeOffset targetPeriodEndUtc,
         decimal expectedPrice,
@@ -40,6 +43,11 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
         PayerStakeholderId = payerStakeholderId != Guid.Empty
             ? payerStakeholderId
             : throw new ArgumentException("Payer stakeholder id is required.", nameof(payerStakeholderId));
+        PayerSourcePaymentTransactionId = payerSourcePaymentTransactionId != Guid.Empty
+            ? payerSourcePaymentTransactionId
+            : throw new ArgumentException("Payer source payment transaction id is required.", nameof(payerSourcePaymentTransactionId));
+        PlanCode = planCode;
+        PlanName = planName;
         TargetPeriodStartUtc = targetPeriodStartUtc;
         TargetPeriodEndUtc = targetPeriodEndUtc;
         ExpectedPrice = expectedPrice;
@@ -58,6 +66,13 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
     /// subscription's mutable last-successful-payment pointer during delayed invoice processing.
     /// </summary>
     public Guid PayerStakeholderId { get; private set; }
+    /// <summary>
+    /// The successful payment whose payer identity and recurring authorization are authoritative for this renewal.
+    /// This reference remains stable after the subscription records later successful payments.
+    /// </summary>
+    public Guid PayerSourcePaymentTransactionId { get; private set; }
+    public string? PlanCode { get; private set; }
+    public string? PlanName { get; private set; }
     public DateTimeOffset TargetPeriodStartUtc { get; private set; }
     public DateTimeOffset TargetPeriodEndUtc { get; private set; }
     public decimal ExpectedPrice { get; private set; }
@@ -82,7 +97,8 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
         SubscriptionPeriod currentPeriod,
         Guid payerStakeholderId,
         DateTimeOffset createdAtUtc,
-        TimeSpan collectionGracePeriod)
+        TimeSpan collectionGracePeriod,
+        SubscriptionPlan? planAtRenewal = null)
     {
         if (subscription.Id != currentPeriod.SubscriptionId || subscription.CurrentPeriodEndUtc != currentPeriod.PeriodEndUtc)
         {
@@ -96,11 +112,22 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
             _ => throw new AggregateStateException("The billing interval is not supported for renewal.")
         };
 
+        var planName = currentPeriod.PlanName;
+        if (planName is null && planAtRenewal is not null &&
+            planAtRenewal.Id == currentPeriod.PlanId && planAtRenewal.Code == currentPeriod.PlanCode)
+        {
+            planName = planAtRenewal.Name;
+        }
+
         return new SubscriptionRenewal(
             subscription.Id,
             subscription.TenantId,
             subscription.BillingAccountId,
             payerStakeholderId,
+            currentPeriod.PaymentTransactionId
+                ?? throw new AggregateStateException("A paid period is required to establish renewal payer identity."),
+            currentPeriod.PlanCode,
+            planName,
             currentPeriod.PeriodEndUtc,
             targetEndUtc,
             currentPeriod.Price,

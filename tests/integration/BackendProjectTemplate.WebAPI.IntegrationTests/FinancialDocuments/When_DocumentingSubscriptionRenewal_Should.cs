@@ -14,6 +14,17 @@ public sealed class When_DocumentingSubscriptionRenewal_Should(ContainersFixture
     : FinancialDocumentWorkflowIntegrationTestBase(fixture)
 {
     [Fact]
+    public async Task RejectAStoredPayerFromAnotherTenant()
+    {
+        var setup = await CreateRenewalAsync();
+        var failure = await Should.ThrowAsync<PostgresException>(() => ExecuteSqlAsync($"""
+            UPDATE payments."SubscriptionRenewals" SET "PayerStakeholderId" = {ForeignStakeholderId}
+             WHERE "Id" = {setup.RenewalId}
+            """));
+        failure.SqlState.ShouldBe(PostgresErrorCodes.ForeignKeyViolation);
+    }
+
+    [Fact]
     public async Task IssueOneInvoiceDueAtTheCollectionDeadline()
     {
         var setup = await CreateRenewalAsync();

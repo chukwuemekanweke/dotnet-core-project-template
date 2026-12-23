@@ -587,7 +587,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                     purchase.Id,
                     null,
                     purchase.PlanCode,
-                    null,
+                    purchase.PlanName,
                     purchase.BillingInterval,
                     period?.StartUtc,
                     period?.EndUtc);
@@ -600,8 +600,8 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                     renewal.SubscriptionId,
                     null,
                     renewal.Id,
-                    null,
-                    null,
+                    renewal.PlanCode,
+                    renewal.PlanName,
                     renewal.BillingInterval,
                     renewal.TargetPeriodStartUtc,
                     renewal.TargetPeriodEndUtc);
@@ -770,8 +770,8 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                     renewal.SubscriptionId,
                     null,
                     renewal.Id,
-                    null,
-                    null,
+                    renewal.PlanCode,
+                    renewal.PlanName,
                     renewal.BillingInterval,
                     renewal.TargetPeriodStartUtc,
                     renewal.TargetPeriodEndUtc);
@@ -786,7 +786,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                         purchase.Id,
                         null,
                         purchase.PlanCode,
-                        null,
+                        purchase.PlanName,
                         purchase.BillingInterval,
                         period?.StartUtc,
                         period?.EndUtc);
@@ -858,6 +858,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                 TenantId = purchase.TenantId,
                 SubscriptionId = purchase.SubscriptionId,
                 PlanCode = purchase.PlanCode,
+                PlanName = purchase.PlanName,
                 BillingInterval = purchase.BillingInterval,
                 PaymentTransactionId = purchase.PaymentTransactionId
             })
@@ -879,6 +880,8 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                 Id = renewal.Id,
                 TenantId = renewal.TenantId,
                 SubscriptionId = renewal.SubscriptionId,
+                PlanCode = renewal.PlanCode,
+                PlanName = renewal.PlanName,
                 BillingInterval = renewal.BillingInterval,
                 TargetPeriodStartUtc = renewal.TargetPeriodStartUtc,
                 TargetPeriodEndUtc = renewal.TargetPeriodEndUtc,
@@ -1043,6 +1046,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
         public Guid TenantId { get; init; }
         public Guid SubscriptionId { get; init; }
         public string PlanCode { get; init; } = string.Empty;
+        public string? PlanName { get; init; }
         public BillingInterval BillingInterval { get; init; }
         public Guid PaymentTransactionId { get; init; }
     }
@@ -1052,6 +1056,8 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
         public Guid Id { get; init; }
         public Guid TenantId { get; init; }
         public Guid SubscriptionId { get; init; }
+        public string? PlanCode { get; init; }
+        public string? PlanName { get; init; }
         public BillingInterval BillingInterval { get; init; }
         public DateTimeOffset TargetPeriodStartUtc { get; init; }
         public DateTimeOffset TargetPeriodEndUtc { get; init; }

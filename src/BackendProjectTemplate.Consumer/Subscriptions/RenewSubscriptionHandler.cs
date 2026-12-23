@@ -1,5 +1,6 @@
 using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Commands.Subscriptions;
+using BackendProjectTemplate.Contracts.Payments;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Observability;
@@ -23,6 +24,7 @@ public sealed class RenewSubscriptionHandler(
     IRepository<SubscriptionRenewal> renewalRepository,
     IRepository<RecurringPaymentAuthorization> authorizationRepository,
     IRepository<PaymentTransaction> paymentTransactionRepository,
+    IRepository<SubscriptionPlan> planRepository,
     SubscriptionRenewalCharger renewalCharger,
     ICommandSender commandSender,
     IOptions<SubscriptionRenewalOptions> options,
@@ -76,25 +78,28 @@ public sealed class RenewSubscriptionHandler(
             return;
         }
 
-        var identitySource = subscription.LastSuccessfulPaymentTransactionId.HasValue
-            ? await paymentTransactionRepository.GetByIdAsync(
-                subscription.LastSuccessfulPaymentTransactionId.Value,
-                cancellationToken)
-            : null;
-        if (identitySource is null || identitySource.TenantId != subscription.TenantId)
-        {
-            throw new InvalidOperationException(
-                $"Subscription '{subscription.Id}' has no successful payment identity for renewal in tenant '{subscription.TenantId}'.");
-        }
-
         if (renewal is null)
         {
+            var periodPayment = currentPeriod.PaymentTransactionId is { } paymentId
+                ? await paymentTransactionRepository.GetByIdAsync(paymentId, cancellationToken)
+                : null;
+            if (periodPayment is null || periodPayment.TenantId != subscription.TenantId ||
+                periodPayment.CurrencyId != currentPeriod.CurrencyId || periodPayment.PaymentIntent != PaymentIntent.Subscription ||
+                periodPayment.PaymentStatus != PaymentStatus.Succeeded)
+            {
+                throw new InvalidOperationException($"Subscription '{subscription.Id}' has no verified payment for its current period.");
+            }
+
+            var planAtRenewal = currentPeriod.PlanName is null
+                ? await planRepository.GetByIdAsync(currentPeriod.PlanId, cancellationToken)
+                : null;
             renewal = SubscriptionRenewal.Create(
                 subscription,
                 currentPeriod,
-                identitySource.StakeholderId,
+                periodPayment.StakeholderId,
                 now,
-                options.Value.GracePeriod);
+                options.Value.GracePeriod,
+                planAtRenewal);
             await renewalRepository.AddAsync(renewal, cancellationToken);
             await commandSender.SendAsync(
                 new IssueSubscriptionRenewalInvoiceCommand(renewal.Id)
@@ -116,19 +121,20 @@ public sealed class RenewSubscriptionHandler(
                 new ReconcileSubscriptionRenewalCommand(renewal.Id, unresolvedAttempt.Id)
                 {
                     TenantId = renewal.TenantId,
-                    StakeholderId = message.StakeholderId
+                    StakeholderId = renewal.PayerStakeholderId
                 },
                 now.Add(options.Value.ReconciliationDelay),
                 cancellationToken);
             return;
         }
 
-        var authorization = await authorizationRepository.FirstOrDefaultAsync(
+        var authorizations = await authorizationRepository.ListAsync(
             new UsableRecurringPaymentAuthorizationSpecification(
                 subscription.TenantId,
                 subscription.BillingAccountId,
                 renewal.CurrencyId,
-                now),
+                now,
+                includeAll: true),
             cancellationToken);
 
         for (var index = 0; index < options.Value.ReminderSchedule.Length; index++)
@@ -143,10 +149,13 @@ public sealed class RenewSubscriptionHandler(
             renewal.CollectionDeadlineUtc ?? message.TargetPeriodStartUtc.Add(options.Value.GracePeriod),
             cancellationToken);
 
-        if (authorization is not null)
+        foreach (var authorization in authorizations)
         {
-            await renewalCharger.ChargeAsync(renewal, subscription, authorization, identitySource, cancellationToken);
-            return;
+            if (await renewalCharger.IsAuthorizationForPayerAsync(renewal, authorization, cancellationToken))
+            {
+                await renewalCharger.ChargeAsync(renewal, subscription, authorization, cancellationToken);
+                return;
+            }
         }
 
         renewal.MarkAwaitingAuthorization();

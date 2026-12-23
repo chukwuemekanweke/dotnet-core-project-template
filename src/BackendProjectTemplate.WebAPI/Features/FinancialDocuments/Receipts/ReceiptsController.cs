@@ -98,16 +98,23 @@ public sealed class ReceiptsController(
     [HttpPost("{receiptId:guid}/resend")]
     [EnableRateLimiting(RateLimitingPolicyNames.EmailOperationsPolicy)]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Resend(
         [FromRoute] Guid receiptId,
-        [FromHeader(Name = "Idempotency-Key")] Guid idempotencyKey,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKeyHeader,
         CancellationToken cancellationToken)
     {
-        if (idempotencyKey == Guid.Empty)
+        if (!Guid.TryParse(idempotencyKeyHeader, out var idempotencyKey) || idempotencyKey == Guid.Empty)
         {
-            return UnprocessableEntity(new { error = "A non-empty Idempotency-Key header is required." });
+            return ApiProblem.BadRequest(
+                HttpContext,
+                FinancialDocumentErrorCodes.ResendIdempotencyKeyInvalid,
+                "A non-empty UUID Idempotency-Key header is required.");
         }
 
         var actor = ActorContext.FromCurrentActor(currentActor);
@@ -121,8 +128,10 @@ public sealed class ReceiptsController(
                 HttpContext,
                 FinancialDocumentErrorCodes.ReceiptNotFound,
                 "The receipt was not found."),
-            FinancialDocumentResendResult.RecipientUnavailable => UnprocessableEntity(
-                new { error = "The receipt has no deliverable snapshotted recipient email." }),
+            FinancialDocumentResendResult.RecipientUnavailable => ApiProblem.UnprocessableEntity(
+                HttpContext,
+                FinancialDocumentErrorCodes.ResendRecipientUnavailable,
+                "The receipt has no deliverable snapshotted recipient email."),
             _ => Accepted()
         };
     }

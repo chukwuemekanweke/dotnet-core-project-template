@@ -21,6 +21,25 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
     public static TheoryData<string> Languages => new() { "en", "fr" };
 
     [Theory]
+    [InlineData("invoice")]
+    [InlineData("receipt")]
+    public void RenderTheTrustedFinancialDocumentLink(string documentType)
+    {
+        var documentId = Guid.CreateVersion7();
+        var options = CreateOptions(withOptionalBrandValues: false);
+        var trusted = EmailPortalLinkResolver.Resolve(
+            options, financialDocumentType: documentType, financialDocumentId: documentId);
+        var template = SeededTemplates().Single(row => row.Type == NotificationType.SubscriptionInvoice && row.Language == "en");
+        var values = SyntheticValues("en");
+        values["FinancialDocumentUrl"] = "https://attacker.test/untrusted";
+
+        var rendered = Render(template, trusted, values);
+
+        rendered.HtmlBody.ShouldContain($"href=\"{options.UserPortalBaseUrl.TrimEnd('/')}/billing/{documentType}s/{documentId:D}\"");
+        rendered.HtmlBody.ShouldNotContain("attacker.test/untrusted");
+    }
+
+    [Theory]
     [MemberData(nameof(Languages))]
     public void RenderEverySeededTypeFromTheRealTemplates(string language)
     {

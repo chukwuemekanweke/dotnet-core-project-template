@@ -14,6 +14,7 @@ public sealed class SubscriptionPeriod : Entity
         DateTimeOffset periodEndUtc,
         Guid planId,
         string planCode,
+        string? planName,
         decimal price,
         Guid currencyId,
         BillingInterval billingInterval,
@@ -31,6 +32,7 @@ public sealed class SubscriptionPeriod : Entity
         PeriodEndUtc = periodEndUtc;
         PlanId = planId;
         PlanCode = planCode;
+        PlanName = planName;
         Price = price;
         CurrencyId = currencyId;
         BillingInterval = billingInterval;
@@ -44,6 +46,7 @@ public sealed class SubscriptionPeriod : Entity
     public DateTimeOffset PeriodEndUtc { get; private set; }
     public Guid PlanId { get; private set; }
     public string PlanCode { get; private set; } = string.Empty;
+    public string? PlanName { get; private set; }
     public decimal Price { get; private set; }
     public Guid CurrencyId { get; private set; }
     public BillingInterval BillingInterval { get; private set; }

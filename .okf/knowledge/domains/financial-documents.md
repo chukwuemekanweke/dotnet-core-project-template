@@ -227,3 +227,14 @@ There is no automatic Overdue transition or overdue notification. There is no cu
 settlement, refund, chargeback or credit-note processing. Admin invoice summary totals are grouped by currency and
 must never be combined across currencies. On-demand PDF and resend exist; resend is outbox-driven and idempotent,
 uses the snapshotted recipient, and only embeds a server-derived authenticated portal link.
+
+Purchase documents read plan code and name from the purchase snapshot. Renewal documents read those fields from
+the renewal snapshot copied from the paid term. When a legacy paid term lacks a name, a new renewal can capture the
+name of the matching plan at creation. The migration can recover a legacy renewal code from the period ending at
+its boundary. Already-created documents retain a null name where no historical name was recorded.
+
+PDFs use persisted parties, line items and verified settlement references. The layout identifies void invoices,
+separates the original total from paid and outstanding amounts, and formats amounts using the saved currency
+precision. The renderer embeds the SIL OFL Noto Sans regular and bold faces and uses the WebAPI's
+SkiaSharp no-dependencies native package on Linux. The base face covers Latin (including accents), Greek and
+Cyrillic. Complex script shaping and CJK fallback are outside this layout's supported coverage.
