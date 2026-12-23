@@ -191,12 +191,17 @@ than `LookBack` need DLQ replay or a temporarily widened window. It never create
 ## Read API
 
 Customer: `GET /api/v1/invoices[/{id}]`, `GET /api/v1/receipts[/{id}]` (`RequireActiveSession`). Admin:
-`/api/v1/admin/invoices[/{id}]`, `/api/v1/admin/receipts[/{id}]` behind `financial-documents.read`. Thin controllers,
+`/api/v1/admin/invoices[/{id}]`, `/api/v1/admin/receipts[/{id}]` behind `financial-documents.read`. Invoice and receipt
+detail routes also expose `/{id}/pdf`; customer routes expose rate-limited `/{id}/resend` commands requiring a UUID
+`Idempotency-Key`. PDFs are generated on demand from persisted document snapshots, never current customer/plan state,
+and every download repeats the same scoped database lookup as detail reads. Thin controllers,
 FluentValidation, `IFinancialDocumentReadModelRepository` over `AppReadDbContext` (no tracking).
 
 - Access: `FinancialDocumentAccessScope.ForCustomer(tenant, stakeholder, ownerType?)` is built from `ActorContext`
   only, and `CustomerBillingAccountAccess.Accessible` applies it **in the query**: account tenant = actor tenant, the
-  stakeholder must persist in that tenant (the `X-Tenant-Id` header is unvalidated, so never trust it alone), and the
+  stakeholder must persist in that tenant. Customer financial-document and subscription controllers carry
+  `RequireTenantMembership`; middleware validates the authenticated user's stakeholder tenant against `X-Tenant-Id`
+  before action execution, and the query still enforces the same relationship. Never trust the header alone. The
   account is tenant-owned or the stakeholder's own. An inaccessible document returns the same 404
   (`invoice_not_found` / `receipt_not_found`) as a missing one. Customers never see drafts; admins see drafts only with
   `status=Draft`. Admin scope is cross-tenant; `tenantId` only narrows.
@@ -218,5 +223,7 @@ FluentValidation, `IFinancialDocumentReadModelRepository` over `AppReadDbContext
   `receiptId/Number` from issued documents only (`PaymentFinancialDocumentReferences`, batched per page). Wallet
   top-ups never reference an invoice.
 
-There is no automatic Overdue transition or overdue notification. No customer pay endpoint, admin summary totals,
-PDF, email, partial settlement, refund, chargeback or credit-note processing exists.
+There is no automatic Overdue transition or overdue notification. There is no customer pay endpoint, partial
+settlement, refund, chargeback or credit-note processing. Admin invoice summary totals are grouped by currency and
+must never be combined across currencies. On-demand PDF and resend exist; resend is outbox-driven and idempotent,
+uses the snapshotted recipient, and only embeds a server-derived authenticated portal link.

@@ -1253,6 +1253,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("LastCommandMessageId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("LastRequestedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1276,6 +1279,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LastCommandMessageId");
 
                     b.HasIndex("TenantId");
 
@@ -4050,6 +4055,9 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("NextRetryAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("PayerStakeholderId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("ReminderSequenceSent")
                         .HasColumnType("integer");
 
@@ -4087,6 +4095,8 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                         .HasName("AK_SubscriptionRenewals_TenantId_BillingAccountId_Id_CurrencyId");
 
                     b.HasIndex("CurrencyId");
+
+                    b.HasIndex("PayerStakeholderId");
 
                     b.HasIndex("Status", "NextRetryAtUtc");
 
@@ -5292,6 +5302,12 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
                     b.HasOne("BackendProjectTemplate.Domain.Payments.Entities.Currency", null)
                         .WithMany()
                         .HasForeignKey("CurrencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackendProjectTemplate.Domain.Stakeholders.Entities.Stakeholder", null)
+                        .WithMany()
+                        .HasForeignKey("PayerStakeholderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 

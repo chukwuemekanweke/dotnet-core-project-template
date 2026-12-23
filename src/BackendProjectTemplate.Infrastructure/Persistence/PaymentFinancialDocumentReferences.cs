@@ -54,10 +54,20 @@ internal static class PaymentFinancialDocumentReferences
 
         var invoices = purchaseInvoices.Concat(renewalInvoices)
             .GroupBy(invoice => invoice.PaymentId)
-            .ToDictionary(group => group.Key, group => group.First());
+            .ToDictionary(
+                group => group.Key,
+                group => RequireOneReference(
+                    group.Key,
+                    "invoice",
+                    group.Select(item => new DocumentReference(item.Id, item.Number))));
         var receiptsByPayment = receipts
             .GroupBy(receipt => receipt.PaymentId)
-            .ToDictionary(group => group.Key, group => group.First());
+            .ToDictionary(
+                group => group.Key,
+                group => RequireOneReference(
+                    group.Key,
+                    "receipt",
+                    group.Select(item => new DocumentReference(item.Id, item.Number))));
         return ids.ToDictionary(
             id => id,
             id =>
@@ -67,6 +77,20 @@ internal static class PaymentFinancialDocumentReferences
                 return new References(invoice?.Id, invoice?.Number, receipt?.Id, receipt?.Number);
             });
     }
+
+    private static DocumentReference RequireOneReference(
+        Guid paymentId,
+        string documentType,
+        IEnumerable<DocumentReference> references)
+    {
+        var distinct = references.Distinct().ToArray();
+        return distinct.Length == 1
+            ? distinct[0]
+            : throw new InvalidOperationException(
+                $"Payment '{paymentId}' has conflicting issued {documentType} references.");
+    }
+
+    private sealed record DocumentReference(Guid Id, string Number);
 
     public sealed record References(Guid? InvoiceId, string? InvoiceNumber, Guid? ReceiptId, string? ReceiptNumber)
     {

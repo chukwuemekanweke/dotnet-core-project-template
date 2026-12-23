@@ -30,9 +30,9 @@ public sealed class When_ResolvingRolePermissionMappings_Should
         support.ShouldNotContain(ApplicationPermissions.Users.AnalyticsRead);
         compliance.ShouldNotContain(ApplicationPermissions.Payments.AnalyticsRead);
 
-        // Invoice and receipt reads are granted to finance and support, never to compliance.
+        // Cross-tenant invoice and receipt reads contain financial data and are limited to finance and administrators.
         finance.ShouldContain(ApplicationPermissions.FinancialDocuments.Read);
-        support.ShouldContain(ApplicationPermissions.FinancialDocuments.Read);
+        support.ShouldNotContain(ApplicationPermissions.FinancialDocuments.Read);
         administrator.ShouldContain(ApplicationPermissions.FinancialDocuments.Read);
         compliance.ShouldNotContain(ApplicationPermissions.FinancialDocuments.Read);
         compliance.ShouldNotContain(ApplicationPermissions.Users.AnalyticsRead);

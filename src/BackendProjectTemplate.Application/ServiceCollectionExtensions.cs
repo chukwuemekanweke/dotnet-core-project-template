@@ -50,7 +50,9 @@ using BackendProjectTemplate.Application.Exports.Features.CreateExportDownload;
 using BackendProjectTemplate.Application.Exports.Features.GetExport;
 using BackendProjectTemplate.Application.Exports.Features.RequestAdministrativeAuditExport;
 using BackendProjectTemplate.Application.FinancialDocuments;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.DownloadFinancialDocument;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminInvoice;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminInvoiceStatistics;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminReceipt;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetInvoice;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetReceipt;
@@ -142,6 +144,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<GetAdminInvoiceHandler>();
         services.AddScoped<ListAdminReceiptsHandler>();
         services.AddScoped<GetAdminReceiptHandler>();
+        services.AddScoped<GetAdminInvoiceStatisticsHandler>();
+        services.AddScoped<DownloadFinancialDocumentHandler>();
         services.AddScoped<FinancialDocumentReconciliationService>();
         services.AddScoped<GetRegistrationAnalyticsHandler>();
         services.AddScoped<ListRegisteredUsersHandler>();

@@ -26,7 +26,7 @@ public sealed class When_ProcessingOutboxMessages_WithPendingMessage_Should
             .BuildServiceProvider();
 
         repository.ListAsync(Arg.Any<ISpecification<OutboxMessage>>(), Arg.Any<CancellationToken>())
-            .Returns([message]);
+            .Returns([message], []);
         repository.FirstOrDefaultAsync(Arg.Any<ISpecification<OutboxMessage>>(), Arg.Any<CancellationToken>())
             .Returns((OutboxMessage?)null);
 
@@ -34,7 +34,7 @@ public sealed class When_ProcessingOutboxMessages_WithPendingMessage_Should
             NullLogger<OutboxMessageProcessor>.Instance,
             services.GetRequiredService<IServiceScopeFactory>(),
             TimeProvider.System,
-            Options.Create(new OutboxProcessingOptions { BatchSize = 10, PollIntervalSeconds = 1 }),
+            Options.Create(new OutboxProcessingOptions { BatchSize = 10, PollIntervalSeconds = 60 }),
             signal,
             state);
 

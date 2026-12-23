@@ -99,7 +99,7 @@ public sealed class When_GettingCurrentPermissions_Should(ContainersFixture fixt
             response,
             true,
             [ApplicationRoles.ComplianceOfficer, ApplicationRoles.SupportAgent],
-            ["financial-documents.read", "kyc.manage", "kyc.read", "subscriptions.read", "users.read"]);
+            ["kyc.manage", "kyc.read", "subscriptions.read", "users.read"]);
     }
 
     [Fact]

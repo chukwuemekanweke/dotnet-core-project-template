@@ -30,6 +30,10 @@ public sealed class SubscriptionRenewalConfiguration : IEntityTypeConfiguration<
             .HasForeignKey(renewal => new { renewal.TenantId, renewal.BillingAccountId })
             .HasPrincipalKey(account => new { account.TenantId, account.Id })
             .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Stakeholder>()
+            .WithMany()
+            .HasForeignKey(renewal => renewal.PayerStakeholderId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Currency>().WithMany().HasForeignKey(renewal => renewal.CurrencyId).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(renewal => renewal.Attempts)
             .WithOne()

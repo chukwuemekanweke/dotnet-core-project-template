@@ -29,7 +29,11 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
             return new InvoiceListPage([], null);
         }
 
-        var rows = await LoadInvoiceRowsAsync(dbContext.Invoices.AsNoTracking().Where(invoice => ids.Contains(invoice.Id)), cancellationToken);
+        // Reapply the access scope during hydration. The ids came from a scoped query, but authorization must remain
+        // true at the second database read as membership/account ownership can change between phases.
+        var rows = await LoadInvoiceRowsAsync(
+            ScopeInvoices(request.Scope).Where(invoice => ids.Contains(invoice.Id)),
+            cancellationToken);
         var items = await BuildInvoiceItemsAsync(rows, cancellationToken);
         var byId = items.ToDictionary(item => item.Id);
         return new InvoiceListPage(ids.Where(byId.ContainsKey).Select(id => byId[id]).ToArray(), next);
@@ -75,6 +79,57 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
             row.DocumentVersion);
     }
 
+    public async Task<IReadOnlyList<InvoiceSummaryStatisticsReadModel>> GetAdminInvoiceStatisticsAsync(
+        AdminInvoiceStatisticsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var query = dbContext.Invoices.AsNoTracking().Where(invoice =>
+            invoice.Status != InvoiceStatus.Draft &&
+            invoice.Status != InvoiceStatus.Void &&
+            invoice.PublicNumber != null);
+        if (request.TenantId.HasValue)
+        {
+            query = query.Where(invoice => invoice.TenantId == request.TenantId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.CurrencyCode))
+        {
+            var currencyCode = request.CurrencyCode.Trim().ToUpperInvariant();
+            query = query.Where(invoice => invoice.CurrencyCode == currencyCode);
+        }
+
+        if (request.IssuedFromUtc.HasValue)
+        {
+            query = query.Where(invoice => invoice.IssuedAtUtc >= request.IssuedFromUtc.Value);
+        }
+
+        if (request.IssuedToUtc.HasValue)
+        {
+            query = query.Where(invoice => invoice.IssuedAtUtc < request.IssuedToUtc.Value);
+        }
+
+        var now = request.NowUtc;
+        return await query
+            .GroupBy(invoice => new { invoice.CurrencyCode, invoice.CurrencyDecimalPlaces })
+            .OrderBy(group => group.Key.CurrencyCode)
+            .Select(group => new InvoiceSummaryStatisticsReadModel(
+                group.Key.CurrencyCode,
+                group.Key.CurrencyDecimalPlaces,
+                group.Count(),
+                group.Sum(invoice => invoice.GrandTotal),
+                group.Sum(invoice => invoice.Status == InvoiceStatus.Paid ? invoice.GrandTotal : 0m),
+                group.Sum(invoice =>
+                    invoice.Status == InvoiceStatus.Issued || invoice.Status == InvoiceStatus.Overdue
+                        ? invoice.GrandTotal
+                        : 0m),
+                group.Sum(invoice =>
+                    invoice.Status == InvoiceStatus.Overdue ||
+                    (invoice.Status == InvoiceStatus.Issued && invoice.DueAtUtc != null && invoice.DueAtUtc < now)
+                        ? invoice.GrandTotal
+                        : 0m)))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<ReceiptListPage> ListReceiptsAsync(ReceiptListRequest request, CancellationToken cancellationToken)
     {
         var query = FilterReceipts(ScopeReceipts(request.Scope), request);
@@ -84,7 +139,9 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
             return new ReceiptListPage([], null);
         }
 
-        var rows = await LoadReceiptRowsAsync(dbContext.Receipts.AsNoTracking().Where(receipt => ids.Contains(receipt.Id)), cancellationToken);
+        var rows = await LoadReceiptRowsAsync(
+            ScopeReceipts(request.Scope).Where(receipt => ids.Contains(receipt.Id)),
+            cancellationToken);
         var items = (await BuildReceiptItemsAsync(rows, cancellationToken)).Items;
         var byId = items.ToDictionary(item => item.Id);
         return new ReceiptListPage(ids.Where(byId.ContainsKey).Select(id => byId[id]).ToArray(), next);
@@ -514,11 +571,6 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
         var purchases = await LoadPurchasesAsync(purchase => purchaseIds.Contains(purchase.Id), cancellationToken);
         var renewals = await LoadRenewalsAsync(renewalIds, cancellationToken);
         var receipts = await LoadReceiptReferencesAsync(tenantIds, settlementIds, cancellationToken);
-        var subscriptionIds = purchases.Values.Select(purchase => purchase.SubscriptionId)
-            .Concat(renewals.Values.Select(renewal => renewal.SubscriptionId))
-            .Distinct()
-            .ToArray();
-        var plans = await LoadSubscriptionPlansAsync(subscriptionIds, cancellationToken);
         var periods = await LoadPeriodsAsync(purchases.Values.Select(purchase => purchase.PaymentTransactionId).ToArray(), cancellationToken);
 
         return rows.Select(row =>
@@ -535,7 +587,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                     purchase.Id,
                     null,
                     purchase.PlanCode,
-                    plans.GetValueOrDefault(purchase.SubscriptionId)?.Name,
+                    null,
                     purchase.BillingInterval,
                     period?.StartUtc,
                     period?.EndUtc);
@@ -544,13 +596,12 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                 renewals.TryGetValue(row.SubscriptionRenewalId.Value, out var renewal) &&
                 renewal.TenantId == row.TenantId)
             {
-                var plan = plans.GetValueOrDefault(renewal.SubscriptionId);
                 subscription = new FinancialDocumentSubscriptionReadModel(
                     renewal.SubscriptionId,
                     null,
                     renewal.Id,
-                    plan?.Code,
-                    plan?.Name,
+                    null,
+                    null,
                     renewal.BillingInterval,
                     renewal.TargetPeriodStartUtc,
                     renewal.TargetPeriodEndUtc);
@@ -675,11 +726,6 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                     walletTransaction.TransactionCategory == WalletTransactionCategory.WalletFunding
                 select new { walletTransaction.Id, walletTransaction.PaymentTransactionId, wallet.TenantId })
             .ToListAsync(cancellationToken);
-        var subscriptionIds = purchases.Values.Select(purchase => purchase.SubscriptionId)
-            .Concat(renewals.Values.Select(renewal => renewal.SubscriptionId))
-            .Distinct()
-            .ToArray();
-        var plans = await LoadSubscriptionPlansAsync(subscriptionIds, cancellationToken);
         var periods = await LoadPeriodsAsync(paymentIds, cancellationToken);
 
         var items = new List<ReceiptListItemReadModel>(rows.Count);
@@ -720,13 +766,12 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
             else if (renewal is not null)
             {
                 source = ReceiptSource.SubscriptionRenewal;
-                var plan = plans.GetValueOrDefault(renewal.SubscriptionId);
                 subscription = new FinancialDocumentSubscriptionReadModel(
                     renewal.SubscriptionId,
                     null,
                     renewal.Id,
-                    plan?.Code,
-                    plan?.Name,
+                    null,
+                    null,
                     renewal.BillingInterval,
                     renewal.TargetPeriodStartUtc,
                     renewal.TargetPeriodEndUtc);
@@ -741,7 +786,7 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                         purchase.Id,
                         null,
                         purchase.PlanCode,
-                        plans.GetValueOrDefault(purchase.SubscriptionId)?.Name,
+                        null,
                         purchase.BillingInterval,
                         period?.StartUtc,
                         period?.EndUtc);
@@ -874,23 +919,6 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
                 Number = receipt.PublicNumber
             })
             .ToListAsync(cancellationToken);
-    }
-
-    private async Task<IReadOnlyDictionary<Guid, PlanRow>> LoadSubscriptionPlansAsync(
-        Guid[] subscriptionIds,
-        CancellationToken cancellationToken)
-    {
-        if (subscriptionIds.Length == 0)
-        {
-            return new Dictionary<Guid, PlanRow>();
-        }
-
-        return await (
-                from subscription in dbContext.Subscriptions.AsNoTracking()
-                join plan in dbContext.SubscriptionPlans.AsNoTracking() on subscription.PlanId equals plan.Id
-                where subscriptionIds.Contains(subscription.Id)
-                select new PlanRow { SubscriptionId = subscription.Id, Code = plan.Code, Name = plan.Name })
-            .ToDictionaryAsync(plan => plan.SubscriptionId, cancellationToken);
     }
 
     private async Task<IReadOnlyDictionary<Guid, PeriodRow>> LoadPeriodsAsync(
@@ -1040,13 +1068,6 @@ public sealed class FinancialDocumentReadModelRepository(AppReadDbContext dbCont
         public Guid TenantId { get; init; }
         public Guid PaymentTransactionId { get; init; }
         public string Number { get; init; } = string.Empty;
-    }
-
-    private sealed class PlanRow
-    {
-        public Guid SubscriptionId { get; init; }
-        public string Code { get; init; } = string.Empty;
-        public string Name { get; init; } = string.Empty;
     }
 
     private sealed class PeriodRow

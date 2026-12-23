@@ -6,7 +6,7 @@ using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 using BackendProjectTemplate.Domain.FinancialDocuments.Specifications;
 using BackendProjectTemplate.Domain.Payments.Entities;
-using static BackendProjectTemplate.Consumer.FinancialDocuments.FinancialDocumentMessageFailures;
+using Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions;
 
 namespace BackendProjectTemplate.Consumer.FinancialDocuments;
 
@@ -25,7 +25,7 @@ public sealed class InvoiceDraftIssuer(
     public async Task<FinancialDocumentCurrency> LoadCurrencyAsync(Guid currencyId, CancellationToken cancellationToken)
     {
         var currency = await currencyRepository.GetByIdAsync(currencyId, cancellationToken)
-            ?? throw new InvalidOperationException($"Currency '{currencyId}' was not found.");
+            ?? throw new FinancialDocumentIssuanceException($"Currency '{currencyId}' was not found.");
         return FinancialDocumentCurrency.FromReferenceData(currency);
     }
 
@@ -100,10 +100,11 @@ public sealed class InvoiceDraftIssuer(
 
         unitOfWork.DiscardChanges();
         var committed = await ReloadAsync(tenantId, invoiceId, cancellationToken)
-            ?? throw NonTransient($"Invoice '{invoiceId}' for tenant '{tenantId}' was not found after issuance.");
+            ?? throw new CannotProcessMessageNonTransientException(
+                $"Invoice '{invoiceId}' for tenant '{tenantId}' was not found after issuance.");
         if (committed.Status == InvoiceStatus.Draft)
         {
-            throw NonTransient(
+            throw new CannotProcessMessageNonTransientException(
                 $"Invoice '{invoiceId}' for tenant '{tenantId}' could not be issued{(result is null ? " because its source or settlement evidence was rejected" : string.Empty)}; it remains a draft for recovery.");
         }
 

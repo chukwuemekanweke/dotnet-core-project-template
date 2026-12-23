@@ -26,14 +26,14 @@ public sealed class When_EnrichingIpAddresses_WithGeolocationAvailable_Should
             .BuildServiceProvider();
 
         repository.ListAsync(Arg.Any<ISpecification<IpAddress>>(), Arg.Any<CancellationToken>())
-            .Returns([ipAddress]);
+            .Returns([ipAddress], []);
         geolocationService.GetGeolocationAsync(ipAddress.Value, Arg.Any<CancellationToken>())
             .Returns(new IpGeolocation("Lagos", "Lagos", "Nigeria"));
 
         var sut = new IpAddressLocationEnrichmentProcessor(
             services.GetRequiredService<IServiceScopeFactory>(),
             TimeProvider.System,
-            Options.Create(new IpAddressLocationEnrichmentOptions { BatchSize = 10, PollIntervalSeconds = 1, LocationRefreshIntervalDays = 30 }),
+            Options.Create(new IpAddressLocationEnrichmentOptions { BatchSize = 10, PollIntervalSeconds = 60, LocationRefreshIntervalDays = 30 }),
             state,
             NullLogger<IpAddressLocationEnrichmentProcessor>.Instance);
 

@@ -57,7 +57,7 @@ public sealed class ListInvoicesHandler(
             item.DueAtUtc,
             item.PaidAtUtc,
             item.VoidedAtUtc,
-            FinancialDocumentResponseMapper.Payment(item),
+            FinancialDocumentResponseMapper.Payment(item, now),
             FinancialDocumentResponseMapper.Reference(item.Receipt),
             FinancialDocumentResponseMapper.Subscription(item.Subscription));
     }

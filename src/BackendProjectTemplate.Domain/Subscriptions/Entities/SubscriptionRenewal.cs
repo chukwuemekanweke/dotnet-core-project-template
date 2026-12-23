@@ -15,6 +15,7 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
         Guid subscriptionId,
         Guid tenantId,
         Guid billingAccountId,
+        Guid payerStakeholderId,
         DateTimeOffset targetPeriodStartUtc,
         DateTimeOffset targetPeriodEndUtc,
         decimal expectedPrice,
@@ -36,6 +37,9 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
         SubscriptionId = subscriptionId;
         TenantId = tenantId;
         BillingAccountId = billingAccountId;
+        PayerStakeholderId = payerStakeholderId != Guid.Empty
+            ? payerStakeholderId
+            : throw new ArgumentException("Payer stakeholder id is required.", nameof(payerStakeholderId));
         TargetPeriodStartUtc = targetPeriodStartUtc;
         TargetPeriodEndUtc = targetPeriodEndUtc;
         ExpectedPrice = expectedPrice;
@@ -49,6 +53,11 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
     public Guid SubscriptionId { get; private set; }
     public Guid TenantId { get; private set; }
     public Guid BillingAccountId { get; private set; }
+    /// <summary>
+    /// The payer identity captured when this renewal obligation is created. It must not be reconstructed from the
+    /// subscription's mutable last-successful-payment pointer during delayed invoice processing.
+    /// </summary>
+    public Guid PayerStakeholderId { get; private set; }
     public DateTimeOffset TargetPeriodStartUtc { get; private set; }
     public DateTimeOffset TargetPeriodEndUtc { get; private set; }
     public decimal ExpectedPrice { get; private set; }
@@ -71,6 +80,7 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
     public static SubscriptionRenewal Create(
         Subscription subscription,
         SubscriptionPeriod currentPeriod,
+        Guid payerStakeholderId,
         DateTimeOffset createdAtUtc,
         TimeSpan collectionGracePeriod)
     {
@@ -90,6 +100,7 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
             subscription.Id,
             subscription.TenantId,
             subscription.BillingAccountId,
+            payerStakeholderId,
             currentPeriod.PeriodEndUtc,
             targetEndUtc,
             currentPeriod.Price,

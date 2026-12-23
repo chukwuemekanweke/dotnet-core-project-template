@@ -90,15 +90,14 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
         (await GetOkAsync<InvoiceDetailResponse>(colleague, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId)))
             .Id.ShouldBe(purchase.InvoiceId);
 
-        // The X-Tenant-Id header is client-supplied: a stakeholder of another tenant that sends this tenant's id is
-        // still scoped, in the query, to its own persisted tenant and sees nothing.
+        // A stakeholder of another tenant cannot select this tenant with the client-supplied header.
         var foreign = await SignInAsync(ForeignStakeholderId, ForeignTenantId);
         foreign.DefaultRequestHeaders.Remove("X-Tenant-Id");
         foreign.DefaultRequestHeaders.Add("X-Tenant-Id", TenantId.ToString());
-        (await GetOkAsync<ListInvoicesResponse>(foreign, EndpointUrl.Invoices.V1)).Items.ShouldBeEmpty();
-        (await GetOkAsync<ListReceiptsResponse>(foreign, EndpointUrl.Receipts.V1)).Items.ShouldBeEmpty();
-        await ShouldBeNotFoundAsync(foreign, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId), FinancialDocumentErrorCodes.InvoiceNotFound);
-        await ShouldBeNotFoundAsync(foreign, EndpointUrl.Receipts.DetailV1(purchase.ReceiptId), FinancialDocumentErrorCodes.ReceiptNotFound);
+        (await foreign.GetAsync(EndpointUrl.Invoices.V1)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await foreign.GetAsync(EndpointUrl.Receipts.V1)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await foreign.GetAsync(EndpointUrl.Invoices.DetailV1(purchase.InvoiceId))).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await foreign.GetAsync(EndpointUrl.Receipts.DetailV1(purchase.ReceiptId))).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     [Fact]

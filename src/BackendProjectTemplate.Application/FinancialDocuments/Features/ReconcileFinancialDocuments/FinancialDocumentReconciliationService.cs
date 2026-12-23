@@ -117,20 +117,26 @@ public sealed class FinancialDocumentReconciliationService(
 
         foreach (var candidate in candidates)
         {
+            var command = createCommand(candidate);
             if (existing.TryGetValue(candidate.SourceId, out var request))
             {
-                request.RecordRequest(now);
+                request.RecordRequest(command.MessageId, now);
                 requestRepository.Update(request);
             }
             else
             {
-                request = FinancialDocumentReconciliationRequest.Create(candidate.TenantId, operation, candidate.SourceId, now);
+                request = FinancialDocumentReconciliationRequest.Create(
+                    candidate.TenantId,
+                    operation,
+                    candidate.SourceId,
+                    command.MessageId,
+                    now);
                 await requestRepository.AddAsync(request, cancellationToken);
             }
 
             // Each re-request gets a fresh message id, so a corrected operation is never blocked by an earlier inbox
             // entry; the document consumers are idempotent on the source itself.
-            await commandSender.SendAsync(createCommand(candidate), cancellationToken);
+            await commandSender.SendAsync(command, cancellationToken);
 
             if (request.RequestCount >= policy.MaxRequests)
             {

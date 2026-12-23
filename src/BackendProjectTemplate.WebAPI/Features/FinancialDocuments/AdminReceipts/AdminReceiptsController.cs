@@ -1,4 +1,5 @@
 using Asp.Versioning;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.DownloadFinancialDocument;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminReceipt;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.ListAdminReceipts;
 using BackendProjectTemplate.Domain.Common.Authorization;
@@ -23,7 +24,8 @@ namespace BackendProjectTemplate.WebAPI.Features.FinancialDocuments.AdminReceipt
 public sealed class AdminReceiptsController(
     ListAdminReceiptsValidator listValidator,
     ListAdminReceiptsHandler listHandler,
-    GetAdminReceiptHandler getHandler) : ControllerBase
+    GetAdminReceiptHandler getHandler,
+    DownloadFinancialDocumentHandler downloadHandler) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<ListAdminReceiptsResponse>(StatusCodes.Status200OK)]
@@ -74,5 +76,20 @@ public sealed class AdminReceiptsController(
         return result is null
             ? ApiProblem.NotFound(HttpContext, FinancialDocumentErrorCodes.ReceiptNotFound, "The receipt was not found.")
             : Ok(result);
+    }
+
+    [HttpGet("{receiptId:guid}/pdf")]
+    [Produces("application/pdf")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DownloadPdf([FromRoute] Guid receiptId, CancellationToken cancellationToken)
+    {
+        var file = await downloadHandler.DownloadReceiptAsync(
+            FinancialDocumentAccessScope.Administrative,
+            receiptId,
+            cancellationToken);
+        return file is null
+            ? ApiProblem.NotFound(HttpContext, FinancialDocumentErrorCodes.ReceiptNotFound, "The receipt was not found.")
+            : File(file.Content, "application/pdf", file.FileName);
     }
 }

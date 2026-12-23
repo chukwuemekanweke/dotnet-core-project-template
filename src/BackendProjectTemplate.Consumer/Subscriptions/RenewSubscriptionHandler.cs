@@ -76,9 +76,25 @@ public sealed class RenewSubscriptionHandler(
             return;
         }
 
+        var identitySource = subscription.LastSuccessfulPaymentTransactionId.HasValue
+            ? await paymentTransactionRepository.GetByIdAsync(
+                subscription.LastSuccessfulPaymentTransactionId.Value,
+                cancellationToken)
+            : null;
+        if (identitySource is null || identitySource.TenantId != subscription.TenantId)
+        {
+            throw new InvalidOperationException(
+                $"Subscription '{subscription.Id}' has no successful payment identity for renewal in tenant '{subscription.TenantId}'.");
+        }
+
         if (renewal is null)
         {
-            renewal = SubscriptionRenewal.Create(subscription, currentPeriod, now, options.Value.GracePeriod);
+            renewal = SubscriptionRenewal.Create(
+                subscription,
+                currentPeriod,
+                identitySource.StakeholderId,
+                now,
+                options.Value.GracePeriod);
             await renewalRepository.AddAsync(renewal, cancellationToken);
             await commandSender.SendAsync(
                 new IssueSubscriptionRenewalInvoiceCommand(renewal.Id)
@@ -129,16 +145,6 @@ public sealed class RenewSubscriptionHandler(
 
         if (authorization is not null)
         {
-            var identitySource = subscription.LastSuccessfulPaymentTransactionId.HasValue
-                ? await paymentTransactionRepository.GetByIdAsync(
-                    subscription.LastSuccessfulPaymentTransactionId.Value,
-                    cancellationToken)
-                : null;
-            if (identitySource is null)
-            {
-                throw new InvalidOperationException($"Subscription '{subscription.Id}' has no successful payment identity for renewal.");
-            }
-
             await renewalCharger.ChargeAsync(renewal, subscription, authorization, identitySource, cancellationToken);
             return;
         }

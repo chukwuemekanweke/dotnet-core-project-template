@@ -22,7 +22,8 @@ public sealed class GetAdminInvoiceHandler(
         }
 
         var item = detail.Summary;
-        var displayStatus = FinancialDocumentResponseMapper.DisplayStatus(item, timeProvider.GetUtcNow());
+        var now = timeProvider.GetUtcNow();
+        var displayStatus = FinancialDocumentResponseMapper.DisplayStatus(item, now);
         return new AdminInvoiceDetailResponse(
             item.Id,
             item.Number,
@@ -55,7 +56,7 @@ public sealed class GetAdminInvoiceHandler(
             FinancialDocumentResponseMapper.Party(detail.Recipient),
             FinancialDocumentResponseMapper.Lines(detail.Lines),
             FinancialDocumentResponseMapper.TaxBreakdown(detail.Lines),
-            FinancialDocumentResponseMapper.Payment(item),
+            FinancialDocumentResponseMapper.Payment(item, now),
             detail.SourcePaymentTransactionId,
             FinancialDocumentResponseMapper.AdminPayment(detail.Settlement),
             FinancialDocumentResponseMapper.Reference(item.Receipt),

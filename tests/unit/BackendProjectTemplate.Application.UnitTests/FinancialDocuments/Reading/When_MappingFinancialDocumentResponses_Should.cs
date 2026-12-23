@@ -32,7 +32,7 @@ public sealed class When_MappingFinancialDocumentResponses_Should
             dueAtUtc: Now.AddDays(-1),
             collection: Collection(SubscriptionRenewalStatus.RetryScheduled));
 
-        var payment = FinancialDocumentResponseMapper.Payment(overdue);
+        var payment = FinancialDocumentResponseMapper.Payment(overdue, Now);
 
         payment.IsPayable.ShouldBeFalse();
         payment.Availability.ShouldBe(nameof(InvoicePaymentAvailability.AutomaticCollection));
@@ -47,7 +47,7 @@ public sealed class When_MappingFinancialDocumentResponses_Should
     {
         var paid = Invoice(InvoiceStatus.Paid, collection: Collection(SubscriptionRenewalStatus.Fulfilled));
 
-        var payment = FinancialDocumentResponseMapper.Payment(paid);
+        var payment = FinancialDocumentResponseMapper.Payment(paid, Now);
 
         payment.IsPayable.ShouldBeFalse();
         payment.Availability.ShouldBe(nameof(InvoicePaymentAvailability.Paid));

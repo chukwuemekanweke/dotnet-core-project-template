@@ -50,6 +50,25 @@ public sealed class CurrentActorMiddleware(RequestDelegate next)
             return;
         }
 
+        if (tenantId.HasValue && RequiresTenantMembership(context) && context.User.Identity?.IsAuthenticated == true)
+        {
+            var member = await ResolveAuthenticatedStakeholderAsync(
+                context,
+                stakeholderReadModelRepository,
+                context.RequestAborted);
+            if (member is null || member.TenantId != tenantId.Value)
+            {
+                await ApiProblem.WriteAsync(
+                    context,
+                    ApiProblem.Create(
+                        context,
+                        StatusCodes.Status403Forbidden,
+                        ApiErrorCodes.TenantAccessDenied,
+                        "The authenticated stakeholder does not have access to the requested tenant."));
+                return;
+            }
+        }
+
         var actorId = await ResolveActorIdAsync(context, stakeholderReadModelRepository);
         currentActorAccessor.Set(actorId, tenantId, correlationId, flowId);
         await next(context);
@@ -62,6 +81,9 @@ public sealed class CurrentActorMiddleware(RequestDelegate next)
     private static bool RequiresTenant(HttpContext context) =>
         context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>() is not null
         && !IsExcludedFromTenantCheck(context.Request.Path);
+
+    private static bool RequiresTenantMembership(HttpContext context) =>
+        context.GetEndpoint()?.Metadata.GetMetadata<RequireTenantMembershipAttribute>() is not null;
 
     private static bool IsExcludedFromTenantCheck(PathString path)
     {
@@ -99,5 +121,21 @@ public sealed class CurrentActorMiddleware(RequestDelegate next)
 
         return (context.User.Identity?.IsAuthenticated == true ? context.User.Identity.Name : null)
             ?? "anonymous";
+    }
+
+    private static async Task<StakeholderReadModel?> ResolveAuthenticatedStakeholderAsync(
+        HttpContext context,
+        IStakeholderReadModelRepository stakeholderReadModelRepository,
+        CancellationToken cancellationToken)
+    {
+        if (Guid.TryParse(context.User.FindFirstValue(CustomClaimTypes.StakeholderId), out var stakeholderId))
+        {
+            return await stakeholderReadModelRepository.GetByStakeholderIdAsync(stakeholderId, cancellationToken);
+        }
+
+        var appUserId = context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.User.FindFirstValue("sub");
+        return Guid.TryParse(appUserId, out var parsedAppUserId)
+            ? await stakeholderReadModelRepository.GetByAppUserIdAsync(parsedAppUserId, cancellationToken)
+            : null;
     }
 }

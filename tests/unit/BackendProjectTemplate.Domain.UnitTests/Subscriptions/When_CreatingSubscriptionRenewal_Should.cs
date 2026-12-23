@@ -30,13 +30,15 @@ public sealed class When_CreatingSubscriptionRenewal_Should
             Guid.CreateVersion7());
         var period = subscription.ActivateFromPayment(purchase, purchase.PaymentTransactionId, now, purchase.Id);
 
-        var renewal = SubscriptionRenewal.Create(subscription, period, now, TimeSpan.FromDays(7));
+        var payerStakeholderId = Guid.CreateVersion7();
+        var renewal = SubscriptionRenewal.Create(subscription, period, payerStakeholderId, now, TimeSpan.FromDays(7));
 
         renewal.SubscriptionId.ShouldBe(subscription.Id);
         renewal.TargetPeriodStartUtc.ShouldBe(new DateTimeOffset(2026, 2, 28, 12, 0, 0, TimeSpan.Zero));
         renewal.TargetPeriodEndUtc.ShouldBe(new DateTimeOffset(2026, 3, 28, 12, 0, 0, TimeSpan.Zero));
         renewal.ExpectedPrice.ShouldBe(5000m);
         renewal.CurrencyId.ShouldBe(currencyId);
+        renewal.PayerStakeholderId.ShouldBe(payerStakeholderId);
         renewal.Status.ShouldBe(SubscriptionRenewalStatus.Pending);
     }
 }

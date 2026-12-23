@@ -31,5 +31,8 @@ public enum InvoicePaymentAvailability
     CollectionEnded = 8,
 
     /// <summary>The invoice source has no supported payment path.</summary>
-    NotSupported = 9
+    NotSupported = 9,
+
+    /// <summary>The persisted invoice or renewal state is unknown; fail safe and investigate.</summary>
+    UnexpectedState = 10
 }

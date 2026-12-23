@@ -31,7 +31,9 @@ internal static class EmailPortalLinkResolver
     public static EmailTrustedValues Resolve(
         EmailNotificationsOptions options,
         bool includePreferencesLink = false,
-        Guid? exportId = null)
+        Guid? exportId = null,
+        string? financialDocumentType = null,
+        Guid? financialDocumentId = null)
     {
         var brand = options.Brand;
         var supportEmail = brand.SupportEmail?.Trim() ?? string.Empty;
@@ -65,6 +67,10 @@ internal static class EmailPortalLinkResolver
         urls["ExportDownloadUrl"] = exportId is { } id
             ? Combine(options.AdminPortalBaseUrl, $"exports/{id:D}")
             : string.Empty;
+        urls["FinancialDocumentUrl"] = financialDocumentId is { } documentId &&
+            financialDocumentType is "invoice" or "receipt"
+                ? Combine(options.UserPortalBaseUrl, $"billing/{financialDocumentType}s/{documentId:D}")
+                : string.Empty;
 
         return new EmailTrustedValues(text, urls);
     }

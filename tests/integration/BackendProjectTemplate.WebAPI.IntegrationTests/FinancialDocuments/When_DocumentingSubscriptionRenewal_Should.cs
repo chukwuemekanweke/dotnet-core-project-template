@@ -207,16 +207,15 @@ public sealed class When_DocumentingSubscriptionRenewal_Should(ContainersFixture
     }
 
     [Fact]
-    public async Task DeadLetterARenewalWithoutAnAuthoritativePayer()
+    public async Task UseThePayerCapturedWhenTheRenewalWasCreated()
     {
         var setup = await CreateRenewalAsync();
         await ExecuteSqlAsync(
             $"""UPDATE payments."Subscriptions" SET "LastSuccessfulPaymentTransactionId" = NULL WHERE "Id" = {setup.SubscriptionId}""");
 
-        var exception = await ShouldDeadLetterAsync(new IssueSubscriptionRenewalInvoiceCommand(setup.RenewalId) { TenantId = TenantId });
+        await HandleAsync(new IssueSubscriptionRenewalInvoiceCommand(setup.RenewalId) { TenantId = TenantId });
 
-        exception.Message.ShouldContain("payer identity");
-        (await InvoicesForRenewalAsync(setup.RenewalId)).ShouldBeEmpty();
+        (await InvoicesForRenewalAsync(setup.RenewalId)).ShouldHaveSingleItem();
     }
 
     [Fact]

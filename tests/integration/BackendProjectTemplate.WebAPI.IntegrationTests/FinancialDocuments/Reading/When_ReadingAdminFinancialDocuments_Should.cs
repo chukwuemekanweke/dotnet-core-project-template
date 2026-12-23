@@ -20,7 +20,6 @@ public sealed class When_ReadingAdminFinancialDocuments_Should(ContainersFixture
     [Theory]
     [InlineData(ApplicationRoles.Administrator)]
     [InlineData(ApplicationRoles.FinanceOfficer)]
-    [InlineData(ApplicationRoles.SupportAgent)]
     public async Task AllowRolesHoldingTheReadPermission(string role)
     {
         var client = await SignInAsAdminAsync(role);
@@ -216,7 +215,7 @@ public sealed class When_ReadingAdminFinancialDocuments_Should(ContainersFixture
         await UseSeededProviderAsync(walletPaymentId);
         await ProcessPaymentAsync(walletPaymentId);
         var walletReceipt = (await ReceiptsForPaymentAsync(walletPaymentId)).ShouldHaveSingleItem();
-        var admin = await SignInAsAdminAsync(ApplicationRoles.SupportAgent);
+        var admin = await SignInAsAdminAsync(ApplicationRoles.FinanceOfficer);
         var scope = $"{EndpointUrl.AdminReceipts.V1}?tenantId={TenantId}";
 
         async Task<IReadOnlyList<Guid>> IdsAsync(string query) =>
