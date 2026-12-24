@@ -22,9 +22,7 @@ jobs:
     name: Shared .NET CI
     permissions:
       contents: read
-    # Pinned to a reviewed full commit SHA: devops-toolkit has no published release tag yet.
-    # 190253e = devops-toolkit main with release-config-check and the deploy config file (#15).
-    uses: chukwuemekanweke/devops-toolkit/.github/workflows/dotnet-ci.yml@190253ec766e10185629ef3e6e123bf3d603aadf
+    uses: chukwuemekanweke/devops-toolkit/.github/workflows/dotnet-ci.yml@v1.0.0
     with:
       solution-path: BackendProjectTemplate.slnx
       dotnet-version: 10.0.x
@@ -49,7 +47,7 @@ jobs:
     permissions:
       contents: read
     # Same reviewed toolkit revision as shared-ci. Secret-free, so it also runs for forks.
-    uses: chukwuemekanweke/devops-toolkit/.github/workflows/release-config-check.yml@190253ec766e10185629ef3e6e123bf3d603aadf
+    uses: chukwuemekanweke/devops-toolkit/.github/workflows/release-config-check.yml@v1.0.0
     with:
       image-config-path: .github/docker-images.json
       package-auth-components: |
@@ -69,7 +67,7 @@ jobs:
     permissions:
       contents: read
     # Same reviewed toolkit revision and checks as release-config, for the development stack.
-    uses: chukwuemekanweke/devops-toolkit/.github/workflows/release-config-check.yml@190253ec766e10185629ef3e6e123bf3d603aadf
+    uses: chukwuemekanweke/devops-toolkit/.github/workflows/release-config-check.yml@v1.0.0
     with:
       image-config-path: .github/docker-images.json
       package-auth-components: |
@@ -93,7 +91,7 @@ jobs:
       contents: read
     # Same reviewed toolkit revision as shared-ci. The toolkit verifies every digest and
     # writes the release references to its job summary.
-    uses: chukwuemekanweke/devops-toolkit/.github/workflows/docker-publish.yml@190253ec766e10185629ef3e6e123bf3d603aadf
+    uses: chukwuemekanweke/devops-toolkit/.github/workflows/docker-publish.yml@v1.0.0
     with:
       # Write-once release identity: the toolkit tags release-<sha> and refuses existing tags.
       deployment-id: ${{ github.sha }}
@@ -120,7 +118,7 @@ jobs:
       vars.DEVELOPMENT_DEPLOY_ENABLED == 'true'
     permissions:
       contents: read
-    uses: chukwuemekanweke/devops-toolkit/.github/workflows/vps-deploy.yml@190253ec766e10185629ef3e6e123bf3d603aadf
+    uses: chukwuemekanweke/devops-toolkit/.github/workflows/vps-deploy.yml@v1.0.0
     with:
       environment: development
       stack-name: backendprojecttemplate-development
@@ -150,7 +148,7 @@ jobs:
     permissions:
       contents: read
     # Same reviewed toolkit revision as shared-ci and publish-images.
-    uses: chukwuemekanweke/devops-toolkit/.github/workflows/vps-deploy.yml@190253ec766e10185629ef3e6e123bf3d603aadf
+    uses: chukwuemekanweke/devops-toolkit/.github/workflows/vps-deploy.yml@v1.0.0
     with:
       environment: production
       stack-name: backendprojecttemplate-production
