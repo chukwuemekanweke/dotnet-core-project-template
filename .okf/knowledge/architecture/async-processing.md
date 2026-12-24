@@ -46,6 +46,10 @@ status: stable
   and the outbox, inbox and notification log validate the same invariant at their creation boundaries; do not
   bypass these guards or derive message IDs with another UUID version.
 - Consumer handlers must be idempotent-safe against redelivery (see the message inbox pattern already used) and must mark their `Activity` as errored on failure — see [[observability]].
+- Subscription renewal commands are additionally state-checked against their persisted collection deadline. Delayed
+  initial/retry deliveries request expiry instead of starting a debit. Reconciliation may continue read-only provider
+  verification after the boundary, but a missing provider reference is retained as an operationally visible ambiguous
+  attempt rather than replaying a charge-capable operation after collection closed.
 - A handler must never log a failure and return normally: `BaseMessageHandler` writes the inbox entry only on
   normal completion, and returning acknowledges the message. Broker semantics of
   `Chidelu.Integration.Messaging.RabbitMQ`: `CannotProcessMessageNonTransientException` (and deserialization

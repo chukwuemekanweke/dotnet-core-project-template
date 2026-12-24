@@ -55,6 +55,11 @@ public sealed class When_ReadingInvoiceStatistics_Should(ContainersFixture fixtu
         var boundary = Uri.EscapeDataString(invoice.IssuedAtUtc!.Value.ToString("O"));
         var from = (await GetOkAsync<AdminInvoiceStatisticsResponse[]>(admin, $"{query}&currencyCode=NGN&issuedFromUtc={boundary}")).ShouldHaveSingleItem();
         from.Outstanding.ShouldBe(setup.Price);
+        var equivalentOffsetBoundary = Uri.EscapeDataString(invoice.IssuedAtUtc.Value.ToOffset(TimeSpan.FromHours(5.5)).ToString("O"));
+        var fromEquivalentOffset = (await GetOkAsync<AdminInvoiceStatisticsResponse[]>(
+            admin,
+            $"{query}&currencyCode=NGN&issuedFromUtc={equivalentOffsetBoundary}")).ShouldHaveSingleItem();
+        fromEquivalentOffset.ShouldBe(from);
         var before = (await GetOkAsync<AdminInvoiceStatisticsResponse[]>(admin, $"{query}&currencyCode=NGN&issuedToUtc={boundary}")).ShouldHaveSingleItem();
         before.Outstanding.ShouldBe(0m);
 

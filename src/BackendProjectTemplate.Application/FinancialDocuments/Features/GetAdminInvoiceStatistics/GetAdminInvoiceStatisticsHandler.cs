@@ -15,8 +15,8 @@ public sealed class GetAdminInvoiceStatisticsHandler(
                 timeProvider.GetUtcNow(),
                 command.TenantId,
                 command.CurrencyCode,
-                command.IssuedFromUtc,
-                command.IssuedToUtc),
+                command.IssuedFromUtc?.ToUniversalTime(),
+                command.IssuedToUtc?.ToUniversalTime()),
             cancellationToken);
         return rows.Select(row => new AdminInvoiceStatisticsResponse(
             row.CurrencyCode,

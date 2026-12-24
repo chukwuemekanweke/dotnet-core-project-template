@@ -13,12 +13,13 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
     private const float PageHeight = 842;
     private const float Margin = 42;
 
-    public FinancialDocumentPdfFile RenderInvoice(InvoiceDetailReadModel invoice)
+    public FinancialDocumentPdfFile RenderInvoice(InvoiceDetailReadModel invoice, DateTimeOffset evaluationInstantUtc)
     {
         ArgumentNullException.ThrowIfNull(invoice);
         using var layout = new PdfLayout("Invoice");
         var summary = invoice.Summary;
-        layout.DrawDocumentHeading("INVOICE", summary.Number, summary.Status.ToString());
+        var displayStatus = InvoiceDisplayStatusRules.Resolve(summary.Status, summary.DueAtUtc, evaluationInstantUtc);
+        layout.DrawDocumentHeading("INVOICE", summary.Number, displayStatus.ToString());
         layout.DrawKeyValues([
             ("Issue date", FormatDate(summary.IssuedAtUtc)),
             (summary.Status == InvoiceStatus.Void ? "Original due date" : "Payment due", FormatDate(summary.DueAtUtc)),
@@ -274,19 +275,49 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
 
         public void DrawMoneySummary(IEnumerable<(string Label, decimal Amount)> values, string currency, byte decimalPlaces)
         {
-            var items = values.ToArray();
-            var height = items.Length * 19 + 14;
+            const float horizontalPadding = 10;
+            const float minimumGap = 18;
+            const float rowGap = 6;
+            const float minimumPanelWidth = 311;
+            var sourceItems = values.ToArray();
+            if (sourceItems.Length == 0)
+            {
+                return;
+            }
+            var items = sourceItems.Select((item, index) =>
+            {
+                var font = index == sourceItems.Length - 1 ? _boldFont : _bodyFont;
+                var amount = Money(item.Amount, currency, decimalPlaces);
+                return new
+                {
+                    item.Label,
+                    Amount = amount,
+                    Font = font,
+                    RequiredWidth = font.MeasureText(item.Label) + minimumGap + font.MeasureText(amount) + (2 * horizontalPadding)
+                };
+            }).ToArray();
+            var panelWidth = Math.Clamp(items.Max(item => item.RequiredWidth), minimumPanelWidth, ContentWidth);
+            var innerWidth = panelWidth - (2 * horizontalPadding);
+            var rows = items.Select(item => new
+            {
+                Item = item,
+                IsStacked = item.Font.MeasureText(item.Label) + minimumGap + item.Font.MeasureText(item.Amount) > innerWidth
+            }).ToArray();
+            var height = 14 + rows.Sum(row => row.IsStacked ? (2 * BodyLineHeight) + rowGap : BodyLineHeight + rowGap);
             EnsureSpace(height + 12);
-            var left = Margin + 200;
+            var left = PageWidth - Margin - panelWidth;
             _paint.Color = Panel;
             _canvas!.DrawRoundRect(new SKRect(left, _y, PageWidth - Margin, _y + height), 4, 4, _paint);
-            for (var index = 0; index < items.Length; index++)
+            var baseline = _y + 17;
+            foreach (var row in rows)
             {
-                var (label, amount) = items[index];
-                var font = index == items.Length - 1 ? _boldFont : _bodyFont;
-                var baseline = _y + 17 + (index * 19);
-                DrawText(label, left + 10, baseline, font, Ink);
-                DrawRightAligned(Money(amount, currency, decimalPlaces), PageWidth - Margin - 10, baseline, font, Ink);
+                DrawText(row.Item.Label, left + horizontalPadding, baseline, row.Item.Font, Ink);
+                if (row.IsStacked)
+                {
+                    baseline += BodyLineHeight;
+                }
+                DrawRightAligned(row.Item.Amount, PageWidth - Margin - horizontalPadding, baseline, row.Item.Font, Ink);
+                baseline += BodyLineHeight + rowGap;
             }
             _y += height + 10;
         }

@@ -24,7 +24,8 @@ public sealed class SubscriptionRenewalCharger(
     ICommandSender commandSender,
     IOptions<SubscriptionRenewalOptions> options,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ILogger<SubscriptionRenewalCharger> logger)
 {
     public async Task<bool> IsAuthorizationForPayerAsync(
         SubscriptionRenewal renewal, RecurringPaymentAuthorization authorization, CancellationToken cancellationToken)
@@ -48,6 +49,16 @@ public sealed class SubscriptionRenewalCharger(
         RecurringPaymentAuthorization authorization,
         CancellationToken cancellationToken)
     {
+        var now = timeProvider.GetUtcNow();
+        if (renewal.HasCollectionEnded(now, options.Value.GracePeriod) ||
+            renewal.Status is SubscriptionRenewalStatus.Fulfilled or
+                SubscriptionRenewalStatus.FulfillmentBlocked or
+                SubscriptionRenewalStatus.Cancelled or
+                SubscriptionRenewalStatus.Exhausted)
+        {
+            return;
+        }
+
         var identitySource = await paymentTransactionRepository.GetByIdAsync(renewal.PayerSourcePaymentTransactionId, cancellationToken);
         if (identitySource is null ||
             identitySource.TenantId != renewal.TenantId ||
@@ -67,7 +78,6 @@ public sealed class SubscriptionRenewalCharger(
             string.Equals(candidate.ProviderKey, provider.ProviderKey, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidOperationException($"Payment provider '{provider.ProviderKey}' does not support recurring charges.");
 
-        var now = timeProvider.GetUtcNow();
         var payment = PaymentTransaction.Create(
             $"pay_{Guid.CreateVersion7():N}",
             PaymentIntent.Subscription,
@@ -79,11 +89,27 @@ public sealed class SubscriptionRenewalCharger(
             identitySource.StakeholderId,
             renewal.TenantId);
         var idempotencyKey = $"renewal-{renewal.Id:N}-{renewal.Attempts.Count + 1}";
-        var attempt = renewal.StartAttempt(authorization.Id, payment.Id, idempotencyKey, now);
+        var attempt = renewal.StartAttempt(authorization.Id, payment.Id, idempotencyKey, now, options.Value.GracePeriod);
         await paymentTransactionRepository.AddAsync(payment, cancellationToken);
 
         // Persist the attempt, transaction and stable idempotency key before crossing the network boundary.
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (renewal.HasCollectionEnded(timeProvider.GetUtcNow(), options.Value.GracePeriod))
+        {
+            await ApplyResultAsync(
+                renewal,
+                attempt,
+                payment,
+                new RecurringChargeResult(
+                    RecurringChargeStatus.Failed,
+                    null,
+                    "collection_deadline_elapsed_before_submission",
+                    "The collection deadline elapsed before the provider request was sent."),
+                identitySource,
+                cancellationToken);
+            return;
+        }
 
         RecurringChargeResult result;
         try
@@ -154,6 +180,18 @@ public sealed class SubscriptionRenewalCharger(
                     payment.FailureReason),
                 payment,
                 cancellationToken);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(payment.ProviderReference) &&
+            renewal.HasCollectionEnded(timeProvider.GetUtcNow(), options.Value.GracePeriod))
+        {
+            attempt.MarkUnknown("The provider outcome cannot be verified without risking a new debit after the collection deadline.");
+            renewal.MarkAwaitingReconciliation();
+            logger.LogError(
+                "Renewal attempt {RenewalAttemptId} for renewal {RenewalId} remains unresolved after the collection deadline because the provider supplied no reference for read-only verification.",
+                attempt.Id,
+                renewal.Id);
             return;
         }
 
@@ -265,7 +303,7 @@ public sealed class SubscriptionRenewalCharger(
     {
         var now = timeProvider.GetUtcNow();
         var maximumAttempts = Math.Max(1, options.Value.MaximumRetryAttempts);
-        var collectionEnded = renewal.CollectionDeadlineUtc.HasValue && now >= renewal.CollectionDeadlineUtc.Value;
+        var collectionEnded = renewal.HasCollectionEnded(now, options.Value.GracePeriod);
         if (attempt.AttemptNumber >= maximumAttempts || collectionEnded)
         {
             attempt.MarkFailed(result.FailureCode, result.FailureReason, now, null);
@@ -287,6 +325,20 @@ public sealed class SubscriptionRenewalCharger(
         }
 
         var retryAt = now.Add(backoff);
+        if (renewal.ResolveCollectionDeadline(options.Value.GracePeriod) is { } deadline && retryAt >= deadline)
+        {
+            attempt.MarkFailed(result.FailureCode, result.FailureReason, now, null);
+            renewal.MarkExhausted(now);
+            await commandSender.SendAsync(
+                new VoidSubscriptionRenewalInvoiceCommand(renewal.Id, "Renewal collection ended before another attempt could begin.")
+                {
+                    TenantId = renewal.TenantId,
+                    StakeholderId = identitySource.StakeholderId
+                },
+                cancellationToken);
+            return;
+        }
+
         attempt.MarkFailed(result.FailureCode, result.FailureReason, now, retryAt);
         renewal.MarkRetryScheduled(retryAt);
         await commandSender.ScheduleSendAsync(

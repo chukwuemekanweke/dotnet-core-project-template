@@ -79,7 +79,9 @@ public sealed class When_RenderingFinancialDocumentPdfs_Should
             DateTimeOffset.Parse("2026-12-23T10:00:00Z"),
             1);
 
-        var result = new SkiaFinancialDocumentPdfRenderer().RenderInvoice(invoice);
+        var result = new SkiaFinancialDocumentPdfRenderer().RenderInvoice(
+            invoice,
+            DateTimeOffset.Parse("2026-12-23T10:00:00Z"));
 
         Encoding.ASCII.GetString(result.Content, 0, 5).ShouldBe("%PDF-");
         var pdf = Encoding.Latin1.GetString(result.Content);
@@ -105,6 +107,69 @@ public sealed class When_RenderingFinancialDocumentPdfs_Should
         Regex.Matches(pdf, @"/Type\s*/Page\b").Count.ShouldBe(1);
         pdf.ShouldContain("/ToUnicode");
         SaveSample(result.FileName, result.Content);
+    }
+
+    [Fact]
+    public void KeepHighPrecisionMonetaryValuesInsideAdaptiveSummaryPanels()
+    {
+        var now = DateTimeOffset.Parse("2026-12-23T10:00:00Z");
+        const decimal highValue = 999999999999999999999999.9999m;
+        var party = new DocumentPartyReadModel(
+            "High Value Customer", "1 Treasury Way", null, "Lagos", null, null, "NG",
+            "treasury@example.test", null, null);
+        var invoiceSummary = new InvoiceListItemReadModel(
+            Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), BillingAccountOwnerType.Tenant,
+            "INV-HIGH", InvoiceStatus.Issued, FinancialDocumentSourceType.SubscriptionRenewal, "High value renewal",
+            party.Name, party.Email, "KWD", 4, highValue, 0.0001m, 0m, highValue - 0.0001m,
+            now.AddDays(-10), now.AddDays(-1), null, null, null, null, null);
+        var invoice = new InvoiceDetailReadModel(
+            invoiceSummary, party, party,
+            [new InvoiceLineReadModel(1, "High value service", 1m, highValue, 0.0001m, highValue - 0.0001m,
+                TaxPolicyType.ExplicitRate, "ZERO", 0m, 0m, highValue - 0.0001m)],
+            "High Value Customer", null, null, null, null, null, null, now, 1);
+
+        var invoicePdf = new SkiaFinancialDocumentPdfRenderer().RenderInvoice(invoice, now);
+
+        Encoding.ASCII.GetString(invoicePdf.Content, 0, 5).ShouldBe("%PDF-");
+        Regex.Matches(Encoding.Latin1.GetString(invoicePdf.Content), @"/Type\s*/Page\b").Count.ShouldBe(1);
+        SaveSample("high-value-overdue-invoice.pdf", invoicePdf.Content);
+
+        var payment = new FinancialDocumentPaymentReadModel(
+            Guid.CreateVersion7(), "Example Payments", PaymentMethodType.BankTransfer,
+            "HIGH-VALUE-PAYMENT", "provider-reference", now);
+        var receiptSummary = new ReceiptListItemReadModel(
+            Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), BillingAccountOwnerType.Tenant,
+            "RCT-HIGH", ReceiptSource.WalletTopUp, "High value receipt", party.Name, party.Email,
+            "KWD", 4, highValue, now, now, payment, null, null, null);
+        var receiptPdf = new SkiaFinancialDocumentPdfRenderer().RenderReceipt(
+            new ReceiptDetailReadModel(receiptSummary, party, party, "", null, 1));
+
+        Encoding.ASCII.GetString(receiptPdf.Content, 0, 5).ShouldBe("%PDF-");
+        Regex.Matches(Encoding.Latin1.GetString(receiptPdf.Content), @"/Type\s*/Page\b").Count.ShouldBe(1);
+        SaveSample("high-value-receipt.pdf", receiptPdf.Content);
+    }
+
+    [Theory]
+    [InlineData(InvoiceStatus.Paid, "paid-invoice.pdf")]
+    [InlineData(InvoiceStatus.Void, "voided-invoice.pdf")]
+    public void PreserveTerminalInvoicePresentation(InvoiceStatus status, string sampleName)
+    {
+        var now = DateTimeOffset.Parse("2026-12-23T10:00:00Z");
+        var party = new DocumentPartyReadModel(
+            "Customer", "1 Main Street", null, "Lagos", null, null, "NG", "customer@example.test", null, null);
+        var summary = new InvoiceListItemReadModel(
+            Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), BillingAccountOwnerType.Stakeholder,
+            sampleName, status, FinancialDocumentSourceType.SubscriptionPurchase, "Subscription", party.Name, party.Email,
+            "NGN", 2, 1000m, 50m, 71.25m, 1021.25m, now.AddDays(-2), now.AddDays(-1),
+            status == InvoiceStatus.Paid ? now : null,
+            status == InvoiceStatus.Void ? now : null,
+            null, null, null);
+        var invoice = new InvoiceDetailReadModel(summary, party, party, [], "Customer", null, null, null, null, null, null, now, 1);
+
+        var result = new SkiaFinancialDocumentPdfRenderer().RenderInvoice(invoice, now);
+
+        Encoding.ASCII.GetString(result.Content, 0, 5).ShouldBe("%PDF-");
+        SaveSample(sampleName, result.Content);
     }
 
     private static void SaveSample(string name, byte[] content)

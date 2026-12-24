@@ -31,6 +31,8 @@ code_refs:
     - src/BackendProjectTemplate.Infrastructure/Persistence/SubscriptionAnalyticsReadModelRepository.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/Interceptors/SubscriptionConflictTranslationInterceptor.cs
     - src/BackendProjectTemplate.Infrastructure/Migrations/*_ImplementAdminSubscriptionManagement.cs
+    - src/BackendProjectTemplate.Infrastructure/Migrations/*_HardenFinancialDocumentWorkflows.cs
+    - src/BackendProjectTemplate.Infrastructure/Migrations/ValidateSubscriptionRenewalPayerAttribution.sql
     - src/BackendProjectTemplate.WebAPI/Features/Subscriptions/**
     - src/BackendProjectTemplate.Consumer/Payments/ActivateSubscriptionHandler.cs
     - src/BackendProjectTemplate.Consumer/Payments/UnsuccessfulPaymentConcludedHandler.cs
@@ -42,6 +44,7 @@ code_refs:
     - tests/unit/BackendProjectTemplate.Application.UnitTests/Subscriptions/**
     - tests/integration/BackendProjectTemplate.Consumer.IntegrationTests/Payments/ActivateSubscription/**
     - tests/integration/BackendProjectTemplate.Consumer.IntegrationTests/Subscriptions/**
+    - tests/integration/BackendProjectTemplate.DatabaseMigrator.IntegrationTests/When_MigratingHistoricalRenewalPayers_Should.cs
     - tests/unit/BackendProjectTemplate.Consumer.UnitTests/Subscriptions/**
     - tests/unit/BackendProjectTemplate.WebAPI.UnitTests/Features/Subscriptions/**
     - tests/integration/BackendProjectTemplate.WebAPI.IntegrationTests/Subscriptions/**
@@ -66,6 +69,11 @@ payment, or the renewal's own verified collection provides identity. Other attem
 Recipient owner IDs identify billing accounts,
 and snapshot email addresses do not prove stakeholder identity. Resolve missing, conflicting or cross-scope
 evidence through audited data repair before retrying deployment. The transaction aborts if any row is unresolved.
+The preflight considers every renewal row, including soft-deleted history. Completed/deleted renewals may retain
+soft-deleted authoritative payment, period, authorization or stakeholder evidence without restoring it for charging.
+A live non-terminal renewal must instead resolve to a non-deleted source payment and stakeholder, and its current
+unresolved/latest-retry attempt and authorization must remain queryable; otherwise preflight reports an operational
+evidence issue for remediation. Query filters remain enabled in runtime code.
 Stop old renewal writers before migrating because they cannot supply the new required payer fields. The
 schema downgrade drops those fields and the plan-name snapshots and restores the prior void trigger.
 A preview database that already applied the earlier PR version of this migration needs that build's
@@ -145,13 +153,23 @@ collection stops, expiry is scheduled and the renewal invoice falls due; retries
 Expiry exhausts a non-terminal renewal but never while an attempt is unresolved, and renewal creation, exhaustion
 and cancellation send financial-document commands (see `domains/financial-documents`).
 
+The persisted deadline is the authoritative inclusive stop boundary: no new attempt may begin at or after it.
+Legacy rows without a persisted value retain the compatibility boundary `TargetPeriodStartUtc + GracePeriod`;
+handlers and the aggregate use that fallback without rewriting history or invoice due dates. Delayed initial and
+retry commands still request state-checked subscription expiry, even when collection is already closed. A terminal
+renewal is never reopened, and a succeeded or unresolved attempt is never exhausted merely because time elapsed.
+
 The Bachs adapter exposes the provider-agnostic recurring-charge boundary for NGN and USD. A renewal
 attempt and normal `PaymentTransaction` are saved before the provider call, including a stable key
 `renewal-{RenewalId}-{AttemptNumber}`. Duplicate commands cannot create another attempt while one is
 pending, submitted or unknown. Immediate success uses the standard successful-payment event;
 confirmed failure schedules bounded backoff retries; processing or transport ambiguity preserves the
 same attempt/key and schedules `ReconcileSubscriptionRenewalCommand`. Reconciliation retrieves a
-known charge or repeats the exact idempotent request when submission timed out. Conditional reminders
+known charge or repeats the exact idempotent request when submission timed out, but only while collection remains
+open. After the deadline, a provider reference may still be used for read-only verification and authoritative late
+success is preserved. Without a provider reference, Bachs has no read-only merchant/idempotency lookup, so the
+attempt remains `AwaitingReconciliation` with an operational error instead of replaying `ChargeAsync`, fabricating
+a failure, voiding the invoice or entering a high-frequency retry loop. Conditional reminders
 and grace expiry remain scheduled state-checked commands. Missing, pending, revoked, expired,
 wrong-currency or unsupported-provider authorization fails closed as `AwaitingAuthorization`; a paid
 initial subscription remains entitled even if saved-card setup never completes.

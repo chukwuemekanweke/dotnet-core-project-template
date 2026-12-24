@@ -38,7 +38,7 @@ internal sealed class FinancialDocumentsControllerTestContext
 
     public IFinancialDocumentResendService ResendService { get; } = Substitute.For<IFinancialDocumentResendService>();
 
-    private DownloadFinancialDocumentHandler DownloadHandler => new(ReadModels, PdfRenderer);
+    private DownloadFinancialDocumentHandler DownloadHandler => new(ReadModels, PdfRenderer, TimeProvider.System);
 
     public InvoicesController CreateInvoicesController() =>
         new InvoicesController(
@@ -61,6 +61,7 @@ internal sealed class FinancialDocumentsControllerTestContext
     public AdminInvoicesController CreateAdminInvoicesController() =>
         new AdminInvoicesController(
             new ListAdminInvoicesValidator(),
+            new GetAdminInvoiceStatisticsValidator(),
             new ListAdminInvoicesHandler(ReadModels, TimeProvider.System),
             new GetAdminInvoiceHandler(ReadModels, TimeProvider.System),
             new GetAdminInvoiceStatisticsHandler(ReadModels, TimeProvider.System),

@@ -24,6 +24,7 @@ namespace BackendProjectTemplate.WebAPI.Features.FinancialDocuments.AdminInvoice
 [Route(EndpointUrl.AdminInvoices.Route)]
 public sealed class AdminInvoicesController(
     ListAdminInvoicesValidator listValidator,
+    GetAdminInvoiceStatisticsValidator statisticsValidator,
     ListAdminInvoicesHandler listHandler,
     GetAdminInvoiceHandler getHandler,
     GetAdminInvoiceStatisticsHandler statisticsHandler,
@@ -78,12 +79,10 @@ public sealed class AdminInvoicesController(
         [FromQuery] GetAdminInvoiceStatisticsRequest request,
         CancellationToken cancellationToken)
     {
-        if (request.IssuedFromUtc.HasValue && request.IssuedToUtc.HasValue &&
-            request.IssuedFromUtc.Value >= request.IssuedToUtc.Value)
+        var validation = await statisticsValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
         {
-            return ApiProblem.Validation(
-                HttpContext,
-                new Dictionary<string, string[]> { [nameof(request.IssuedToUtc)] = ["IssuedToUtc must be after IssuedFromUtc."] });
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
         }
 
         return Ok(await statisticsHandler.HandleAsync(

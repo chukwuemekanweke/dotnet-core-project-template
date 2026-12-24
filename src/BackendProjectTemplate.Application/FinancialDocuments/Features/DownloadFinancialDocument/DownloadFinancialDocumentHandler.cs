@@ -5,7 +5,8 @@ namespace BackendProjectTemplate.Application.FinancialDocuments.Features.Downloa
 
 public sealed class DownloadFinancialDocumentHandler(
     IFinancialDocumentReadModelRepository readModelRepository,
-    IFinancialDocumentPdfRenderer renderer)
+    IFinancialDocumentPdfRenderer renderer,
+    TimeProvider timeProvider)
 {
     public async Task<FinancialDocumentPdfFile?> DownloadInvoiceAsync(
         FinancialDocumentAccessScope scope,
@@ -13,7 +14,7 @@ public sealed class DownloadFinancialDocumentHandler(
         CancellationToken cancellationToken)
     {
         var invoice = await readModelRepository.GetInvoiceAsync(scope, invoiceId, cancellationToken);
-        return invoice is null ? null : renderer.RenderInvoice(invoice);
+        return invoice is null ? null : renderer.RenderInvoice(invoice, timeProvider.GetUtcNow());
     }
 
     public async Task<FinancialDocumentPdfFile?> DownloadReceiptAsync(

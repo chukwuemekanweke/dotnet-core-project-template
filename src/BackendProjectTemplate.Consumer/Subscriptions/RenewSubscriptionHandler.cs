@@ -55,7 +55,23 @@ public sealed class RenewSubscriptionHandler(
         }
 
         var now = Clock.GetUtcNow();
-        if (subscription.NextBillingAtUtc.HasValue && now < subscription.NextBillingAtUtc.Value)
+        var renewal = await renewalRepository.FirstOrDefaultAsync(
+            new SubscriptionRenewalByIdentitySpecification(subscription.Id, message.TargetPeriodStartUtc),
+            cancellationToken);
+        var collectionDeadline = renewal?.ResolveCollectionDeadline(options.Value.GracePeriod)
+            ?? message.TargetPeriodStartUtc.Add(options.Value.GracePeriod);
+        var collectionEnded = now >= collectionDeadline;
+
+        if (renewal?.Status is (
+                SubscriptionRenewalStatus.Fulfilled or
+                SubscriptionRenewalStatus.FulfillmentBlocked or
+                SubscriptionRenewalStatus.Cancelled or
+                SubscriptionRenewalStatus.Exhausted) && !collectionEnded)
+        {
+            return;
+        }
+
+        if (!collectionEnded && subscription.NextBillingAtUtc.HasValue && now < subscription.NextBillingAtUtc.Value)
         {
             await commandSender.ScheduleSendAsync(
                 new RenewSubscriptionCommand(subscription.Id, message.TargetPeriodStartUtc),
@@ -64,17 +80,20 @@ public sealed class RenewSubscriptionHandler(
             return;
         }
 
-        var renewal = await renewalRepository.FirstOrDefaultAsync(
-            new SubscriptionRenewalByIdentitySpecification(subscription.Id, message.TargetPeriodStartUtc),
-            cancellationToken);
-        if (renewal?.Status is SubscriptionRenewalStatus.Fulfilled or SubscriptionRenewalStatus.Cancelled or SubscriptionRenewalStatus.Exhausted)
-        {
-            return;
-        }
-
         var currentPeriod = subscription.Periods.SingleOrDefault(period => period.PeriodEndUtc == message.TargetPeriodStartUtc);
         if (currentPeriod is null)
         {
+            if (collectionEnded)
+            {
+                await commandSender.SendAsync(
+                    new ExpireSubscriptionCommand(subscription.Id, message.TargetPeriodStartUtc)
+                    {
+                        TenantId = subscription.TenantId,
+                        StakeholderId = renewal?.PayerStakeholderId ?? message.StakeholderId,
+                        FlowId = message.FlowId
+                    },
+                    cancellationToken);
+            }
             return;
         }
 
@@ -109,6 +128,9 @@ public sealed class RenewSubscriptionHandler(
                     FlowId = message.FlowId
                 },
                 cancellationToken);
+            collectionDeadline = renewal.ResolveCollectionDeadline(options.Value.GracePeriod)
+                ?? collectionDeadline;
+            collectionEnded = now >= collectionDeadline;
         }
 
         var unresolvedAttempt = renewal.Attempts.SingleOrDefault(attempt => attempt.Status is
@@ -125,6 +147,44 @@ public sealed class RenewSubscriptionHandler(
                 },
                 now.Add(options.Value.ReconciliationDelay),
                 cancellationToken);
+        }
+
+        if (collectionEnded)
+        {
+            await commandSender.SendAsync(
+                new ExpireSubscriptionCommand(subscription.Id, message.TargetPeriodStartUtc)
+                {
+                    TenantId = renewal.TenantId,
+                    StakeholderId = renewal.PayerStakeholderId,
+                    FlowId = message.FlowId
+                },
+                cancellationToken);
+
+            if (unresolvedAttempt is null && renewal.SucceededAttempt is null &&
+                renewal.Status is not (
+                    SubscriptionRenewalStatus.Fulfilled or
+                    SubscriptionRenewalStatus.FulfillmentBlocked or
+                    SubscriptionRenewalStatus.Cancelled or
+                    SubscriptionRenewalStatus.Exhausted))
+            {
+                renewal.MarkExhausted(now);
+                await commandSender.SendAsync(
+                    new VoidSubscriptionRenewalInvoiceCommand(renewal.Id, "The renewal collection deadline elapsed before another payment attempt could begin.")
+                    {
+                        TenantId = renewal.TenantId,
+                        StakeholderId = renewal.PayerStakeholderId,
+                        FlowId = message.FlowId
+                    },
+                    cancellationToken);
+            }
+            return;
+        }
+
+        if (unresolvedAttempt is not null || renewal.Status is SubscriptionRenewalStatus.Fulfilled or
+            SubscriptionRenewalStatus.FulfillmentBlocked or
+            SubscriptionRenewalStatus.Cancelled or
+            SubscriptionRenewalStatus.Exhausted)
+        {
             return;
         }
 
@@ -139,14 +199,19 @@ public sealed class RenewSubscriptionHandler(
 
         for (var index = 0; index < options.Value.ReminderSchedule.Length; index++)
         {
+            var reminderAt = message.TargetPeriodStartUtc.Add(options.Value.ReminderSchedule[index]);
+            if (reminderAt <= now || reminderAt >= collectionDeadline)
+            {
+                continue;
+            }
             await commandSender.ScheduleSendAsync(
                 new SendSubscriptionRenewalReminderCommand(subscription.Id, renewal.Id, index + 1),
-                message.TargetPeriodStartUtc.Add(options.Value.ReminderSchedule[index]),
+                reminderAt,
                 cancellationToken);
         }
         await commandSender.ScheduleSendAsync(
             new ExpireSubscriptionCommand(subscription.Id, message.TargetPeriodStartUtc),
-            renewal.CollectionDeadlineUtc ?? message.TargetPeriodStartUtc.Add(options.Value.GracePeriod),
+            collectionDeadline,
             cancellationToken);
 
         foreach (var authorization in authorizations)

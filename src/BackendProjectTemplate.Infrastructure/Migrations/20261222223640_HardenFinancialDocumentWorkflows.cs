@@ -197,9 +197,29 @@ namespace BackendProjectTemplate.Infrastructure.Migrations
 
                 CREATE OR REPLACE FUNCTION financial_documents.synchronize_renewal_attempt_with_invoice_void() RETURNS trigger
                 LANGUAGE plpgsql AS $$
+                DECLARE renewal_status integer;
+                DECLARE renewal_tenant_id uuid;
                 BEGIN
                     IF NEW."Status" IN (1, 2, 3, 5) THEN
-                        PERFORM 1 FROM payments."SubscriptionRenewals" WHERE "Id" = NEW."RenewalId" FOR UPDATE;
+                        SELECT "Status", "TenantId" INTO renewal_status, renewal_tenant_id
+                          FROM payments."SubscriptionRenewals"
+                         WHERE "Id" = NEW."RenewalId"
+                         FOR UPDATE;
+                    END IF;
+
+                    -- Pending/submitted/unknown transitions may initiate or reopen collection. Verified success is
+                    -- intentionally excluded: authoritative late-payment evidence must remain recordable even after
+                    -- the invoice was voided and is routed to manual reconciliation by the application workflow.
+                    IF NEW."Status" IN (1, 2, 3) AND (
+                        renewal_status IN (6, 7, 8, 9) OR EXISTS (
+                            SELECT 1
+                              FROM financial_documents."Invoices"
+                             WHERE "SubscriptionRenewalId" = NEW."RenewalId"
+                               AND "TenantId" = renewal_tenant_id
+                               AND "SourceType" = 5
+                               AND "Status" = 5)) THEN
+                        RAISE EXCEPTION 'Renewal attempt % cannot start or reopen collection for a completed renewal or voided renewal invoice.', NEW."Id"
+                            USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'TR_FinancialDocuments_RenewalAttemptCollection';
                     END IF;
                     RETURN NEW;
                 END;

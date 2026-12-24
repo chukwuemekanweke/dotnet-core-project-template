@@ -24,6 +24,7 @@ code_refs:
     - src/BackendProjectTemplate.Domain/Subscriptions/Specifications/SubscriptionPurchaseByTenant*.cs
     - src/BackendProjectTemplate.Domain/Subscriptions/Specifications/SubscriptionRenewal*.cs
     - src/BackendProjectTemplate.Application/FinancialDocuments/**
+    - src/BackendProjectTemplate.Infrastructure/FinancialDocuments/**
     - src/BackendProjectTemplate.Infrastructure/Persistence/FinancialDocumentNumberAllocator.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/Interceptors/FinancialDocument*.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/Configurations/FinancialDocument*.cs
@@ -41,6 +42,7 @@ code_refs:
     - src/BackendProjectTemplate.Infrastructure/Persistence/CustomerBillingAccountAccess.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/PaymentFinancialDocumentReferences.cs
     - src/BackendProjectTemplate.Infrastructure/Migrations/*_AddFinancialDocumentReadIndexes.cs
+    - src/BackendProjectTemplate.Infrastructure/Migrations/*_HardenFinancialDocumentWorkflows.cs
     - src/BackendProjectTemplate.WebAPI/Features/FinancialDocuments/**
     - tests/unit/BackendProjectTemplate.WebAPI.UnitTests/Features/FinancialDocuments/**
     - src/BackendProjectTemplate.Infrastructure/Persistence/Configurations/TenantFinancialDocumentSettingsConfiguration.cs
@@ -168,6 +170,11 @@ Rules:
   `IsObligationExtinguished`; the `TR_FinancialDocuments_RenewalInvoiceVoids` trigger (migration
   `AddFinancialDocumentReconciliationRequests`) also rejects voiding while an attempt is pending, processing,
   succeeded or awaiting reconciliation. Paid invoices are never voided.
+- Migration `HardenFinancialDocumentWorkflows` serializes both sides on the authoritative renewal row. Its attempt
+  trigger rejects pending/submitted/unknown inserts or reopen transitions after the renewal invoice is Void or the
+  obligation is terminal. A Succeeded transition remains allowed after void so verified evidence for a request sent
+  earlier is retained and routed to the existing manual-reconciliation/dead-letter path; it never reopens or settles
+  the void invoice. Keep this lock order (renewal row, then invoice/attempt validation) and tenant scope.
 - Wallet top-up: receipt only, after an exact `WalletFunding` credit into the payer's wallet has committed.
 - Activation boundary: wallet and purchase use payment creation; every renewal document uses renewal creation
   (handlers and reconciliation alike).
@@ -212,7 +219,8 @@ FluentValidation, `IFinancialDocumentReadModelRepository` over `AppReadDbContext
   lookups (no N+1). Date ranges are half-open `[from, to)`. Search uses escaped `ILIKE`.
 - Status: `InvoiceDisplayStatusRules` is the single definition; `Overdue` is derived from `DueAtUtc < now`
   (`TimeProvider`) for `Issued` invoices, never persisted by reads, and SQL filters mirror it. Paid, Void and Draft are
-  never overdue.
+  never overdue. PDF downloads capture one UTC evaluation instant and pass it to the renderer, which uses the same
+  rule; rendering is presentation-only and never changes invoice state or dates.
 - Payment eligibility is separate from display status: `InvoicePaymentAvailabilityRules` returns a reason code and
   `isPayable` is always false. Customer-initiated invoice payment is deliberately unavailable: purchase invoices are
   issued only after their payment succeeded, and renewal invoices are settled only by a merchant-initiated attempt
@@ -225,7 +233,9 @@ FluentValidation, `IFinancialDocumentReadModelRepository` over `AppReadDbContext
 
 There is no automatic Overdue transition or overdue notification. There is no customer pay endpoint, partial
 settlement, refund, chargeback or credit-note processing. Admin invoice summary totals are grouped by currency and
-must never be combined across currencies. On-demand PDF and resend exist; resend is outbox-driven and idempotent,
+must never be combined across currencies. Summary/list date inputs are normalized to UTC and retain half-open
+`[IssuedFromUtc, IssuedToUtc)` semantics; their FluentValidation currency and date-range rules stay aligned.
+On-demand PDF and resend exist; resend is outbox-driven and idempotent,
 uses the snapshotted recipient, and only embeds a server-derived authenticated portal link.
 
 Purchase documents read plan code and name from the purchase snapshot. Renewal documents read those fields from
@@ -235,6 +245,8 @@ its boundary. Already-created documents retain a null name where no historical n
 
 PDFs use persisted parties, line items and verified settlement references. The layout identifies void invoices,
 separates the original total from paid and outstanding amounts, and formats amounts using the saved currency
-precision. The renderer embeds the SIL OFL Noto Sans regular and bold faces and uses the WebAPI's
+precision. Money-summary panels measure the actual embedded-font widths, widen within page margins, keep a minimum
+label/value gap and stack a row only when its exact amount cannot share the line; calculated panel height participates
+in pagination. The renderer embeds the SIL OFL Noto Sans regular and bold faces and uses the WebAPI's
 SkiaSharp no-dependencies native package on Linux. The base face covers Latin (including accents), Greek and
 Cyrillic. Complex script shaping and CJK fallback are outside this layout's supported coverage.

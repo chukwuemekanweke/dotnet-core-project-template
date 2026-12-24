@@ -143,8 +143,22 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
         Guid recurringAuthorizationId,
         Guid paymentTransactionId,
         string providerIdempotencyKey,
-        DateTimeOffset createdAtUtc)
+        DateTimeOffset createdAtUtc,
+        TimeSpan? legacyGracePeriod = null)
     {
+        if (Status is SubscriptionRenewalStatus.Fulfilled or
+            SubscriptionRenewalStatus.FulfillmentBlocked or
+            SubscriptionRenewalStatus.Cancelled or
+            SubscriptionRenewalStatus.Exhausted)
+        {
+            throw new AggregateStateException($"Renewal '{Id}' is no longer eligible for another payment attempt.");
+        }
+
+        if (HasCollectionEnded(createdAtUtc, legacyGracePeriod))
+        {
+            throw new AggregateStateException($"Renewal '{Id}' has reached its collection deadline.");
+        }
+
         if (_attempts.Any(attempt => attempt.Status is
                 SubscriptionRenewalAttemptStatus.Pending or
                 SubscriptionRenewalAttemptStatus.Submitted or
@@ -165,6 +179,12 @@ public sealed class SubscriptionRenewal : Entity, IAggregateRoot
         NextRetryAtUtc = null;
         return attempt;
     }
+
+    public DateTimeOffset? ResolveCollectionDeadline(TimeSpan? legacyGracePeriod = null) =>
+        CollectionDeadlineUtc ?? (legacyGracePeriod.HasValue ? TargetPeriodStartUtc.Add(legacyGracePeriod.Value) : null);
+
+    public bool HasCollectionEnded(DateTimeOffset nowUtc, TimeSpan? legacyGracePeriod = null) =>
+        ResolveCollectionDeadline(legacyGracePeriod) is { } deadline && nowUtc >= deadline;
 
     public void MarkAwaitingReconciliation() => Status = SubscriptionRenewalStatus.AwaitingReconciliation;
 
