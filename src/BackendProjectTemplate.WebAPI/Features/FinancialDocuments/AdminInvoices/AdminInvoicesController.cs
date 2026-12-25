@@ -1,5 +1,7 @@
 using Asp.Versioning;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.DownloadFinancialDocument;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminInvoice;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminInvoiceStatistics;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.ListAdminInvoices;
 using BackendProjectTemplate.Domain.Common.Authorization;
 using BackendProjectTemplate.Domain.FinancialDocuments;
@@ -22,8 +24,11 @@ namespace BackendProjectTemplate.WebAPI.Features.FinancialDocuments.AdminInvoice
 [Route(EndpointUrl.AdminInvoices.Route)]
 public sealed class AdminInvoicesController(
     ListAdminInvoicesValidator listValidator,
+    GetAdminInvoiceStatisticsValidator statisticsValidator,
     ListAdminInvoicesHandler listHandler,
-    GetAdminInvoiceHandler getHandler) : ControllerBase
+    GetAdminInvoiceHandler getHandler,
+    GetAdminInvoiceStatisticsHandler statisticsHandler,
+    DownloadFinancialDocumentHandler downloadHandler) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<ListAdminInvoicesResponse>(StatusCodes.Status200OK)]
@@ -65,6 +70,30 @@ public sealed class AdminInvoicesController(
             cancellationToken));
     }
 
+    [HttpGet("summary")]
+    [ProducesResponseType<IReadOnlyList<AdminInvoiceStatisticsResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<AdminInvoiceStatisticsResponse>>> Summary(
+        [FromQuery] GetAdminInvoiceStatisticsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var validation = await statisticsValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return ApiProblem.Validation(HttpContext, validation.ToValidationDictionary());
+        }
+
+        return Ok(await statisticsHandler.HandleAsync(
+            new GetAdminInvoiceStatisticsCommand(
+                request.TenantId,
+                request.CurrencyCode,
+                request.IssuedFromUtc,
+                request.IssuedToUtc),
+            cancellationToken));
+    }
+
     [HttpGet("{invoiceId:guid}")]
     [ProducesResponseType<AdminInvoiceDetailResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -78,5 +107,20 @@ public sealed class AdminInvoicesController(
         return result is null
             ? ApiProblem.NotFound(HttpContext, FinancialDocumentErrorCodes.InvoiceNotFound, "The invoice was not found.")
             : Ok(result);
+    }
+
+    [HttpGet("{invoiceId:guid}/pdf")]
+    [Produces("application/pdf")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DownloadPdf([FromRoute] Guid invoiceId, CancellationToken cancellationToken)
+    {
+        var file = await downloadHandler.DownloadInvoiceAsync(
+            FinancialDocumentAccessScope.Administrative,
+            invoiceId,
+            cancellationToken);
+        return file is null
+            ? ApiProblem.NotFound(HttpContext, FinancialDocumentErrorCodes.InvoiceNotFound, "The invoice was not found.")
+            : File(file.Content, "application/pdf", file.FileName);
     }
 }

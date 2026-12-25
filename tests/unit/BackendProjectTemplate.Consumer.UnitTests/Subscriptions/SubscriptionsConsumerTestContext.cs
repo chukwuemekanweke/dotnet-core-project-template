@@ -39,6 +39,7 @@ internal sealed class SubscriptionsConsumerTestContext
     public IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>();
     public IRepository<MessageInbox> InboxRepository { get; } = Substitute.For<IRepository<MessageInbox>>();
     public MutableTimeProvider Clock { get; }
+    public IOptions<SubscriptionRenewalOptions> RenewalOptions { get; } = Options.Create(new SubscriptionRenewalOptions());
 
     public (SubscriptionAggregate Subscription, SubscriptionAllocation Allocation) CreateScheduledAllocation(DateTimeOffset start, DateTimeOffset end)
     {
@@ -72,23 +73,12 @@ internal sealed class SubscriptionsConsumerTestContext
 
     public ExpireSubscriptionHandler CreateExpireHandler() =>
         new(Telemetry, ActorAccessor, MessageContext, SubscriptionRepository, LifecyclePersistence, AllocationRepository, RenewalRepository, CommandSender,
-            UnitOfWork, Clock, InboxRepository,
+            Options.Create(new SubscriptionRenewalOptions()), UnitOfWork, Clock, InboxRepository,
             Substitute.For<ILogger<ExpireSubscriptionHandler>>());
 
     public RenewSubscriptionHandler CreateRenewHandler()
     {
-        var options = Options.Create(new SubscriptionRenewalOptions());
-        var charger = new SubscriptionRenewalCharger(
-            PaymentRepository,
-            Substitute.For<IRepository<PaymentProvider>>(),
-            Substitute.For<IRepository<Currency>>(),
-            [],
-            Substitute.For<IRecurringPaymentAuthorizationProtector>(),
-            Substitute.For<IEventPublisher>(),
-            CommandSender,
-            options,
-            UnitOfWork,
-            Clock);
+        var charger = CreateRenewalCharger();
         return new RenewSubscriptionHandler(
             Telemetry,
             ActorAccessor,
@@ -97,14 +87,45 @@ internal sealed class SubscriptionsConsumerTestContext
             RenewalRepository,
             AuthorizationRepository,
             PaymentRepository,
+            Substitute.For<IRepository<SubscriptionPlan>>(),
             charger,
             CommandSender,
-            options,
+            RenewalOptions,
             UnitOfWork,
             Clock,
             InboxRepository,
             Substitute.For<ILogger<RenewSubscriptionHandler>>());
     }
+
+    public RetrySubscriptionRenewalHandler CreateRetryHandler() =>
+        new(
+            Telemetry,
+            ActorAccessor,
+            MessageContext,
+            RenewalRepository,
+            SubscriptionRepository,
+            AuthorizationRepository,
+            CommandSender,
+            CreateRenewalCharger(),
+            RenewalOptions,
+            UnitOfWork,
+            Clock,
+            InboxRepository,
+            Substitute.For<ILogger<RetrySubscriptionRenewalHandler>>());
+
+    private SubscriptionRenewalCharger CreateRenewalCharger() =>
+        new(
+            PaymentRepository,
+            Substitute.For<IRepository<PaymentProvider>>(),
+            Substitute.For<IRepository<Currency>>(),
+            [],
+            Substitute.For<IRecurringPaymentAuthorizationProtector>(),
+            Substitute.For<IEventPublisher>(),
+            CommandSender,
+            RenewalOptions,
+            UnitOfWork,
+            Clock,
+            Substitute.For<ILogger<SubscriptionRenewalCharger>>());
 
     internal sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {

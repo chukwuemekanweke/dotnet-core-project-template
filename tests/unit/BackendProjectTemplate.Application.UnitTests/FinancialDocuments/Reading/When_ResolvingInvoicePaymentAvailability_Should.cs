@@ -16,12 +16,13 @@ public sealed class When_ResolvingInvoicePaymentAvailability_Should
         InvoicePaymentAvailabilityRules.Resolve(
                 status,
                 FinancialDocumentSourceType.SubscriptionRenewal,
-                Collection(SubscriptionRenewalStatus.RetryScheduled))
+                Collection(SubscriptionRenewalStatus.RetryScheduled),
+                Now)
             .ShouldBe(expected);
 
     [Fact]
     public void ReportPurchaseInvoiceAsAwaitingSettlement() =>
-        InvoicePaymentAvailabilityRules.Resolve(InvoiceStatus.Issued, FinancialDocumentSourceType.SubscriptionPurchase, null)
+        InvoicePaymentAvailabilityRules.Resolve(InvoiceStatus.Issued, FinancialDocumentSourceType.SubscriptionPurchase, null, Now)
             .ShouldBe(InvoicePaymentAvailability.SettlementPending);
 
     [Theory]
@@ -41,12 +42,14 @@ public sealed class When_ResolvingInvoicePaymentAvailability_Should
         InvoicePaymentAvailabilityRules.Resolve(
                 InvoiceStatus.Issued,
                 FinancialDocumentSourceType.SubscriptionRenewal,
-                Collection(renewalStatus))
+                Collection(renewalStatus),
+                Now)
             .ShouldBe(expected);
         InvoicePaymentAvailabilityRules.Resolve(
                 InvoiceStatus.Overdue,
                 FinancialDocumentSourceType.SubscriptionRenewal,
-                Collection(renewalStatus))
+                Collection(renewalStatus),
+                Now)
             .ShouldBe(expected);
     }
 
@@ -56,12 +59,14 @@ public sealed class When_ResolvingInvoicePaymentAvailability_Should
         InvoicePaymentAvailabilityRules.Resolve(
                 InvoiceStatus.Issued,
                 FinancialDocumentSourceType.SubscriptionRenewal,
-                Collection(SubscriptionRenewalStatus.RetryScheduled, hasUnresolvedAttempt: true))
+                Collection(SubscriptionRenewalStatus.RetryScheduled, hasUnresolvedAttempt: true),
+                Now)
             .ShouldBe(InvoicePaymentAvailability.PaymentInProgress);
         InvoicePaymentAvailabilityRules.Resolve(
                 InvoiceStatus.Issued,
                 FinancialDocumentSourceType.SubscriptionRenewal,
-                Collection(SubscriptionRenewalStatus.Exhausted, hasUnresolvedAttempt: true, hasSucceededAttempt: true))
+                Collection(SubscriptionRenewalStatus.Exhausted, hasUnresolvedAttempt: true, hasSucceededAttempt: true),
+                Now)
             .ShouldBe(InvoicePaymentAvailability.SettlementPending);
     }
 
@@ -70,6 +75,31 @@ public sealed class When_ResolvingInvoicePaymentAvailability_Should
     [InlineData(FinancialDocumentSourceType.PaymentTransaction)]
     [InlineData(FinancialDocumentSourceType.ExternalBusinessOperation)]
     public void ReportUnsupportedWhenNoObligationIsKnown(FinancialDocumentSourceType sourceType) =>
-        InvoicePaymentAvailabilityRules.Resolve(InvoiceStatus.Issued, sourceType, null)
+        InvoicePaymentAvailabilityRules.Resolve(InvoiceStatus.Issued, sourceType, null, Now)
             .ShouldBe(InvoicePaymentAvailability.NotSupported);
+
+    [Theory]
+    [InlineData(SubscriptionRenewalStatus.Pending)]
+    [InlineData(SubscriptionRenewalStatus.RetryScheduled)]
+    [InlineData(SubscriptionRenewalStatus.AwaitingAuthorization)]
+    public void EndStaleCollectionStatesAtThePersistedDeadline(SubscriptionRenewalStatus status)
+    {
+        var collection = Collection(status) with { CollectionDeadlineUtc = Now };
+
+        InvoicePaymentAvailabilityRules.Resolve(
+                InvoiceStatus.Issued,
+                FinancialDocumentSourceType.SubscriptionRenewal,
+                collection,
+                Now)
+            .ShouldBe(InvoicePaymentAvailability.CollectionEnded);
+    }
+
+    [Fact]
+    public void FailSafeForUnknownLifecycleValues() =>
+        InvoicePaymentAvailabilityRules.Resolve(
+                InvoiceStatus.Issued,
+                FinancialDocumentSourceType.SubscriptionRenewal,
+                Collection((SubscriptionRenewalStatus)999),
+                Now)
+            .ShouldBe(InvoicePaymentAvailability.UnexpectedState);
 }

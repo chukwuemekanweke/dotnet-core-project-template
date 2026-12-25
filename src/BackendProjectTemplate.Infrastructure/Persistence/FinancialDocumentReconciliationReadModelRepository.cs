@@ -124,7 +124,10 @@ public sealed class FinancialDocumentReconciliationReadModelRepository(AppReadDb
                 !dbContext.FinancialDocumentReconciliationRequests.Any(request =>
                     request.Operation == FinancialDocumentReconciliationOperation.RenewalInvoice &&
                     request.SourceId == renewal.Id &&
-                    (request.RequestCount >= query.MaxRequests || request.LastRequestedAtUtc > query.RequestableBeforeUtc)));
+                    (request.RequestCount >= query.MaxRequests ||
+                     request.LastRequestedAtUtc > query.RequestableBeforeUtc ||
+                     (request.LastCommandMessageId.HasValue && dbContext.OutboxMessages.Any(message =>
+                         message.MessageId == request.LastCommandMessageId.Value && message.SentAtUtc == null)))));
 
         return await renewals
             .OrderBy(renewal => renewal.CreatedAtUtc)
@@ -155,7 +158,10 @@ public sealed class FinancialDocumentReconciliationReadModelRepository(AppReadDb
                 !dbContext.FinancialDocumentReconciliationRequests.Any(request =>
                     request.Operation == FinancialDocumentReconciliationOperation.RenewalVoid &&
                     request.SourceId == renewal.Id &&
-                    (request.RequestCount >= query.MaxRequests || request.LastRequestedAtUtc > query.RequestableBeforeUtc))
+                    (request.RequestCount >= query.MaxRequests ||
+                     request.LastRequestedAtUtc > query.RequestableBeforeUtc ||
+                     (request.LastCommandMessageId.HasValue && dbContext.OutboxMessages.Any(message =>
+                         message.MessageId == request.LastCommandMessageId.Value && message.SentAtUtc == null))))
             orderby renewal.CompletedAtUtc, renewal.Id
             select new FinancialDocumentReconciliationCandidate(renewal.TenantId, renewal.Id))
             .Take(query.Take)
@@ -167,7 +173,10 @@ public sealed class FinancialDocumentReconciliationReadModelRepository(AppReadDb
         payments.Where(payment => !dbContext.FinancialDocumentReconciliationRequests.Any(request =>
             request.Operation == FinancialDocumentReconciliationOperation.PaymentDocuments &&
             request.SourceId == payment.Id &&
-            (request.RequestCount >= query.MaxRequests || request.LastRequestedAtUtc > query.RequestableBeforeUtc)));
+            (request.RequestCount >= query.MaxRequests ||
+             request.LastRequestedAtUtc > query.RequestableBeforeUtc ||
+             (request.LastCommandMessageId.HasValue && dbContext.OutboxMessages.Any(message =>
+                 message.MessageId == request.LastCommandMessageId.Value && message.SentAtUtc == null)))));
 
     /// <summary>
     /// The tenant's own settings decide when present (an explicit disable is never overridden); otherwise the enabled

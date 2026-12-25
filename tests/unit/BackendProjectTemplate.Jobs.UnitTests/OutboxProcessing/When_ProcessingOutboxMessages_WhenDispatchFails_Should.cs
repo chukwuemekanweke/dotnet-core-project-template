@@ -26,7 +26,7 @@ public sealed class When_ProcessingOutboxMessages_WhenDispatchFails_Should
             .BuildServiceProvider();
 
         repository.ListAsync(Arg.Any<ISpecification<OutboxMessage>>(), Arg.Any<CancellationToken>())
-            .Returns([message]);
+            .Returns([message], []);
         repository.FirstOrDefaultAsync(Arg.Any<ISpecification<OutboxMessage>>(), Arg.Any<CancellationToken>())
             .Returns((OutboxMessage?)null);
         dispatcher.DispatchAsync(message, Arg.Any<CancellationToken>())
@@ -36,7 +36,7 @@ public sealed class When_ProcessingOutboxMessages_WhenDispatchFails_Should
             NullLogger<OutboxMessageProcessor>.Instance,
             services.GetRequiredService<IServiceScopeFactory>(),
             TimeProvider.System,
-            Options.Create(new OutboxProcessingOptions { BatchSize = 10, PollIntervalSeconds = 1, RetryBaseDelaySeconds = 1, MaxRetryDelaySeconds = 60 }),
+            Options.Create(new OutboxProcessingOptions { BatchSize = 10, PollIntervalSeconds = 60, RetryBaseDelaySeconds = 60, MaxRetryDelaySeconds = 60 }),
             signal,
             state);
 

@@ -32,6 +32,9 @@ status: stable
 - File exports follow the same rule: `ExportRequest` and `GenerateExportCommand` commit together; only Consumer
   generates and uploads the file. Jobs owns stale-lease recovery and expiration cleanup, not generation.
 - `Jobs.OutboxProcessing.OutboxMessageProcessor` polls/listens (`OutboxNotificationListener`) for pending outbox rows and hands them to `RabbitMqOutboxMessageDispatcher`, which publishes to RabbitMQ and marks the row dispatched.
+- Financial document resend uses `ICommandSender` and a deterministic message ID. PostgreSQL's existing outbox
+  message-ID unique index resolves concurrent inserts. Only a collision on that index is treated as accepted,
+  and the losing EF entry is detached. Duplicate acceptance is guaranteed while the outbox row is retained.
 - `Consumer` hosts message handlers (subclassing `BaseMessageHandler`) that receive `Contracts` commands/events from RabbitMQ and perform the actual side effect (send email, credit wallet, activate subscription, etc).
   Inbound messages are deduplicated via a message inbox.
 
@@ -43,6 +46,10 @@ status: stable
   and the outbox, inbox and notification log validate the same invariant at their creation boundaries; do not
   bypass these guards or derive message IDs with another UUID version.
 - Consumer handlers must be idempotent-safe against redelivery (see the message inbox pattern already used) and must mark their `Activity` as errored on failure — see [[observability]].
+- Subscription renewal commands are additionally state-checked against their persisted collection deadline. Delayed
+  initial/retry deliveries request expiry instead of starting a debit. Reconciliation may continue read-only provider
+  verification after the boundary, but a missing provider reference is retained as an operationally visible ambiguous
+  attempt rather than replaying a charge-capable operation after collection closed.
 - A handler must never log a failure and return normally: `BaseMessageHandler` writes the inbox entry only on
   normal completion, and returning acknowledges the message. Broker semantics of
   `Chidelu.Integration.Messaging.RabbitMQ`: `CannotProcessMessageNonTransientException` (and deserialization

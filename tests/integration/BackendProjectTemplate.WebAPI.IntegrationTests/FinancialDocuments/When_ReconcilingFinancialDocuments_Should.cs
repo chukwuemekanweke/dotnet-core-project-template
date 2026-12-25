@@ -162,12 +162,12 @@ public sealed class When_ReconcilingFinancialDocuments_Should(ContainersFixture 
     }
 
     [Fact]
-    public async Task NotDuplicateARequestThatIsStillInFlight()
+    public async Task NotDuplicateARequestThatRemainsUndispatchedAfterTheRecheckDelay()
     {
         var paymentId = await CreateWalletTopUpAsync(TenantId, StakeholderId);
 
-        await ReconcileAsync(recheckDelay: TimeSpan.FromHours(1));
-        await ReconcileAsync(recheckDelay: TimeSpan.FromHours(1));
+        await ReconcileAsync(recheckDelay: TimeSpan.Zero);
+        await ReconcileAsync(recheckDelay: TimeSpan.Zero);
 
         (await CountOutboxAsync(PaymentCommandType, paymentId)).ShouldBe(1);
     }
@@ -181,6 +181,7 @@ public sealed class When_ReconcilingFinancialDocuments_Should(ContainersFixture 
         for (var pass = 0; pass < 4; pass++)
         {
             await ReconcileAsync(maxRequests: 2);
+            await MarkReconciliationOutboxSentAsync(paymentId);
         }
 
         (await CountOutboxAsync(PaymentCommandType, paymentId)).ShouldBe(2);
@@ -219,4 +220,14 @@ public sealed class When_ReconcilingFinancialDocuments_Should(ContainersFixture 
             item.TenantId == TenantId && item.Operation == FinancialDocumentReconciliationOperation.PaymentDocuments)))
             .ShouldBe(2);
     }
+
+    private Task MarkReconciliationOutboxSentAsync(Guid sourceId) =>
+        ExecuteAsync(db => db.OutboxMessages
+            .Where(message =>
+                message.Type.EndsWith(PaymentCommandType) &&
+                message.Payload.Contains(sourceId.ToString()) &&
+                message.SentAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(
+                message => message.SentAtUtc,
+                DateTimeOffset.UtcNow)));
 }

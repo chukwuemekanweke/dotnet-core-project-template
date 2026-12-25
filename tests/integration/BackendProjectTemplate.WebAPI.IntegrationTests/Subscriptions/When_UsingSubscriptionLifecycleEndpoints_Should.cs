@@ -88,6 +88,23 @@ public sealed class When_UsingSubscriptionLifecycleEndpoints_Should(ContainersFi
         await ThenCancellationCanBeScheduled();
     }
 
+    [Fact]
+    public async Task RejectSpoofedTenantHeadersForReadsAndMutations()
+    {
+        using var spoofedClient = _factory.CreateClient();
+        spoofedClient.DefaultRequestHeaders.Authorization = _client.DefaultRequestHeaders.Authorization;
+        spoofedClient.DefaultRequestHeaders.Add("X-Tenant-Id", Guid.CreateVersion7().ToString());
+
+        using var readResponse = await spoofedClient.GetAsync(
+            $"{EndpointUrl.Subscriptions.CurrentV1}?BillingAccountOwnerType=Stakeholder");
+        readResponse.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        using var mutationResponse = await spoofedClient.PostAsJsonAsync(
+            EndpointUrl.Subscriptions.CurrentCancellationV1,
+            new SubscriptionOwnerRequest("Stakeholder"));
+        mutationResponse.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
     private async Task ThenPlansCanBeListedAnonymously()
     {
         using var anonymousClient = _factory.CreateClient();

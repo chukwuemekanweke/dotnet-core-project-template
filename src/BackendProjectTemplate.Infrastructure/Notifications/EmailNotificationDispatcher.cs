@@ -131,7 +131,9 @@ internal sealed class EmailNotificationDispatcher(
                 EmailPortalLinkResolver.Resolve(
                     notificationsOptions,
                     includePreferencesLink: NotificationPolicy.IsOptional(command.NotificationType),
-                    exportId: ResolveExportId(command.NotificationType, content.Content)),
+                    exportId: ResolveExportId(command.NotificationType, content.Content),
+                    financialDocumentType: ResolveFinancialDocumentType(command.NotificationType, content.Content),
+                    financialDocumentId: ResolveFinancialDocumentId(command.NotificationType, content.Content)),
                 resolvedTemplate.Template.Language);
 
             emailNotificationLog.SetRenderedLanguage(resolvedTemplate.Template.Language);
@@ -341,6 +343,24 @@ internal sealed class EmailNotificationDispatcher(
         content.TryGetValue("ExportId", out var value) &&
         Guid.TryParse(value, out var exportId)
             ? exportId
+            : null;
+
+    private static string? ResolveFinancialDocumentType(
+        NotificationType notificationType,
+        IReadOnlyDictionary<string, string> content) =>
+        notificationType == NotificationType.SubscriptionInvoice &&
+        content.TryGetValue("DocumentType", out var value) &&
+        value is "invoice" or "receipt"
+            ? value
+            : null;
+
+    private static Guid? ResolveFinancialDocumentId(
+        NotificationType notificationType,
+        IReadOnlyDictionary<string, string> content) =>
+        notificationType == NotificationType.SubscriptionInvoice &&
+        content.TryGetValue("DocumentId", out var value) &&
+        Guid.TryParse(value, out var documentId)
+            ? documentId
             : null;
 
     private string LoadNotificationTemplate(

@@ -119,7 +119,7 @@ public sealed class When_IssuingInvoice_Retrospectively_Should
         var linkedPurchase = SubscriptionPurchase.Create(
             account.TenantId, account.Id, subscription.Id, plan, BillingInterval.Monthly, initialPayment.Id, stakeholderId);
         var period = subscription.ActivateFromPayment(linkedPurchase, initialPayment.Id, Now.AddMonths(-1), purchase.Id);
-        var renewal = SubscriptionRenewal.Create(subscription, period, Now, TimeSpan.FromDays(7));
+        var renewal = SubscriptionRenewal.Create(subscription, period, stakeholderId, Now, TimeSpan.FromDays(7));
         var payment = PaymentTransaction.Create(
             "renewal",
             PaymentIntent.Subscription,

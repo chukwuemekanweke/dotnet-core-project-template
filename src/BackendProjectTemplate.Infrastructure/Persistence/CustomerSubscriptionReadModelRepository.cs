@@ -1,4 +1,3 @@
-using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Subscriptions.ReadModels;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,9 +10,14 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
         CustomerSubscriptionPurchaseStatusRequest request,
         CancellationToken cancellationToken)
     {
+        var accessibleAccounts = CustomerBillingAccountAccess.Accessible(
+            dbContext,
+            request.TenantId,
+            request.StakeholderId,
+            request.BillingAccountOwnerType);
         var purchaseStatus = await (
             from purchase in dbContext.SubscriptionPurchases.AsNoTracking()
-            join account in dbContext.BillingAccounts.AsNoTracking()
+            join account in accessibleAccounts
                 on new { purchase.TenantId, Id = purchase.BillingAccountId }
                 equals new { account.TenantId, account.Id }
             join subscription in dbContext.Subscriptions.AsNoTracking() on purchase.SubscriptionId equals subscription.Id
@@ -22,10 +26,7 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
             join currency in dbContext.Currencies.AsNoTracking() on payment.CurrencyId equals currency.Id
             // X-Tenant-Id is not proof of membership: the stakeholder must itself be persisted in the account's tenant.
             where purchase.Id == request.PurchaseId &&
-                purchase.TenantId == request.TenantId &&
-                account.OwnerType == request.BillingAccountOwnerType &&
-                (account.OwnerType == BillingAccountOwnerType.Tenant || account.StakeholderId == request.StakeholderId) &&
-                dbContext.Stakeholders.Any(stakeholder => stakeholder.Id == request.StakeholderId && stakeholder.TenantId == account.TenantId)
+                purchase.TenantId == request.TenantId
             select new CustomerSubscriptionPurchaseStatusReadModel(
                 purchase.Id,
                 subscription.Id,
@@ -70,9 +71,14 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
         CustomerBillingHistoryRequest request,
         CancellationToken cancellationToken)
     {
+        var accessibleAccounts = CustomerBillingAccountAccess.Accessible(
+            dbContext,
+            request.TenantId,
+            request.StakeholderId,
+            request.BillingAccountOwnerType);
         var purchases =
             from purchase in dbContext.SubscriptionPurchases.AsNoTracking()
-            join account in dbContext.BillingAccounts.AsNoTracking()
+            join account in accessibleAccounts
                 on new { purchase.TenantId, Id = purchase.BillingAccountId }
                 equals new { account.TenantId, account.Id }
             join subscription in dbContext.Subscriptions.AsNoTracking() on purchase.SubscriptionId equals subscription.Id
@@ -83,10 +89,7 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
             join period in dbContext.SubscriptionPeriods.AsNoTracking()
                 on payment.Id equals period.PaymentTransactionId into periodGroup
             from period in periodGroup.DefaultIfEmpty()
-            where purchase.TenantId == request.TenantId &&
-                account.OwnerType == request.BillingAccountOwnerType &&
-                (account.OwnerType == BillingAccountOwnerType.Tenant || account.StakeholderId == request.StakeholderId) &&
-                dbContext.Stakeholders.Any(stakeholder => stakeholder.Id == request.StakeholderId && stakeholder.TenantId == account.TenantId)
+            where purchase.TenantId == request.TenantId
             select new CustomerBillingHistoryProjection
             {
                 PaymentTransactionId = payment.Id,
@@ -107,7 +110,7 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
         var renewals =
             from attempt in dbContext.SubscriptionRenewalAttempts.AsNoTracking()
             join renewal in dbContext.SubscriptionRenewals.AsNoTracking() on attempt.RenewalId equals renewal.Id
-            join account in dbContext.BillingAccounts.AsNoTracking()
+            join account in accessibleAccounts
                 on new { renewal.TenantId, Id = renewal.BillingAccountId }
                 equals new { account.TenantId, account.Id }
             join subscription in dbContext.Subscriptions.AsNoTracking() on renewal.SubscriptionId equals subscription.Id
@@ -118,10 +121,7 @@ public sealed class CustomerSubscriptionReadModelRepository(AppReadDbContext dbC
             join period in dbContext.SubscriptionPeriods.AsNoTracking()
                 on payment.Id equals period.PaymentTransactionId into periodGroup
             from period in periodGroup.DefaultIfEmpty()
-            where renewal.TenantId == request.TenantId &&
-                account.OwnerType == request.BillingAccountOwnerType &&
-                (account.OwnerType == BillingAccountOwnerType.Tenant || account.StakeholderId == request.StakeholderId) &&
-                dbContext.Stakeholders.Any(stakeholder => stakeholder.Id == request.StakeholderId && stakeholder.TenantId == account.TenantId)
+            where renewal.TenantId == request.TenantId
             select new CustomerBillingHistoryProjection
             {
                 PaymentTransactionId = payment.Id,

@@ -16,6 +16,9 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
     public async Task ReturnTheCustomersPersistedInvoiceAndReceipt()
     {
         var purchase = await CreatePaidPurchaseAsync(StakeholderAccountId, StakeholderId);
+        var originalName = await QueryAsync(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions
+            .SingleAsync(db.SubscriptionPlans.Where(plan => plan.Id == PlanId).Select(plan => plan.Name)));
+        await ExecuteSqlAsync($"""UPDATE payments."SubscriptionPlans" SET "Name" = 'Renamed plan' WHERE "Id" = {PlanId}""");
         var client = await SignInAsync(StakeholderId);
 
         var invoices = await GetOkAsync<ListInvoicesResponse>(client, EndpointUrl.Invoices.V1);
@@ -34,6 +37,7 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
         summary.Receipt!.Id.ShouldBe(purchase.ReceiptId);
         summary.Receipt.Number.ShouldBe(purchase.ReceiptNumber);
         summary.Subscription!.SubscriptionPurchaseId.ShouldBe(purchase.PurchaseId);
+        summary.Subscription.PlanName.ShouldBe(originalName);
 
         var invoice = await GetOkAsync<InvoiceDetailResponse>(client, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId));
         invoice.Issuer!.Name.ShouldBe(TenantIssuerName);
@@ -58,6 +62,7 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
         receiptSummary.Source.ShouldBe("SubscriptionPurchase");
         receiptSummary.Invoice!.Id.ShouldBe(purchase.InvoiceId);
         receiptSummary.AmountReceived.ShouldBe(PlanPrice);
+        receiptSummary.Subscription!.PlanName.ShouldBe(originalName);
         var receipt = await GetOkAsync<ReceiptDetailResponse>(client, EndpointUrl.Receipts.DetailV1(purchase.ReceiptId));
         receipt.Number.ShouldBe(purchase.ReceiptNumber);
         receipt.InvoiceBreakdown!.Total.ShouldBe(PlanPrice);
@@ -90,15 +95,14 @@ public sealed class When_ReadingCustomerFinancialDocuments_Should(ContainersFixt
         (await GetOkAsync<InvoiceDetailResponse>(colleague, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId)))
             .Id.ShouldBe(purchase.InvoiceId);
 
-        // The X-Tenant-Id header is client-supplied: a stakeholder of another tenant that sends this tenant's id is
-        // still scoped, in the query, to its own persisted tenant and sees nothing.
+        // A stakeholder of another tenant cannot select this tenant with the client-supplied header.
         var foreign = await SignInAsync(ForeignStakeholderId, ForeignTenantId);
         foreign.DefaultRequestHeaders.Remove("X-Tenant-Id");
         foreign.DefaultRequestHeaders.Add("X-Tenant-Id", TenantId.ToString());
-        (await GetOkAsync<ListInvoicesResponse>(foreign, EndpointUrl.Invoices.V1)).Items.ShouldBeEmpty();
-        (await GetOkAsync<ListReceiptsResponse>(foreign, EndpointUrl.Receipts.V1)).Items.ShouldBeEmpty();
-        await ShouldBeNotFoundAsync(foreign, EndpointUrl.Invoices.DetailV1(purchase.InvoiceId), FinancialDocumentErrorCodes.InvoiceNotFound);
-        await ShouldBeNotFoundAsync(foreign, EndpointUrl.Receipts.DetailV1(purchase.ReceiptId), FinancialDocumentErrorCodes.ReceiptNotFound);
+        (await foreign.GetAsync(EndpointUrl.Invoices.V1)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await foreign.GetAsync(EndpointUrl.Receipts.V1)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await foreign.GetAsync(EndpointUrl.Invoices.DetailV1(purchase.InvoiceId))).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await foreign.GetAsync(EndpointUrl.Receipts.DetailV1(purchase.ReceiptId))).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     [Fact]

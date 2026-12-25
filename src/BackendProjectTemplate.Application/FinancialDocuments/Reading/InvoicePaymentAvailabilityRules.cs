@@ -16,7 +16,8 @@ public static class InvoicePaymentAvailabilityRules
     public static InvoicePaymentAvailability Resolve(
         InvoiceStatus status,
         FinancialDocumentSourceType sourceType,
-        InvoiceCollectionReadModel? collection)
+        InvoiceCollectionReadModel? collection,
+        DateTimeOffset nowUtc)
     {
         switch (status)
         {
@@ -26,18 +27,22 @@ public static class InvoicePaymentAvailabilityRules
                 return InvoicePaymentAvailability.Paid;
             case InvoiceStatus.Void:
                 return InvoicePaymentAvailability.Void;
+            case not (InvoiceStatus.Issued or InvoiceStatus.Overdue):
+                return InvoicePaymentAvailability.UnexpectedState;
         }
 
         return sourceType switch
         {
             // Purchase invoices document an already-collected payment and are settled by it in the same transaction.
             FinancialDocumentSourceType.SubscriptionPurchase => InvoicePaymentAvailability.SettlementPending,
-            FinancialDocumentSourceType.SubscriptionRenewal when collection is not null => ResolveRenewal(collection),
+            FinancialDocumentSourceType.SubscriptionRenewal when collection is not null => ResolveRenewal(collection, nowUtc),
             _ => InvoicePaymentAvailability.NotSupported
         };
     }
 
-    private static InvoicePaymentAvailability ResolveRenewal(InvoiceCollectionReadModel collection)
+    private static InvoicePaymentAvailability ResolveRenewal(
+        InvoiceCollectionReadModel collection,
+        DateTimeOffset nowUtc)
     {
         if (collection.HasSucceededAttempt)
         {
@@ -49,6 +54,11 @@ public static class InvoicePaymentAvailabilityRules
             return InvoicePaymentAvailability.PaymentInProgress;
         }
 
+        if (collection.CollectionDeadlineUtc.HasValue && collection.CollectionDeadlineUtc.Value <= nowUtc)
+        {
+            return InvoicePaymentAvailability.CollectionEnded;
+        }
+
         return collection.RenewalStatus switch
         {
             SubscriptionRenewalStatus.Charging or SubscriptionRenewalStatus.AwaitingReconciliation =>
@@ -58,7 +68,9 @@ public static class InvoicePaymentAvailabilityRules
             SubscriptionRenewalStatus.AwaitingAuthorization => InvoicePaymentAvailability.PaymentMethodRequired,
             SubscriptionRenewalStatus.Fulfilled or SubscriptionRenewalStatus.FulfillmentBlocked =>
                 InvoicePaymentAvailability.SettlementPending,
-            _ => InvoicePaymentAvailability.CollectionEnded
+            SubscriptionRenewalStatus.Exhausted or SubscriptionRenewalStatus.Cancelled =>
+                InvoicePaymentAvailability.CollectionEnded,
+            _ => InvoicePaymentAvailability.UnexpectedState
         };
     }
 }
