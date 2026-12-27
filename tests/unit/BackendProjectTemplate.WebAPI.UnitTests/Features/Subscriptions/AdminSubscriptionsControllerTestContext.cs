@@ -61,6 +61,7 @@ internal sealed class AdminSubscriptionsControllerTestContext
                 SubscriptionRepository,
                 AllocationRepository,
                 BillingAccountResolver,
+                Substitute.For<ISubscriptionEntitlementLock>(),
                 commandSender,
                 AuditRecorder,
                 telemetry,

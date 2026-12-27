@@ -19,7 +19,7 @@ public sealed class When_AllocatingSubscription_WithConcurrentDuplicateKey_Shoul
         var winningAllocation = SubscriptionAllocation.Create(
             winner, context.Plan, command.AllocationSource, command.Reason, context.AdministratorId.ToString(), command.IdempotencyKey, AllocateSubscriptionRequestFingerprint.Compute(command));
         context.AllocationRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<SubscriptionAllocation>>(), Arg.Any<CancellationToken>())
-            .Returns((SubscriptionAllocation?)null, winningAllocation);
+            .Returns((SubscriptionAllocation?)null, (SubscriptionAllocation?)null, winningAllocation);
         context.SubscriptionRepository.GetByIdAsync(winner.Id, Arg.Any<CancellationToken>()).Returns(winner);
         context.UnitOfWork.SaveChangesAsync(Arg.Any<CancellationToken>())
             .Returns<int>(_ => throw new SubscriptionAllocationOperationConflictException("duplicate"));
@@ -28,5 +28,7 @@ public sealed class When_AllocatingSubscription_WithConcurrentDuplicateKey_Shoul
 
         result.Status.ShouldBe(AllocateSubscriptionStatus.Replayed);
         result.Response!.SubscriptionId.ShouldBe(winner.Id);
+        await context.Transaction.Received(1).RollbackAsync(CancellationToken.None);
+        context.UnitOfWork.Received(1).DiscardChanges();
     }
 }
