@@ -150,12 +150,12 @@ Failure policy (never log-and-acknowledge a failure):
   `InvoiceSettlementConflictException`, `FinancialDocumentImmutabilityException` and `AggregateStateException`.
   Covers: missing/foreign payment, renewal or subscription source; non-`Succeeded` payment or missing completion
   time; unsupported intent; missing purchase expiry or payer identity; wallet without stakeholder billing account or
-  exact credit; enabled issuance with no tax approval, invalid issuer or missing boundary; missing/invalid recipient;
+  exact credit; no tax approval or invalid issuer; missing/invalid recipient;
   invoice paid by another payment or voided before its payment (manual reconciliation, no reopen/refund).
 - Transient failures (concurrency, DB/broker) propagate and are requeued up to the delivery limit. Never use
   `FailedToProcessMessageException` for retries: the library drops it without retry.
 - Documented no-ops (acknowledged): issuance disabled (an explicit tenant opt-out is never bypassed by the project
-  fallback), before the activation boundary, underpaid wallet top-up, non-billable renewal or one without a
+  fallback), before a tenant-specific activation boundary, underpaid wallet top-up, non-billable renewal or one without a
   deadline, renewal ended unpaid/extinguished, duplicates, and voids that are stale (not extinguished) or already
   Void/Paid.
 
@@ -169,13 +169,16 @@ Rules:
   `AddFinancialDocumentReconciliationRequests`) also rejects voiding while an attempt is pending, processing,
   succeeded or awaiting reconciliation. Paid invoices are never voided.
 - Wallet top-up: receipt only, after an exact `WalletFunding` credit into the payer's wallet has committed.
-- Activation boundary: wallet and purchase use payment creation; every renewal document uses renewal creation
-  (handlers and reconciliation alike).
+- Project fallback: tenants without a `TenantFinancialDocumentSettings` row always use the issuer configured in
+  `FinancialDocuments:Issuance`; it has no enabled flag or activation boundary. A tenant settings row remains an
+  all-or-nothing override and may explicitly disable issuance or set its own activation boundary. For that boundary,
+  wallet and purchase use payment creation and every renewal document uses renewal creation (handlers and
+  reconciliation alike).
 - Receipts are immutable: an existing receipt is verified against evidence and kept, never rewritten after config or
   issuer changes. A receipt issued before its invoice keeps `RelatedInvoiceId` null.
 - `FinancialDocumentIssuanceContextResolver` returns `Resolved`, `Disabled` or `BeforeActivationBoundary` and throws
   for anything else. `FinancialDocumentIssuanceOptions.Validate()` runs at Consumer and Jobs startup; both hosts must
-  carry identical `FinancialDocuments:Issuance` values.
+  carry the same complete project issuer and explicit no-tax approval in `FinancialDocuments:Issuance`.
 - `InvoiceIssued` / `ReceiptIssued` outbox events carry identifiers only and commit with the document.
 - `ExternalBusinessOperation` invoices cannot leave Draft except to Void (verifier and trigger fail closed).
 
@@ -185,7 +188,8 @@ wallet receipts, purchase/renewal invoices missing, still Draft or unsettled by 
 unvoided invoices of extinguished renewals. `financial_documents."ReconciliationRequests"` (unique per operation and
 source) tracks `RequestCount`/`LastRequestedAtUtc`: skip while in flight (`RecheckDelay`), suppress after
 `MaxRequests` (warning). Filters apply before the batch limit so failing operations cannot starve others; each
-request has a fresh message id. Reset a row (delete or `RequestCount = 0`) after manual remediation; operations older
+request has a fresh message id. Tenants using the project fallback are eligible throughout the look-back window;
+tenant overrides retain their enabled flag and activation boundary. Reset a row (delete or `RequestCount = 0`) after manual remediation; operations older
 than `LookBack` need DLQ replay or a temporarily widened window. It never creates documents and is not a backfill.
 
 ## Read API

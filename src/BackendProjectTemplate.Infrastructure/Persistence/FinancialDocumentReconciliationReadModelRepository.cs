@@ -26,8 +26,8 @@ public sealed class FinancialDocumentReconciliationReadModelRepository(AppReadDb
                     payment.CompletedAtUtc >= query.FromUtc &&
                     payment.CompletedAtUtc < query.ToUtc),
             query);
-        var paymentsEligibleAtCreation = EligibleAtCreation(payments, query.Boundary);
-        var eligibleRenewals = EligibleAtCreation(dbContext.SubscriptionRenewals.AsNoTracking(), query.Boundary);
+        var paymentsEligibleAtCreation = EligibleAtCreation(payments);
+        var eligibleRenewals = EligibleAtCreation(dbContext.SubscriptionRenewals.AsNoTracking());
         var originalReceipts = dbContext.Receipts.AsNoTracking()
             .Where(receipt => receipt.IssuancePurpose == ReceiptIssuancePurpose.OriginalVerifiedPayment);
         var invoices = dbContext.Invoices.AsNoTracking();
@@ -106,7 +106,7 @@ public sealed class FinancialDocumentReconciliationReadModelRepository(AppReadDb
         FinancialDocumentReconciliationQuery query,
         CancellationToken cancellationToken)
     {
-        var renewals = EligibleAtCreation(dbContext.SubscriptionRenewals.AsNoTracking(), query.Boundary)
+        var renewals = EligibleAtCreation(dbContext.SubscriptionRenewals.AsNoTracking())
             .Where(renewal =>
                 renewal.CreatedAtUtc >= query.FromUtc &&
                 renewal.CreatedAtUtc < query.ToUtc &&
@@ -170,36 +170,22 @@ public sealed class FinancialDocumentReconciliationReadModelRepository(AppReadDb
             (request.RequestCount >= query.MaxRequests || request.LastRequestedAtUtc > query.RequestableBeforeUtc)));
 
     /// <summary>
-    /// The tenant's own settings decide when present (an explicit disable is never overridden); otherwise the enabled
-    /// project fallback's boundary applies.
+    /// The tenant's own settings decide when present (an explicit disable is never overridden); otherwise the
+    /// always-enabled project fallback applies without an activation boundary.
     /// </summary>
-    private IQueryable<PaymentTransaction> EligibleAtCreation(
-        IQueryable<PaymentTransaction> payments,
-        FinancialDocumentActivationBoundary boundary)
-    {
-        var projectActivatedAtUtc = boundary.ProjectActivatedAtUtc;
-        return payments.Where(payment =>
+    private IQueryable<PaymentTransaction> EligibleAtCreation(IQueryable<PaymentTransaction> payments) =>
+        payments.Where(payment =>
             dbContext.TenantFinancialDocumentSettings.Any(settings =>
                 settings.TenantId == payment.TenantId &&
                 settings.Enabled &&
                 payment.CreatedAtUtc >= settings.AutomaticIssuanceStartsAtUtc) ||
-            (projectActivatedAtUtc.HasValue &&
-             !dbContext.TenantFinancialDocumentSettings.Any(settings => settings.TenantId == payment.TenantId) &&
-             payment.CreatedAtUtc >= projectActivatedAtUtc.Value));
-    }
+            !dbContext.TenantFinancialDocumentSettings.Any(settings => settings.TenantId == payment.TenantId));
 
-    private IQueryable<SubscriptionRenewal> EligibleAtCreation(
-        IQueryable<SubscriptionRenewal> renewals,
-        FinancialDocumentActivationBoundary boundary)
-    {
-        var projectActivatedAtUtc = boundary.ProjectActivatedAtUtc;
-        return renewals.Where(renewal =>
+    private IQueryable<SubscriptionRenewal> EligibleAtCreation(IQueryable<SubscriptionRenewal> renewals) =>
+        renewals.Where(renewal =>
             dbContext.TenantFinancialDocumentSettings.Any(settings =>
                 settings.TenantId == renewal.TenantId &&
                 settings.Enabled &&
                 renewal.CreatedAtUtc >= settings.AutomaticIssuanceStartsAtUtc) ||
-            (projectActivatedAtUtc.HasValue &&
-             !dbContext.TenantFinancialDocumentSettings.Any(settings => settings.TenantId == renewal.TenantId) &&
-             renewal.CreatedAtUtc >= projectActivatedAtUtc.Value));
-    }
+            !dbContext.TenantFinancialDocumentSettings.Any(settings => settings.TenantId == renewal.TenantId));
 }
