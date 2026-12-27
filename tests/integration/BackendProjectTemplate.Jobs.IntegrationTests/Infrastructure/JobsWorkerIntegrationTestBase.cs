@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using System.Runtime.ExceptionServices;
 
 namespace BackendProjectTemplate.Jobs.IntegrationTests.Infrastructure;
 
@@ -103,20 +104,58 @@ public abstract class JobsWorkerIntegrationTestBase : IAsyncLifetime
             return;
         }
 
-        await _workerHost.StopAsync();
+        var failures = new List<Exception>();
+        var stopped = false;
         try
         {
-            await DisposeWorkerTestAsync();
+            await _workerHost.StopAsync();
+            stopped = true;
         }
-        finally
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+
+        if (stopped)
+        {
+            try
+            {
+                await DisposeWorkerTestAsync();
+            }
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+            }
+        }
+
+        try
         {
             _workerHost.Dispose();
         }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+
+        ThrowTeardownFailures(failures);
     }
 
     protected virtual Task InitializeWorkerTestAsync() => Task.CompletedTask;
 
     protected virtual Task DisposeWorkerTestAsync() => Task.CompletedTask;
+
+    private static void ThrowTeardownFailures(IReadOnlyList<Exception> failures)
+    {
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+
+        if (failures.Count > 1)
+        {
+            throw new AggregateException("Jobs worker teardown failed.", failures);
+        }
+    }
 
     protected abstract void RegisterWorkers(IServiceCollection services, IConfiguration configuration);
 

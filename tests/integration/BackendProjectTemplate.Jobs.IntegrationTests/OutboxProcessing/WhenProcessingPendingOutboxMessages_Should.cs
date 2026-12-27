@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RabbitMQ.Client;
 using Shouldly;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Threading.Channels;
 
@@ -80,9 +81,44 @@ public sealed class WhenProcessingPendingOutboxMessages_Should
 
     protected override async Task DisposeWorkerTestAsync()
     {
-        await DisposeSubscriberAsync();
-        await DeleteSubscriberResourcesAsync();
-        await DeleteOutboxRecordsAsync();
+        try
+        {
+            await DisposeSubscriberAsync();
+        }
+        catch
+        {
+            // Resource and database cleanup are unsafe while the subscriber may still be running.
+            throw;
+        }
+
+        var failures = new List<Exception>();
+        try
+        {
+            await DeleteSubscriberResourcesAsync();
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+
+        try
+        {
+            await DeleteOutboxRecordsAsync();
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+
+        if (failures.Count > 1)
+        {
+            throw new AggregateException("Jobs outbox test cleanup failed.", failures);
+        }
     }
 
     protected override void RegisterWorkers(IServiceCollection services, IConfiguration configuration) =>

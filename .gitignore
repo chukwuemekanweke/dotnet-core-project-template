@@ -422,5 +422,5 @@ FodyWeavers.xsd
 # OKF local metadata index (machine-specific absolute paths/timestamps; regenerate with `okf metadata rebuild`)
 .okf/knowledge/.metadata.json
 
-# Local test execution locks and reusable Testcontainers state
+# Local test execution lock
 .test-local/

@@ -43,7 +43,10 @@ endpoint/handler/background-service covering the most meaningful end-to-end path
 
 ## Current conventions
 
-- Testcontainers back integration dependencies; shared container setup lives in the project fixture, per-test data setup/cleanup lives in the test class.
+- Testcontainers back integration dependencies. Each project fixture creates fresh disposable containers and,
+  where applicable, a GUID-suffixed PostgreSQL database for that fixture execution. Containers are disposed when
+  the fixture completes; they are never reused across test runs. Shared container setup lives in the project
+  fixture, while per-test data setup and targeted cleanup remain in the test class.
 - Integration tests fail closed: when Docker is unavailable a fixture throws, so the run fails. Never convert a missing Docker daemon (or any unavailable dependency) into a skipped test.
 - WebAPI auth integration tests delete the authentication records for the email used by the scenario.
 - Passkey workflow tests replace the framework `IPasskeyHandler<AppUser>` boundary while retaining
@@ -78,27 +81,5 @@ endpoint/handler/background-service covering the most meaningful end-to-end path
   must retain targeted cleanup for every record or temporary resource it owns. Worker hosts are stopped
   before final database cleanup so background processing cannot recreate state during teardown.
 
-## Optional local container reuse
-
-`scripts/test-local.ps1 -Mode Integration -ReuseContainers` enables experimental Testcontainers reuse only
-for WebAPI, Consumer, and Jobs. Direct `dotnet test`, CI, DatabaseMigrator, and Observability always use fresh
-containers. Reuse requires the script-provided checkout scope and active session token; the script holds an
-exclusive lock, marks the session active/clean/dirty, and rejects reuse after a failed or interrupted run
-until `.\scripts\test-local.ps1 -Mode Reset` succeeds.
-
-Reusable resources carry exact checkout, project, dependency, and configuration-version labels. This keeps
-separate checkouts and generated applications isolated while retaining Testcontainers' own configuration hash.
-Dynamic host ports remain enabled and connection details are resolved after every start. Reuse-enabled database
-names are stable and project-specific (`backend_template_{webapi|consumer|jobs}_tests`); fresh mode keeps its
-GUID-suffixed database names. Before every reuse-enabled execution, the fixture drops and recreates its stable
-PostgreSQL database and flushes Redis. Consumer and Jobs additionally wait for the Rabbit application to report
-running, then delete and recreate the `/` virtual host and restore the test-user permissions. Existing migrations,
-seeds, and targeted per-test cleanup still run on every test execution.
-The Jobs outbox scenario explicitly removes its GUID-named subscriber queue, dead-letter queue, and dead-letter
-exchange after stopping the subscriber; do not replace that with a broker-wide purge.
-
-Disposing a reusable Testcontainers 4.14 container stops it but retains it for the next compatible run; it is
-not left consuming runtime resources. Reset selects containers by exact ownership labels, verifies those labels,
-and removes only the current checkout's containers and their container-owned anonymous volumes. Switching to a
-branch with incompatible container configuration can require an explicit reset; the per-run state reset protects
-test isolation but does not replace the script's dirty-session guard or ownership-label checks.
+The Jobs outbox scenario explicitly removes only its GUID-named subscriber queue, dead-letter queue, and
+dead-letter exchange after stopping the subscriber; do not replace that targeted cleanup with a broker-wide purge.

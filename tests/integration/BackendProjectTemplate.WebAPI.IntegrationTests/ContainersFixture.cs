@@ -17,50 +17,24 @@ public sealed class ContainersFixture : IAsyncLifetime
     {
         try
         {
-            var reuse = ReusableContainerConfiguration.Create();
-            var databaseName = reuse.Enabled
-                ? "backend_template_webapi_tests"
-                : $"backend_template_webapi_tests_{Guid.CreateVersion7():N}";
+            var databaseName = $"backend_template_webapi_tests_{Guid.CreateVersion7():N}";
 
-            var postgresBuilder = new PostgreSqlBuilder("postgres:15.1")
+            Postgres = new PostgreSqlBuilder("postgres:15.1")
                 .WithDatabase(databaseName)
                 .WithUsername("postgres")
-                .WithPassword("postgres");
-            var redisBuilder = new RedisBuilder("redis:7.0");
+                .WithPassword("postgres")
+                .Build();
 
-            if (reuse.Enabled)
-            {
-                postgresBuilder = postgresBuilder
-                    .WithReuse(true)
-                    .WithLabel("com.backend-template.test-reuse", "true")
-                    .WithLabel("com.backend-template.test-reuse.scope", reuse.Scope)
-                    .WithLabel("com.backend-template.test-reuse.project", reuse.Project)
-                    .WithLabel("com.backend-template.test-reuse.dependency", "postgres")
-                    .WithLabel("com.backend-template.test-reuse.version", reuse.Version);
-                redisBuilder = redisBuilder
-                    .WithReuse(true)
-                    .WithLabel("com.backend-template.test-reuse", "true")
-                    .WithLabel("com.backend-template.test-reuse.scope", reuse.Scope)
-                    .WithLabel("com.backend-template.test-reuse.project", reuse.Project)
-                    .WithLabel("com.backend-template.test-reuse.dependency", "redis")
-                    .WithLabel("com.backend-template.test-reuse.version", reuse.Version);
-            }
-
-            Postgres = postgresBuilder.Build();
-            Redis = redisBuilder.Build();
+            Redis = new RedisBuilder("redis:7.0").Build();
 
             await Task.WhenAll(Postgres.StartAsync(), Redis.StartAsync());
-
-            if (reuse.Enabled)
-            {
-                await ResetReusableStateAsync(databaseName);
-            }
 
             PostgresConnectionString = Postgres.GetConnectionString();
             RedisConnectionString = Redis.GetConnectionString();
         }
         catch (Exception exception) when (exception.GetType().FullName?.Contains("DockerUnavailableException", StringComparison.Ordinal) == true)
         {
+            await DisposeAsync();
             throw new InvalidOperationException(
                 "Docker is unavailable. WebAPI integration tests require Docker and are never skipped; start Docker and re-run.",
                 exception);
@@ -89,29 +63,6 @@ public sealed class ContainersFixture : IAsyncLifetime
         if (tasks.Count > 0)
         {
             await Task.WhenAll(tasks);
-        }
-    }
-
-    private async Task ResetReusableStateAsync(string databaseName)
-    {
-        var dropDatabase = await Postgres.ExecAsync(
-            ["psql", "--username", "postgres", "--dbname", "postgres", "--set", "ON_ERROR_STOP=1", "--command", $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE);"]);
-        if (dropDatabase.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Unable to reset the reusable PostgreSQL database: {dropDatabase.Stderr}");
-        }
-
-        var createDatabase = await Postgres.ExecAsync(
-            ["psql", "--username", "postgres", "--dbname", "postgres", "--set", "ON_ERROR_STOP=1", "--command", $"CREATE DATABASE \"{databaseName}\";"]);
-        if (createDatabase.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Unable to recreate the reusable PostgreSQL database: {createDatabase.Stderr}");
-        }
-
-        var flushRedis = await Redis.ExecAsync(["redis-cli", "FLUSHALL"]);
-        if (flushRedis.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Unable to reset reusable Redis state: {flushRedis.Stderr}");
         }
     }
 }

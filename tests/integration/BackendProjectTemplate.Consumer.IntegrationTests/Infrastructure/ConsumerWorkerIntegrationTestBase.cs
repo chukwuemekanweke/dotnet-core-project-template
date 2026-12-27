@@ -15,6 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using NSubstitute;
+using System.Runtime.ExceptionServices;
 
 namespace BackendProjectTemplate.Consumer.IntegrationTests.Infrastructure;
 
@@ -42,15 +43,40 @@ public abstract class ConsumerWorkerIntegrationTestBase : IAsyncLifetime
             return;
         }
 
-        await _host.StopAsync();
+        var failures = new List<Exception>();
+        var stopped = false;
         try
         {
-            await DisposeWorkerTestAsync();
+            await _host.StopAsync();
+            stopped = true;
         }
-        finally
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+
+        if (stopped)
+        {
+            try
+            {
+                await DisposeWorkerTestAsync();
+            }
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+            }
+        }
+
+        try
         {
             _host.Dispose();
         }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+
+        ThrowTeardownFailures(failures);
     }
 
     protected IServiceScope CreateScope() => _host.Services.CreateScope();
@@ -66,6 +92,19 @@ public abstract class ConsumerWorkerIntegrationTestBase : IAsyncLifetime
     protected virtual Task InitializeWorkerTestAsync() => Task.CompletedTask;
 
     protected virtual Task DisposeWorkerTestAsync() => Task.CompletedTask;
+
+    private static void ThrowTeardownFailures(IReadOnlyList<Exception> failures)
+    {
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+
+        if (failures.Count > 1)
+        {
+            throw new AggregateException("Consumer worker teardown failed.", failures);
+        }
+    }
 
     protected virtual void RegisterTestServices(IServiceCollection services)
     {

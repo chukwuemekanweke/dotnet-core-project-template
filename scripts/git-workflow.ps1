@@ -87,6 +87,7 @@ function Invoke-NativeCommand {
         [Parameter()][string[]]$Arguments = @()
     )
 
+    $global:LASTEXITCODE = 0
     & $Executable @Arguments
     if ($LASTEXITCODE -ne 0) {
         throw "Command failed with exit code ${LASTEXITCODE}: $Executable $($Arguments -join ' ')"
