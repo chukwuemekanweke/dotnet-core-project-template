@@ -87,6 +87,7 @@ function Invoke-NativeCommand {
         [Parameter()][string[]]$Arguments = @()
     )
 
+    $global:LASTEXITCODE = 0
     & $Executable @Arguments
     if ($LASTEXITCODE -ne 0) {
         throw "Command failed with exit code ${LASTEXITCODE}: $Executable $($Arguments -join ' ')"
@@ -239,9 +240,8 @@ function Test-StagedChanges {
 
 function Invoke-Checks {
     Write-Host "Running repository checks..." -ForegroundColor Cyan
-    Invoke-NativeCommand "dotnet" @("format", "BackendProjectTemplate.slnx", "style", "--no-restore", "--verify-no-changes", "--diagnostics", "IDE0005")
-    Invoke-NativeCommand "dotnet" @("build", "BackendProjectTemplate.slnx", "--no-restore")
-    Invoke-NativeCommand "dotnet" @("test", "BackendProjectTemplate.slnx", "--no-build")
+    $testScript = Join-Path $PSScriptRoot "test-local.ps1"
+    Invoke-NativeCommand $testScript @("-Mode", "Verify")
 }
 
 function Get-AiGitMetadata {

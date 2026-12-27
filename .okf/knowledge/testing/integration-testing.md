@@ -10,6 +10,7 @@ tags:
 governance: constraint
 code_refs:
     - tests/integration/**
+    - scripts/test-local.ps1
 sources:
     - kind: file
       path: AGENTS.md
@@ -42,7 +43,10 @@ endpoint/handler/background-service covering the most meaningful end-to-end path
 
 ## Current conventions
 
-- Testcontainers back integration dependencies; shared container setup lives in the project fixture, per-test data setup/cleanup lives in the test class.
+- Testcontainers back integration dependencies. Each project fixture creates fresh disposable containers and,
+  where applicable, a GUID-suffixed PostgreSQL database for that fixture execution. Containers are disposed when
+  the fixture completes; they are never reused across test runs. Shared container setup lives in the project
+  fixture, while per-test data setup and targeted cleanup remain in the test class.
 - Integration tests fail closed: when Docker is unavailable a fixture throws, so the run fails. Never convert a missing Docker daemon (or any unavailable dependency) into a skipped test.
 - WebAPI auth integration tests delete the authentication records for the email used by the scenario.
 - Passkey workflow tests replace the framework `IPasskeyHandler<AppUser>` boundary while retaining
@@ -72,4 +76,10 @@ endpoint/handler/background-service covering the most meaningful end-to-end path
 - Concurrency, uniqueness and immutability claims need real PostgreSQL evidence, not substitutes. Use parallel
   handler calls in separate scopes, or hold one transaction open uncommitted while a competing handler blocks, then
   commit it. Also attempt `ExecuteUpdate`, `ExecuteDelete`, raw SQL and detached-entity writes.
-- Consumer and Jobs integration tests currently validate health endpoints and don't create application records, so cleanup there is normally limited to response/host disposal.
+- Consumer and Jobs integration tests cover real handlers and background services in addition to health
+  endpoints. They create application, outbox, messaging, and payment/subscription state, so each scenario
+  must retain targeted cleanup for every record or temporary resource it owns. Worker hosts are stopped
+  before final database cleanup so background processing cannot recreate state during teardown.
+
+The Jobs outbox scenario explicitly removes only its GUID-named subscriber queue, dead-letter queue, and
+dead-letter exchange after stopping the subscriber; do not replace that targeted cleanup with a broker-wide purge.

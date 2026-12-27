@@ -30,7 +30,7 @@ public sealed class When_EnrichingIpAddresses_WhenListAsyncThrows_Should
         var sut = new IpAddressLocationEnrichmentProcessor(
             services.GetRequiredService<IServiceScopeFactory>(),
             TimeProvider.System,
-            Options.Create(new IpAddressLocationEnrichmentOptions { BatchSize = 10, PollIntervalSeconds = 1, LocationRefreshIntervalDays = 30 }),
+            Options.Create(new IpAddressLocationEnrichmentOptions { BatchSize = 10, PollIntervalSeconds = 3600, LocationRefreshIntervalDays = 30 }),
             state,
             NullLogger<IpAddressLocationEnrichmentProcessor>.Instance);
 

@@ -47,9 +47,15 @@ public sealed class ContainersFixture : IAsyncLifetime
         }
         catch (Exception exception) when (exception.GetType().FullName?.Contains("DockerUnavailableException", StringComparison.Ordinal) == true)
         {
+            await DisposeAsync();
             throw new InvalidOperationException(
                 "Docker is unavailable. Consumer integration tests require Docker and are never skipped; start Docker and re-run.",
                 exception);
+        }
+        catch
+        {
+            await DisposeAsync();
+            throw;
         }
     }
 

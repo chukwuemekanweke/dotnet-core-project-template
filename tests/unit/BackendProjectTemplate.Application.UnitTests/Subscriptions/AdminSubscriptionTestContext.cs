@@ -27,6 +27,7 @@ internal sealed class AdminSubscriptionTestContext
                 null,
                 Arg.Any<CancellationToken>())
             .Returns(TenantBillingAccount);
+        UnitOfWork.BeginTransactionAsync(Arg.Any<CancellationToken>()).Returns(Transaction);
     }
 
     public Guid TenantId { get; } = Guid.CreateVersion7();
@@ -43,6 +44,8 @@ internal sealed class AdminSubscriptionTestContext
     public IAdministrativeAuditRecorder AuditRecorder { get; } = Substitute.For<IAdministrativeAuditRecorder>();
     public ICustomTelemetryContext Telemetry { get; } = Substitute.For<ICustomTelemetryContext>();
     public IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>();
+    public IUnitOfWorkTransaction Transaction { get; } = Substitute.For<IUnitOfWorkTransaction>();
+    public ISubscriptionEntitlementLock EntitlementLock { get; } = Substitute.For<ISubscriptionEntitlementLock>();
     public FakeTimeProvider Clock { get; } = new(Now);
 
     private BillingAccount? _tenantBillingAccount;
@@ -73,6 +76,7 @@ internal sealed class AdminSubscriptionTestContext
             SubscriptionRepository,
             AllocationRepository,
             BillingAccountResolver,
+            EntitlementLock,
             CommandSender,
             AuditRecorder,
             Telemetry,

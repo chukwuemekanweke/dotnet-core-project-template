@@ -51,6 +51,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUnitOfWork>(serviceProvider => serviceProvider.GetRequiredService<AppDbContext>());
         services.AddScoped<IFinancialDocumentNumberAllocator, FinancialDocumentNumberAllocator>();
         services.AddScoped<IBillingAccountResolver, BillingAccountResolver>();
+        services.AddScoped<ISubscriptionEntitlementLock, SubscriptionEntitlementLock>();
         services.AddScoped<ISubscriptionLifecyclePersistence, SubscriptionLifecyclePersistence>();
         services.AddScoped<AdminUserMutationExecutor>();
         services.AddScoped<AdministratorSafetyGuard>();
