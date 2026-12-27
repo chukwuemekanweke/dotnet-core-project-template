@@ -30,14 +30,12 @@ at `.okf/knowledge/` (~22 concepts) — this file is a router into it, not the k
 OKF concepts from it — only read/edit it when a task explicitly asks for documentation work or points
 you at a specific document.
 
-## Verification (always, in this order)
+## Testing and verification
 
-1. `dotnet format BackendProjectTemplate.slnx style --no-restore --verify-no-changes --diagnostics IDE0005`
-2. `dotnet build BackendProjectTemplate.slnx --no-restore`
-3. `dotnet test BackendProjectTemplate.slnx --no-build`
-
-Never run `dotnet build` and `dotnet test` concurrently — parallel execution can leave `testhost`
-processes holding DLL locks and cause transient build failures.
+During implementation, use `scripts/test-local.ps1` to run the smallest relevant project or filtered
+test scope. Before completion, run `.\scripts\test-local.ps1 -Mode Verify`; it formats, builds with two
+MSBuild workers, then runs every test project sequentially. Never overlap build/test phases or start
+multiple full-suite runs. Targeted testing supplements, but does not replace, final full verification.
 
 ## Git output
 

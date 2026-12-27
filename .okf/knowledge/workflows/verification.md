@@ -12,6 +12,8 @@ tags:
 governance: constraint
 code_refs:
     - BackendProjectTemplate.slnx
+    - scripts/test-local.ps1
+    - scripts/git-workflow.ps1
     - .github/workflows/ci.yml
 sources:
     - kind: file
@@ -21,14 +23,28 @@ generated:
     by: human
 status: stable
 ---
-## Rule
+## Standard local verification
 
-Always run build and test sequentially. Never run `dotnet build` and `dotnet test` concurrently in this repository — parallel execution can leave `testhost` processes holding DLL locks and cause transient copy failures during build.
+Run `.\scripts\test-local.ps1 -Mode Verify` before considering implementation complete. It is the
+single implementation used by local Git automation and performs these phases sequentially:
 
-## Order
+1. `dotnet format <solution> style --no-restore --verify-no-changes --diagnostics IDE0005`
+2. `dotnet build <solution> --no-restore -m:2`
+3. Each solution test project, one at a time, with `dotnet test <project> --no-restore --no-build`
 
-1. `dotnet format BackendProjectTemplate.slnx style --no-restore --verify-no-changes --diagnostics IDE0005`
-2. `dotnet build BackendProjectTemplate.slnx --no-restore`
-3. `dotnet test BackendProjectTemplate.slnx --no-build`
+The explicit project loop is the reliable serialization boundary; it does not depend on solution-level
+MSBuild scheduling to prevent integration projects from overlapping. Never overlap build and test phases
+or start another full-suite run while one is active. The script uses an operating-system file lock to fail
+fast in that case. Build worker count is configurable, with two as the local default.
 
-Run this as the standard verification flow after any code change, before considering work complete.
+## During implementation
+
+Use the smallest relevant scope: `-Mode Unit`, `-Mode Integration`, or `-Mode Project -Project <name>`,
+plus `-Filter` where useful. A domain change normally starts with Domain unit tests; an endpoint or worker
+change starts with its unit and corresponding integration project. Shared infrastructure can require several
+projects. Targeted runs reduce iteration cost but never replace the final full verification.
+
+`-Mode All` runs all discovered projects sequentially without the format/build phases. `-NoBuild` is an
+explicit optimization only when current binaries already exist. Normal local runs do not collect coverage.
+CI remains owned by the shared `devops-toolkit` workflow and retains its full discovery, coverage, artifact,
+and quality-gate behavior.
