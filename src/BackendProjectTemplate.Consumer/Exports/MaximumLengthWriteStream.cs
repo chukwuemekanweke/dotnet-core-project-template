@@ -11,7 +11,16 @@ public sealed class MaximumLengthWriteStream(Stream inner, long maximumLength) :
     public override void Flush() => inner.Flush();
     public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
     public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
-    public override void SetLength(long value) => inner.SetLength(value);
+    public override void SetLength(long value)
+    {
+        if (value > maximumLength)
+        {
+            throw new ExportResourceLimitExceededException(
+                "The generated export exceeded the configured temporary file capacity.");
+        }
+
+        inner.SetLength(value);
+    }
     public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
     public override void Write(byte[] buffer, int offset, int count)
@@ -48,7 +57,7 @@ public sealed class MaximumLengthWriteStream(Stream inner, long maximumLength) :
 
     private void EnsureCapacity(int additionalBytes)
     {
-        if (inner.Position + additionalBytes > maximumLength)
+        if (Math.Max(inner.Length, inner.Position + additionalBytes) > maximumLength)
         {
             throw new ExportResourceLimitExceededException(
                 "The generated export exceeded the configured temporary file capacity.");

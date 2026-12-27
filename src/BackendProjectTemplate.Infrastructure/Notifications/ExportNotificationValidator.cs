@@ -12,7 +12,7 @@ public sealed class ExportNotificationValidator(
     ExportRequesterValidator requesterValidator,
     TimeProvider timeProvider) : IExportNotificationValidator
 {
-    public async Task<EmailNotificationSuppressionReason?> GetSuppressionReasonAsync(
+    public async Task<ExportNotificationValidationResult?> ValidateAsync(
         SendNotificationCommand command,
         EmailNotificationContent content,
         CancellationToken cancellationToken)
@@ -30,18 +30,38 @@ public sealed class ExportNotificationValidator(
         var export = await exportRepository.GetByIdAsync(exportId, cancellationToken);
         if (export is null || export.Status != ExportStatus.Completed || export.IsExpired(timeProvider.GetUtcNow()))
         {
-            return EmailNotificationSuppressionReason.ExportUnavailable;
+            return new(EmailNotificationSuppressionReason.ExportUnavailable, false);
         }
 
         var validation = await requesterValidator.ValidateAsync(export, command.StakeholderId, cancellationToken);
         if (validation.Status == ExportRequesterValidationStatus.AuthorizationRevoked)
         {
-            return EmailNotificationSuppressionReason.AuthorizationRevoked;
+            return new(EmailNotificationSuppressionReason.AuthorizationRevoked, false);
         }
 
-        return !validation.IsValid ||
+        EmailNotificationSuppressionReason? suppressionReason = !validation.IsValid ||
             !string.Equals(content.To, export.RecipientEmail, StringComparison.OrdinalIgnoreCase)
                 ? EmailNotificationSuppressionReason.RecipientChanged
                 : null;
+        return new(suppressionReason, suppressionReason is null && UsesUserPortal(export));
+    }
+
+    private static bool UsesUserPortal(ExportRequest export)
+    {
+        try
+        {
+            return export.ExportType switch
+            {
+                ExportType.InvoicePdf => ExportParametersSerializer.Deserialize<InvoicePdfExportParameters>(export.ParametersJson)
+                    .AccessContext == FinancialDocumentExportAccessContext.Customer,
+                ExportType.ReceiptPdf => ExportParametersSerializer.Deserialize<ReceiptPdfExportParameters>(export.ParametersJson)
+                    .AccessContext == FinancialDocumentExportAccessContext.Customer,
+                _ => false
+            };
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return false;
+        }
     }
 }

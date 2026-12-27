@@ -171,12 +171,17 @@ analytics cache lookup. The record drill-downs (`subscriptions`, `renewal-record
 `[Authorize(Policy = SubscriptionsRead)]` to the controller-level analytics policy, so they require both
 permissions: aggregate access never grants record access.
 
-Administrative invoice and receipt reads, PDF downloads, and invoice statistics require `financial-documents.read`,
+Administrative invoice and receipt reads, PDF export requests/redemption, and invoice statistics require `financial-documents.read`,
 which belongs to Administrator and FinanceOfficer. They are cross-tenant reads and omit step-up MFA.
-A `tenantId` filter narrows the administrative result set. Customer document reads, PDF downloads and resends
+A `tenantId` filter narrows the administrative result set. Customer document reads and PDF export requests/redemption
 require `RequireActiveSession` and `RequireTenantMembership`. The middleware resolves the authenticated user's
 stakeholder and rejects a mismatched `X-Tenant-Id`. The document query then enforces billing-account access for the
 resolved stakeholder and tenant.
+
+Financial-document exports persist an explicit customer or administrative context and target document tenant.
+Customer scope repeats stakeholder identity, actor-tenant membership and billing-account access checks at request,
+idempotency replay, Consumer generation/completion, notification, status and download. Administrative scope repeats
+`financial-documents.read` at the same boundaries. Generic export ownership never replaces resource authorization.
 
 Every mutation described above also requires its operation-specific step-up proof. The current stable
 operation catalog covers general/payment provider activation, subscription allocation, both

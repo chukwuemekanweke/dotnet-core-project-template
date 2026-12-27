@@ -4,7 +4,14 @@ namespace BackendProjectTemplate.Application.FinancialDocuments.Rendering;
 
 public interface IFinancialDocumentPdfRenderer
 {
-    FinancialDocumentPdfFile RenderInvoice(InvoiceDetailReadModel invoice, DateTimeOffset evaluationInstantUtc);
+    void RenderInvoice(
+        InvoiceDetailReadModel invoice,
+        DateTimeOffset evaluationInstantUtc,
+        Stream destination,
+        CancellationToken cancellationToken);
 
-    FinancialDocumentPdfFile RenderReceipt(ReceiptDetailReadModel receipt);
+    void RenderReceipt(
+        ReceiptDetailReadModel receipt,
+        Stream destination,
+        CancellationToken cancellationToken);
 }

@@ -77,8 +77,8 @@ internal sealed class EmailNotificationDispatcher(
             return null;
         }
 
-        var exportSuppression = await exportNotificationValidator.GetSuppressionReasonAsync(command, content, cancellationToken);
-        if (exportSuppression is { } suppressionReason)
+        var exportValidation = await exportNotificationValidator.ValidateAsync(command, content, cancellationToken);
+        if (exportValidation?.SuppressionReason is { } suppressionReason)
         {
             await SuppressAsync(emailNotificationLog, command, suppressionReason, cancellationToken);
             return null;
@@ -132,6 +132,7 @@ internal sealed class EmailNotificationDispatcher(
                     notificationsOptions,
                     includePreferencesLink: NotificationPolicy.IsOptional(command.NotificationType),
                     exportId: ResolveExportId(command.NotificationType, content.Content),
+                    useUserPortalForExport: exportValidation?.UseUserPortal == true,
                     financialDocumentType: ResolveFinancialDocumentType(command.NotificationType, content.Content),
                     financialDocumentId: ResolveFinancialDocumentId(command.NotificationType, content.Content)),
                 resolvedTemplate.Template.Language);

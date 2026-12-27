@@ -79,16 +79,15 @@ public sealed class When_RenderingFinancialDocumentPdfs_Should
             DateTimeOffset.Parse("2026-12-23T10:00:00Z"),
             1);
 
-        var result = new SkiaFinancialDocumentPdfRenderer().RenderInvoice(
+        var result = RenderInvoice(
             invoice,
             DateTimeOffset.Parse("2026-12-23T10:00:00Z"));
 
-        Encoding.ASCII.GetString(result.Content, 0, 5).ShouldBe("%PDF-");
-        var pdf = Encoding.Latin1.GetString(result.Content);
+        Encoding.ASCII.GetString(result, 0, 5).ShouldBe("%PDF-");
+        var pdf = Encoding.Latin1.GetString(result);
         Regex.Matches(pdf, @"/Type\s*/Page\b").Count.ShouldBeGreaterThan(1);
         pdf.ShouldContain("/ToUnicode");
-        result.FileName.ShouldBe("invoice-INV-2026-0001.pdf");
-        SaveSample(result.FileName, result.Content);
+        SaveSample("invoice-INV-2026-0001.pdf", result);
     }
 
     [Fact]
@@ -102,11 +101,11 @@ public sealed class When_RenderingFinancialDocumentPdfs_Should
         var summary = new ReceiptListItemReadModel(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
             BillingAccountOwnerType.Stakeholder, "RCT-001", ReceiptSource.WalletTopUp, "Wallet funding", party.Name, party.Email,
             "JPY", 0, 2000m, now, now, payment, null, null, null);
-        var result = new SkiaFinancialDocumentPdfRenderer().RenderReceipt(new ReceiptDetailReadModel(summary, party, party, "", null, 1));
-        var pdf = Encoding.Latin1.GetString(result.Content);
+        var result = RenderReceipt(new ReceiptDetailReadModel(summary, party, party, "", null, 1));
+        var pdf = Encoding.Latin1.GetString(result);
         Regex.Matches(pdf, @"/Type\s*/Page\b").Count.ShouldBe(1);
         pdf.ShouldContain("/ToUnicode");
-        SaveSample(result.FileName, result.Content);
+        SaveSample("receipt-RCT-001.pdf", result);
     }
 
     [Fact]
@@ -128,11 +127,11 @@ public sealed class When_RenderingFinancialDocumentPdfs_Should
                 TaxPolicyType.ExplicitRate, "ZERO", 0m, 0m, highValue - 0.0001m)],
             "High Value Customer", null, null, null, null, null, null, now, 1);
 
-        var invoicePdf = new SkiaFinancialDocumentPdfRenderer().RenderInvoice(invoice, now);
+        var invoicePdf = RenderInvoice(invoice, now);
 
-        Encoding.ASCII.GetString(invoicePdf.Content, 0, 5).ShouldBe("%PDF-");
-        Regex.Matches(Encoding.Latin1.GetString(invoicePdf.Content), @"/Type\s*/Page\b").Count.ShouldBe(1);
-        SaveSample("high-value-overdue-invoice.pdf", invoicePdf.Content);
+        Encoding.ASCII.GetString(invoicePdf, 0, 5).ShouldBe("%PDF-");
+        Regex.Matches(Encoding.Latin1.GetString(invoicePdf), @"/Type\s*/Page\b").Count.ShouldBe(1);
+        SaveSample("high-value-overdue-invoice.pdf", invoicePdf);
 
         var payment = new FinancialDocumentPaymentReadModel(
             Guid.CreateVersion7(), "Example Payments", PaymentMethodType.BankTransfer,
@@ -141,12 +140,12 @@ public sealed class When_RenderingFinancialDocumentPdfs_Should
             Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), BillingAccountOwnerType.Tenant,
             "RCT-HIGH", ReceiptSource.WalletTopUp, "High value receipt", party.Name, party.Email,
             "KWD", 4, highValue, now, now, payment, null, null, null);
-        var receiptPdf = new SkiaFinancialDocumentPdfRenderer().RenderReceipt(
+        var receiptPdf = RenderReceipt(
             new ReceiptDetailReadModel(receiptSummary, party, party, "", null, 1));
 
-        Encoding.ASCII.GetString(receiptPdf.Content, 0, 5).ShouldBe("%PDF-");
-        Regex.Matches(Encoding.Latin1.GetString(receiptPdf.Content), @"/Type\s*/Page\b").Count.ShouldBe(1);
-        SaveSample("high-value-receipt.pdf", receiptPdf.Content);
+        Encoding.ASCII.GetString(receiptPdf, 0, 5).ShouldBe("%PDF-");
+        Regex.Matches(Encoding.Latin1.GetString(receiptPdf), @"/Type\s*/Page\b").Count.ShouldBe(1);
+        SaveSample("high-value-receipt.pdf", receiptPdf);
     }
 
     [Theory]
@@ -166,10 +165,28 @@ public sealed class When_RenderingFinancialDocumentPdfs_Should
             null, null, null);
         var invoice = new InvoiceDetailReadModel(summary, party, party, [], "Customer", null, null, null, null, null, null, now, 1);
 
-        var result = new SkiaFinancialDocumentPdfRenderer().RenderInvoice(invoice, now);
+        var result = RenderInvoice(invoice, now);
 
-        Encoding.ASCII.GetString(result.Content, 0, 5).ShouldBe("%PDF-");
-        SaveSample(sampleName, result.Content);
+        Encoding.ASCII.GetString(result, 0, 5).ShouldBe("%PDF-");
+        SaveSample(sampleName, result);
+    }
+
+    private static byte[] RenderInvoice(InvoiceDetailReadModel invoice, DateTimeOffset evaluationInstantUtc)
+    {
+        using var destination = new MemoryStream();
+        new SkiaFinancialDocumentPdfRenderer().RenderInvoice(
+            invoice,
+            evaluationInstantUtc,
+            destination,
+            CancellationToken.None);
+        return destination.ToArray();
+    }
+
+    private static byte[] RenderReceipt(ReceiptDetailReadModel receipt)
+    {
+        using var destination = new MemoryStream();
+        new SkiaFinancialDocumentPdfRenderer().RenderReceipt(receipt, destination, CancellationToken.None);
+        return destination.ToArray();
     }
 
     private static void SaveSample(string name, byte[] content)

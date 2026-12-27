@@ -13,10 +13,15 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
     private const float PageHeight = 842;
     private const float Margin = 42;
 
-    public FinancialDocumentPdfFile RenderInvoice(InvoiceDetailReadModel invoice, DateTimeOffset evaluationInstantUtc)
+    public void RenderInvoice(
+        InvoiceDetailReadModel invoice,
+        DateTimeOffset evaluationInstantUtc,
+        Stream destination,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(invoice);
-        using var layout = new PdfLayout("Invoice");
+        ArgumentNullException.ThrowIfNull(destination);
+        using var layout = new PdfLayout("Invoice", destination, cancellationToken);
         var summary = invoice.Summary;
         var displayStatus = InvoiceDisplayStatusRules.Resolve(summary.Status, summary.DueAtUtc, evaluationInstantUtc);
         layout.DrawDocumentHeading("INVOICE", summary.Number, displayStatus.ToString());
@@ -56,13 +61,17 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
         {
             layout.DrawKeyValues([("Associated receipt", receipt.Number)]);
         }
-        return layout.Complete($"invoice-{SafeNumber(summary.Number, summary.Id)}.pdf");
+        layout.Complete();
     }
 
-    public FinancialDocumentPdfFile RenderReceipt(ReceiptDetailReadModel receipt)
+    public void RenderReceipt(
+        ReceiptDetailReadModel receipt,
+        Stream destination,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(receipt);
-        using var layout = new PdfLayout("Receipt");
+        ArgumentNullException.ThrowIfNull(destination);
+        using var layout = new PdfLayout("Receipt", destination, cancellationToken);
         var summary = receipt.Summary;
         layout.DrawDocumentHeading("RECEIPT", summary.Number, "PAID");
         layout.DrawKeyValues([
@@ -95,7 +104,7 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
             ("Payment method", FormatPaymentMethod(summary.Payment)),
             ("Associated invoice", summary.Invoice?.Number)
         ]);
-        return layout.Complete($"receipt-{SafeNumber(summary.Number, summary.Id)}.pdf");
+        layout.Complete();
     }
 
     private static string? FormatDate(DateTimeOffset? value) =>
@@ -109,12 +118,6 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
         _ => null
     };
 
-    private static string SafeNumber(string? number, Guid id)
-    {
-        var value = string.IsNullOrWhiteSpace(number) ? id.ToString("D", CultureInfo.InvariantCulture) : number;
-        return string.Concat(value.Select(character => char.IsLetterOrDigit(character) || character is '-' or '_' ? character : '-'));
-    }
-
     private sealed class PdfLayout : IDisposable
     {
         private const float ContentWidth = PageWidth - (2 * Margin);
@@ -127,7 +130,7 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
         private static readonly SKColor Muted = new(71, 85, 105);
         private static readonly SKColor Rule = new(203, 213, 225);
         private static readonly SKColor Panel = new(241, 245, 249);
-        private readonly MemoryStream _stream = new();
+        private readonly CancellationToken _cancellationToken;
         private readonly SKDocument _document;
         private readonly SKTypeface _regularTypeface;
         private readonly SKTypeface _boldTypeface;
@@ -139,9 +142,11 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
         private int _pageNumber;
         private bool _completed;
 
-        public PdfLayout(string title)
+        public PdfLayout(string title, Stream destination, CancellationToken cancellationToken)
         {
-            _document = SKDocument.CreatePdf(_stream, new SKDocumentPdfMetadata { Title = title });
+            _cancellationToken = cancellationToken;
+            _cancellationToken.ThrowIfCancellationRequested();
+            _document = SKDocument.CreatePdf(destination, new SKDocumentPdfMetadata { Title = title });
             _regularTypeface = LoadTypeface("Regular");
             _boldTypeface = LoadTypeface("Bold");
             _bodyFont = new SKFont(_regularTypeface, BodySize);
@@ -171,6 +176,7 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
         {
             foreach (var (label, value) in values.Where(item => !string.IsNullOrWhiteSpace(item.Value)))
             {
+                _cancellationToken.ThrowIfCancellationRequested();
                 var wrapped = Wrap(value!, _bodyFont, ContentWidth - 120).ToArray();
                 for (var index = 0; index < wrapped.Length; index++)
                 {
@@ -202,6 +208,7 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
             var rowCount = Math.Max(issuerLines.Length, recipientLines.Length);
             for (var offset = 0; offset < rowCount;)
             {
+                _cancellationToken.ThrowIfCancellationRequested();
                 EnsureSpace(boxHeading + BodyLineHeight);
                 var capacity = (int)((PageHeight - Margin - FooterHeight - _y - boxHeading) / BodyLineHeight);
                 var count = Math.Min(rowCount - offset, capacity);
@@ -230,6 +237,7 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
             DrawTableHeader();
             foreach (var line in lines.OrderBy(item => item.Sequence))
             {
+                _cancellationToken.ThrowIfCancellationRequested();
                 string[] values =
                 [
                     line.Description,
@@ -311,6 +319,7 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
             var baseline = _y + 17;
             foreach (var row in rows)
             {
+                _cancellationToken.ThrowIfCancellationRequested();
                 DrawText(row.Item.Label, left + horizontalPadding, baseline, row.Item.Font, Ink);
                 if (row.IsStacked)
                 {
@@ -347,12 +356,12 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
             _y += 6;
         }
 
-        public FinancialDocumentPdfFile Complete(string fileName)
+        public void Complete()
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             EndPage();
             _document.Close();
             _completed = true;
-            return new FinancialDocumentPdfFile(_stream.ToArray(), fileName);
         }
 
         public void Dispose()
@@ -368,7 +377,6 @@ public sealed class SkiaFinancialDocumentPdfRenderer : IFinancialDocumentPdfRend
             _boldTypeface.Dispose();
             _paint.Dispose();
             _document.Dispose();
-            _stream.Dispose();
         }
 
         private static SKTypeface LoadTypeface(string weight)

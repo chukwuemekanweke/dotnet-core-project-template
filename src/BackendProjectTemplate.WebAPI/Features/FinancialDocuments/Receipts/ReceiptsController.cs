@@ -1,12 +1,11 @@
 using Asp.Versioning;
-using BackendProjectTemplate.Application.FinancialDocuments.Features.DownloadFinancialDocument;
+using BackendProjectTemplate.Application.Exports.Features.RequestFinancialDocumentExport;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetReceipt;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.ListReceipts;
-using BackendProjectTemplate.Application.FinancialDocuments.Rendering;
 using BackendProjectTemplate.Domain.Common.Auditing;
 using BackendProjectTemplate.Domain.Common.Authentication;
+using BackendProjectTemplate.Domain.Exports;
 using BackendProjectTemplate.Domain.FinancialDocuments;
-using BackendProjectTemplate.Domain.FinancialDocuments.ReadModels;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.WebAPI.Features.Subscriptions;
 using BackendProjectTemplate.WebAPI.Infrastructure;
@@ -31,8 +30,7 @@ public sealed class ReceiptsController(
     ListReceiptsValidator listValidator,
     ListReceiptsHandler listHandler,
     GetReceiptHandler getHandler,
-    DownloadFinancialDocumentHandler downloadHandler,
-    IFinancialDocumentResendService resendService,
+    RequestFinancialDocumentExportHandler exportHandler,
     ICurrentActor currentActor) : ControllerBase
 {
     [HttpGet]
@@ -77,34 +75,16 @@ public sealed class ReceiptsController(
             : Ok(result);
     }
 
-    [HttpGet("{receiptId:guid}/pdf")]
-    [Produces("application/pdf")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DownloadPdf([FromRoute] Guid receiptId, CancellationToken cancellationToken)
-    {
-        var actor = ActorContext.FromCurrentActor(currentActor);
-        var tenantId = actor.TenantId ?? throw new InvalidOperationException("Authenticated tenant id is required.");
-        var stakeholderId = actor.StakeholderId ?? throw new InvalidOperationException("Authenticated stakeholder id is required.");
-        var file = await downloadHandler.DownloadReceiptAsync(
-            FinancialDocumentAccessScope.ForCustomer(tenantId, stakeholderId),
-            receiptId,
-            cancellationToken);
-        return file is null
-            ? ApiProblem.NotFound(HttpContext, FinancialDocumentErrorCodes.ReceiptNotFound, "The receipt was not found.")
-            : File(file.Content, "application/pdf", file.FileName);
-    }
-
-    [HttpPost("{receiptId:guid}/resend")]
+    [HttpPost("{receiptId:guid}/export")]
     [EnableRateLimiting(RateLimitingPolicyNames.EmailOperationsPolicy)]
-    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<FinancialDocumentExportAcceptedResponse>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
-    public async Task<IActionResult> Resend(
+    public async Task<ActionResult<FinancialDocumentExportAcceptedResponse>> Export(
         [FromRoute] Guid receiptId,
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKeyHeader,
         CancellationToken cancellationToken)
@@ -113,26 +93,39 @@ public sealed class ReceiptsController(
         {
             return ApiProblem.BadRequest(
                 HttpContext,
-                FinancialDocumentErrorCodes.ResendIdempotencyKeyInvalid,
+                FinancialDocumentErrorCodes.ExportIdempotencyKeyInvalid,
                 "A non-empty UUID Idempotency-Key header is required.");
         }
 
-        var actor = ActorContext.FromCurrentActor(currentActor);
-        var scope = FinancialDocumentAccessScope.ForCustomer(
-            actor.TenantId ?? throw new InvalidOperationException("Authenticated tenant id is required."),
-            actor.StakeholderId ?? throw new InvalidOperationException("Authenticated stakeholder id is required."));
-        var result = await resendService.ResendReceiptAsync(scope, receiptId, idempotencyKey, cancellationToken);
-        return result switch
+        var result = await exportHandler.HandleAsync(
+            new RequestFinancialDocumentExportCommand(
+                idempotencyKey,
+                ExportType.ReceiptPdf,
+                receiptId,
+                FinancialDocumentExportAccessContext.Customer),
+            cancellationToken);
+        return result.RequestStatus switch
         {
-            FinancialDocumentResendResult.NotFound => ApiProblem.NotFound(
+            RequestFinancialDocumentExportStatus.Accepted => AcceptedAtRoute(
+                "GetExport",
+                new { version = "1.0", exportId = result.ExportId!.Value },
+                new FinancialDocumentExportAcceptedResponse(result.ExportId.Value, result.Status!.Value)),
+            RequestFinancialDocumentExportStatus.NotFound => ApiProblem.NotFound(
                 HttpContext,
                 FinancialDocumentErrorCodes.ReceiptNotFound,
                 "The receipt was not found."),
-            FinancialDocumentResendResult.RecipientUnavailable => ApiProblem.UnprocessableEntity(
+            RequestFinancialDocumentExportStatus.VerifiedEmailRequired => ApiProblem.UnprocessableEntity(
                 HttpContext,
-                FinancialDocumentErrorCodes.ResendRecipientUnavailable,
-                "The receipt has no deliverable snapshotted recipient email."),
-            _ => Accepted()
+                FinancialDocumentErrorCodes.ExportVerifiedEmailRequired,
+                "A verified email address is required to receive an export."),
+            RequestFinancialDocumentExportStatus.IdempotencyKeyReused => ApiProblem.Conflict(
+                HttpContext,
+                FinancialDocumentErrorCodes.ExportIdempotencyKeyReused,
+                "The idempotency key was already used for a different export request."),
+            _ => ApiProblem.Forbidden(
+                HttpContext,
+                FinancialDocumentErrorCodes.ExportForbidden,
+                "The export is no longer authorized.")
         };
     }
 }

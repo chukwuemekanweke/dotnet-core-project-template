@@ -199,9 +199,9 @@ than `LookBack` need DLQ replay or a temporarily widened window. It never create
 
 Customer: `GET /api/v1/invoices[/{id}]`, `GET /api/v1/receipts[/{id}]` (`RequireActiveSession`). Admin:
 `/api/v1/admin/invoices[/{id}]`, `/api/v1/admin/receipts[/{id}]` behind `financial-documents.read`. Invoice and receipt
-detail routes also expose `/{id}/pdf`; customer routes expose rate-limited `/{id}/resend` commands requiring a UUID
-`Idempotency-Key`. PDFs are generated on demand from persisted document snapshots, never current customer/plan state,
-and every download repeats the same scoped database lookup as detail reads. Thin controllers,
+all four controllers expose rate-limited `POST /{id}/export` commands requiring a UUID `Idempotency-Key`; WebAPI
+returns `202` and never renders or uploads PDF bytes. Consumer generates from persisted document snapshots, never
+current customer/plan state, through the shared asynchronous export lifecycle. Thin controllers,
 FluentValidation, `IFinancialDocumentReadModelRepository` over `AppReadDbContext` (no tracking).
 
 - Access: `FinancialDocumentAccessScope.ForCustomer(tenant, stakeholder, ownerType?)` is built from `ActorContext`
@@ -219,8 +219,9 @@ FluentValidation, `IFinancialDocumentReadModelRepository` over `AppReadDbContext
   lookups (no N+1). Date ranges are half-open `[from, to)`. Search uses escaped `ILIKE`.
 - Status: `InvoiceDisplayStatusRules` is the single definition; `Overdue` is derived from `DueAtUtc < now`
   (`TimeProvider`) for `Issued` invoices, never persisted by reads, and SQL filters mirror it. Paid, Void and Draft are
-  never overdue. PDF downloads capture one UTC evaluation instant and pass it to the renderer, which uses the same
-  rule; rendering is presentation-only and never changes invoice state or dates.
+  never overdue. Each Consumer generation attempt captures one UTC evaluation instant and passes it to the renderer,
+  which uses the same rule; rendering is presentation-only and never changes invoice state or dates. Draft invoices
+  are not authoritative PDF exports.
 - Payment eligibility is separate from display status: `InvoicePaymentAvailabilityRules` returns a reason code and
   `isPayable` is always false. Customer-initiated invoice payment is deliberately unavailable: purchase invoices are
   issued only after their payment succeeded, and renewal invoices are settled only by a merchant-initiated attempt
@@ -235,8 +236,9 @@ There is no automatic Overdue transition or overdue notification. There is no cu
 settlement, refund, chargeback or credit-note processing. Admin invoice summary totals are grouped by currency and
 must never be combined across currencies. Summary/list date inputs are normalized to UTC and retain half-open
 `[IssuedFromUtc, IssuedToUtc)` semantics; their FluentValidation currency and date-range rules stay aligned.
-On-demand PDF and resend exist; resend is outbox-driven and idempotent,
-uses the snapshotted recipient, and only embeds a server-derived authenticated portal link.
+The obsolete synchronous PDF and document-notification resend endpoints do not exist. `ExportReady` goes to the
+authenticated requester's current verified email, not the document's historical recipient; that historical party
+remains part of the immutable PDF content.
 
 Purchase documents read plan code and name from the purchase snapshot. Renewal documents read those fields from
 the renewal snapshot copied from the paid term. When a legacy paid term lacks a name, a new renewal can capture the

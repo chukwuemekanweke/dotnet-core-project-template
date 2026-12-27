@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Application.FinancialDocuments;
+using BackendProjectTemplate.Application.FinancialDocuments.Rendering;
 using BackendProjectTemplate.Consumer.Analytics;
 using BackendProjectTemplate.Consumer.Authentication;
 using BackendProjectTemplate.Consumer.Exports;
@@ -13,6 +14,7 @@ using BackendProjectTemplate.Contracts.Commands.FinancialDocuments;
 using BackendProjectTemplate.Contracts.Commands.Payments;
 using BackendProjectTemplate.Contracts.Commands.Storage;
 using BackendProjectTemplate.Contracts.Commands.Subscriptions;
+using BackendProjectTemplate.Infrastructure.FinancialDocuments;
 using BackendProjectTemplate.Infrastructure.Messaging;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer.DependencyInjection;
@@ -61,6 +63,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SubscriptionRenewalCharger>();
         services.AddScoped<SubscriptionNotificationRecipients>();
         services.AddScoped<IExportGenerator, AdministrativeAuditExportGenerator>();
+        services.AddScoped<IExportGenerator, InvoicePdfExportGenerator>();
+        services.AddScoped<IExportGenerator, ReceiptPdfExportGenerator>();
+        services.AddSingleton<IFinancialDocumentPdfRenderer, SkiaFinancialDocumentPdfRenderer>();
         services.AddHostedService<ExportTemporaryFileCleanupService>();
         var upcomingRenewalNoticeOptions = configuration.GetSection(UpcomingRenewalNoticeOptions.SectionName).Get<UpcomingRenewalNoticeOptions>()
             ?? new UpcomingRenewalNoticeOptions();

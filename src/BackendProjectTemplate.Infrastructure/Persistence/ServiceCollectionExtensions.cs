@@ -1,4 +1,3 @@
-using BackendProjectTemplate.Application.FinancialDocuments.Rendering;
 using BackendProjectTemplate.Domain.Analytics.ReadModels;
 using BackendProjectTemplate.Domain.Auditing;
 using BackendProjectTemplate.Domain.Auditing.ReadModels;
@@ -15,7 +14,6 @@ using BackendProjectTemplate.Domain.Payments.ReadModels;
 using BackendProjectTemplate.Domain.Stakeholders.ReadModels;
 using BackendProjectTemplate.Domain.Subscriptions;
 using BackendProjectTemplate.Domain.Subscriptions.ReadModels;
-using BackendProjectTemplate.Infrastructure.FinancialDocuments;
 using BackendProjectTemplate.Infrastructure.Persistence.Interceptors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -90,8 +88,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAdministrativeAuditReadModelRepository, AdministrativeAuditReadModelRepository>();
         services.AddScoped<IFinancialDocumentReconciliationReadModelRepository, FinancialDocumentReconciliationReadModelRepository>();
         services.AddScoped<IFinancialDocumentReadModelRepository, FinancialDocumentReadModelRepository>();
-        services.AddSingleton<IFinancialDocumentPdfRenderer, SkiaFinancialDocumentPdfRenderer>();
-        services.AddScoped<IFinancialDocumentResendService, FinancialDocumentResendService>();
 
         return services;
     }

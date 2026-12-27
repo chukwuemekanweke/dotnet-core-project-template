@@ -6,5 +6,6 @@ public enum ExportRequesterValidationStatus
     RequesterUnavailable = 2,
     IdentityChanged = 3,
     AuthorizationRevoked = 4,
-    UnsupportedExportType = 5
+    UnsupportedExportType = 5,
+    InvalidParameters = 6
 }

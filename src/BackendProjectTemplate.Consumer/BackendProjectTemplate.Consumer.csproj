@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <PackageReference Include="Chidelu.Integration.Messaging.RabbitMQ.Consumer" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" />

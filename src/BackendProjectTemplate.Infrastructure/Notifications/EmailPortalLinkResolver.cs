@@ -32,6 +32,7 @@ internal static class EmailPortalLinkResolver
         EmailNotificationsOptions options,
         bool includePreferencesLink = false,
         Guid? exportId = null,
+        bool useUserPortalForExport = false,
         string? financialDocumentType = null,
         Guid? financialDocumentId = null)
     {
@@ -65,7 +66,9 @@ internal static class EmailPortalLinkResolver
             ? Combine(options.UserPortalBaseUrl, "preferences")
             : string.Empty;
         urls["ExportDownloadUrl"] = exportId is { } id
-            ? Combine(options.AdminPortalBaseUrl, $"exports/{id:D}")
+            ? Combine(
+                useUserPortalForExport ? options.UserPortalBaseUrl : options.AdminPortalBaseUrl,
+                $"exports/{id:D}")
             : string.Empty;
         urls["FinancialDocumentUrl"] = financialDocumentId is { } documentId &&
             financialDocumentType is "invoice" or "receipt"

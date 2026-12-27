@@ -1,16 +1,19 @@
 using Asp.Versioning;
-using BackendProjectTemplate.Application.FinancialDocuments.Features.DownloadFinancialDocument;
+using BackendProjectTemplate.Application.Exports.Features.RequestFinancialDocumentExport;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminInvoice;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminInvoiceStatistics;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.ListAdminInvoices;
 using BackendProjectTemplate.Domain.Common.Authorization;
+using BackendProjectTemplate.Domain.Exports;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.ReadModels;
 using BackendProjectTemplate.WebAPI.Features.Subscriptions;
 using BackendProjectTemplate.WebAPI.Infrastructure;
 using BackendProjectTemplate.WebAPI.Infrastructure.ApiErrors;
+using BackendProjectTemplate.WebAPI.Infrastructure.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace BackendProjectTemplate.WebAPI.Features.FinancialDocuments.AdminInvoices;
 
@@ -28,7 +31,7 @@ public sealed class AdminInvoicesController(
     ListAdminInvoicesHandler listHandler,
     GetAdminInvoiceHandler getHandler,
     GetAdminInvoiceStatisticsHandler statisticsHandler,
-    DownloadFinancialDocumentHandler downloadHandler) : ControllerBase
+    RequestFinancialDocumentExportHandler exportHandler) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<ListAdminInvoicesResponse>(StatusCodes.Status200OK)]
@@ -109,18 +112,57 @@ public sealed class AdminInvoicesController(
             : Ok(result);
     }
 
-    [HttpGet("{invoiceId:guid}/pdf")]
-    [Produces("application/pdf")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
+    [HttpPost("{invoiceId:guid}/export")]
+    [EnableRateLimiting(RateLimitingPolicyNames.EmailOperationsPolicy)]
+    [ProducesResponseType<FinancialDocumentExportAcceptedResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DownloadPdf([FromRoute] Guid invoiceId, CancellationToken cancellationToken)
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<FinancialDocumentExportAcceptedResponse>> Export(
+        [FromRoute] Guid invoiceId,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKeyHeader,
+        CancellationToken cancellationToken)
     {
-        var file = await downloadHandler.DownloadInvoiceAsync(
-            FinancialDocumentAccessScope.Administrative,
-            invoiceId,
+        if (!Guid.TryParse(idempotencyKeyHeader, out var idempotencyKey) || idempotencyKey == Guid.Empty)
+        {
+            return ApiProblem.BadRequest(
+                HttpContext,
+                FinancialDocumentErrorCodes.ExportIdempotencyKeyInvalid,
+                "A non-empty UUID Idempotency-Key header is required.");
+        }
+
+        var result = await exportHandler.HandleAsync(
+            new RequestFinancialDocumentExportCommand(
+                idempotencyKey,
+                ExportType.InvoicePdf,
+                invoiceId,
+                FinancialDocumentExportAccessContext.Administrative),
             cancellationToken);
-        return file is null
-            ? ApiProblem.NotFound(HttpContext, FinancialDocumentErrorCodes.InvoiceNotFound, "The invoice was not found.")
-            : File(file.Content, "application/pdf", file.FileName);
+        return result.RequestStatus switch
+        {
+            RequestFinancialDocumentExportStatus.Accepted => AcceptedAtRoute(
+                "GetExport",
+                new { version = "1.0", exportId = result.ExportId!.Value },
+                new FinancialDocumentExportAcceptedResponse(result.ExportId.Value, result.Status!.Value)),
+            RequestFinancialDocumentExportStatus.NotFound => ApiProblem.NotFound(
+                HttpContext,
+                FinancialDocumentErrorCodes.InvoiceNotFound,
+                "The invoice was not found."),
+            RequestFinancialDocumentExportStatus.VerifiedEmailRequired => ApiProblem.UnprocessableEntity(
+                HttpContext,
+                FinancialDocumentErrorCodes.ExportVerifiedEmailRequired,
+                "A verified email address is required to receive an export."),
+            RequestFinancialDocumentExportStatus.IdempotencyKeyReused => ApiProblem.Conflict(
+                HttpContext,
+                FinancialDocumentErrorCodes.ExportIdempotencyKeyReused,
+                "The idempotency key was already used for a different export request."),
+            _ => ApiProblem.Forbidden(
+                HttpContext,
+                FinancialDocumentErrorCodes.ExportForbidden,
+                "The export is no longer authorized.")
+        };
     }
 }

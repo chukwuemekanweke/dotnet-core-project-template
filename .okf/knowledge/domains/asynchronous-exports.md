@@ -29,17 +29,24 @@ status: stable
 WebAPI may only validate and atomically persist an `ExportRequest` plus `GenerateExportCommand`. Jobs dispatches
 the existing outbox. Only Consumer may generate files. A feature generator owns typed parameters, filtering,
 keyset/streaming reads and output formatting; common orchestration owns leases, temporary files, private upload,
-completion, notification and cleanup. Requester-scoped idempotency keys return the same logical export only when
-the typed parameters match. Register generators explicitly by stable `ExportType`.
+completion, notification and cleanup. Requester-scoped idempotency keys span all types and return the same logical
+export only when type and typed parameters match. Stable persisted values are `AdministrativeAudit = 1`,
+`InvoicePdf = 2`, and `ReceiptPdf = 3`; register every generator explicitly in Consumer.
 
 ## Security and storage
 
 Exports are owned by the requesting stakeholder and snapshot the associated Identity user id plus verified email
 for change detection. The user-id snapshot intentionally prevents a reassigned stakeholder from inheriting history.
-Generation, notification delivery and download each revalidate current account state, permission and verified
-email. Status and download hide other owners' requests as not found. Store an attempt-specific logical object key
+Generation, completion, notification, status and download each revalidate account state, verified email and the
+type-specific authorization strategy. Customer financial PDFs repeat tenant-membership and billing-account-scoped
+document reads; administrative PDFs repeat `financial-documents.read`. Status and download hide other owners' requests as not found. Store an attempt-specific logical object key
 and provider key in the private bucket; never persist/log a presigned URL or send it by email. The email contains
-the trusted admin-portal `/exports/{id}` route. The authenticated download endpoint creates a bounded private GET.
+the trusted `/exports/{id}` application route: User Portal for customer PDFs, Admin Portal for administrative PDFs
+and audit exports. The authenticated download endpoint creates a bounded private GET.
+
+Invoice/receipt generators run only in Consumer, read authoritative snapshots, reject draft invoices, capture one
+evaluation instant, and render SkiaSharp directly through `MaximumLengthWriteStream`; record count is one document.
+Native rendering checks cancellation between layout operations but cannot interrupt every native call.
 
 ## Concurrency and recovery
 

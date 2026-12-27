@@ -194,8 +194,9 @@ where the wallet lives.
 ## Delivery policy and preferences
 
 `ExportReady` is one mandatory generic notification for all export types. Its durable content contains the safe
-export id and display metadata, never an object key or presigned URL. `EmailPortalLinkResolver` derives the trusted
-admin-portal `/exports/{id}` URL. Before transport, the dispatcher reloads the completed, unexpired request and
+export id and display metadata, never an object key or presigned URL. `EmailPortalLinkResolver` derives a trusted
+`/exports/{id}` URL from persisted context: User Portal for customer financial PDFs, Admin Portal for administrative
+financial PDFs and audit exports. Before transport, the dispatcher reloads the completed, unexpired request and
 revalidates current permission, account state, verified email and recipient equality; failures are terminally
 suppressed. A notification retry never regenerates the export.
 

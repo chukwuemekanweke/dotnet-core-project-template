@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Application.Auditing.Features.ListAdministrativeAudits;
+using BackendProjectTemplate.Application.Exports;
 using BackendProjectTemplate.Application.Exports.Features.RequestAdministrativeAuditExport;
 using BackendProjectTemplate.Domain.Auditing.ReadModels;
 using BackendProjectTemplate.Domain.Authentication.Persistence;
@@ -38,12 +39,15 @@ internal sealed class AdminAuditLogsControllerTestContext
         var stakeholders = Substitute.For<IRepository<Stakeholder>>();
         var users = Substitute.For<IAppUserRepository>();
         var permissions = Substitute.For<IUserPermissionService>();
-        return new RequestAdministrativeAuditExportHandler(
-            Substitute.For<ICurrentActor>(),
+        var currentActor = Substitute.For<ICurrentActor>();
+        var exports = Substitute.For<IRepository<ExportRequest>>();
+        var requesterValidator = new ExportRequesterValidator(stakeholders, users, permissions);
+        var requestCreator = new ExportRequestCreator(
+            currentActor,
             stakeholders,
             users,
-            Substitute.For<IRepository<ExportRequest>>(),
-            new ExportRequesterValidator(stakeholders, users, permissions),
+            exports,
+            requesterValidator,
             Substitute.For<ICommandSender>(),
             Substitute.For<IUnitOfWork>(),
             Options.Create(new ExportOptions
@@ -58,5 +62,9 @@ internal sealed class AdminAuditLogsControllerTestContext
                 MaximumTemporaryFileSizeBytes = 104_857_600
             }),
             TimeProvider.System);
+        return new RequestAdministrativeAuditExportHandler(
+            requestCreator,
+            exports,
+            requesterValidator);
     }
 }

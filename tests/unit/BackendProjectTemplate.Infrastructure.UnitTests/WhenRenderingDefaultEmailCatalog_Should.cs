@@ -39,6 +39,23 @@ public sealed partial class WhenRenderingDefaultEmailCatalog_Should
         rendered.HtmlBody.ShouldNotContain("attacker.test/untrusted");
     }
 
+    [Fact]
+    public void RouteCustomerExportsToTheUserPortalAndAdministrativeExportsToTheAdminPortal()
+    {
+        var options = CreateOptions(withOptionalBrandValues: false);
+
+        var customer = EmailPortalLinkResolver.Resolve(
+            options,
+            exportId: ExportId,
+            useUserPortalForExport: true);
+        var administrative = EmailPortalLinkResolver.Resolve(options, exportId: ExportId);
+
+        customer.Urls["ExportDownloadUrl"].ShouldBe(
+            $"{options.UserPortalBaseUrl.TrimEnd('/')}/exports/{ExportId:D}");
+        administrative.Urls["ExportDownloadUrl"].ShouldBe(
+            $"{options.AdminPortalBaseUrl.TrimEnd('/')}/exports/{ExportId:D}");
+    }
+
     [Theory]
     [MemberData(nameof(Languages))]
     public void RenderEverySeededTypeFromTheRealTemplates(string language)
