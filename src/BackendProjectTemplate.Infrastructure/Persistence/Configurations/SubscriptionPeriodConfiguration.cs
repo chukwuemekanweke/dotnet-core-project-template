@@ -28,6 +28,7 @@ public sealed class SubscriptionPeriodConfiguration : IEntityTypeConfiguration<S
 
         builder.HasKey(period => period.Id);
         builder.Property(period => period.PlanCode).HasMaxLength(SubscriptionPlan.MaxCodeLength).IsRequired();
+        builder.Property(period => period.PlanName).HasMaxLength(SubscriptionPlan.MaxNameLength);
         builder.Property(period => period.Price).HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale).IsRequired();
         builder.Property(period => period.ActivationSource).IsRequired();
         builder.HasIndex(period => new { period.SubscriptionId, period.PeriodStartUtc });

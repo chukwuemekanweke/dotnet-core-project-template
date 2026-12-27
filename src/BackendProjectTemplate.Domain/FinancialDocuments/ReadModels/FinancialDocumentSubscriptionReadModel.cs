@@ -4,7 +4,7 @@ namespace BackendProjectTemplate.Domain.FinancialDocuments.ReadModels;
 
 /// <summary>
 /// The subscription operation a document belongs to. Plan code, interval and period come from the purchase, renewal or
-/// period snapshots; the plan name is the plan's current display name and is a reference only.
+/// period snapshots. Legacy rows whose historical name cannot be established return a null plan name.
 /// </summary>
 public sealed record FinancialDocumentSubscriptionReadModel(
     Guid SubscriptionId,

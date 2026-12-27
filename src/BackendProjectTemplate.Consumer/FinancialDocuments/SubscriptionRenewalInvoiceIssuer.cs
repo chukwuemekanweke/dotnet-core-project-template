@@ -3,11 +3,9 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.FinancialDocuments;
 using BackendProjectTemplate.Domain.FinancialDocuments.Entities;
 using BackendProjectTemplate.Domain.FinancialDocuments.Specifications;
-using BackendProjectTemplate.Domain.Payments.Entities;
-using BackendProjectTemplate.Domain.Payments.Specifications;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using BackendProjectTemplate.Domain.Subscriptions.Specifications;
-using static BackendProjectTemplate.Consumer.FinancialDocuments.FinancialDocumentMessageFailures;
+using Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions;
 using SubscriptionAggregate = BackendProjectTemplate.Domain.Subscriptions.Entities.Subscription;
 
 namespace BackendProjectTemplate.Consumer.FinancialDocuments;
@@ -20,7 +18,6 @@ namespace BackendProjectTemplate.Consumer.FinancialDocuments;
 /// </summary>
 public sealed class SubscriptionRenewalInvoiceIssuer(
     IRepository<Invoice> invoiceRepository,
-    IRepository<PaymentTransaction> paymentRepository,
     IRepository<SubscriptionAggregate> subscriptionRepository,
     FinancialDocumentIssuanceContextResolver contextResolver,
     InvoiceDraftIssuer draftIssuer,
@@ -71,32 +68,19 @@ public sealed class SubscriptionRenewalInvoiceIssuer(
 
     private async Task<Invoice?> CreateDraftAsync(SubscriptionRenewal renewal, CancellationToken cancellationToken)
     {
-        // Renewal charges reuse the subscription's last successful payer as their identity; the invoice recipient
-        // follows the same rule so the renewal invoice and its receipt name the same customer.
         var subscription = await subscriptionRepository.FirstOrDefaultAsync(
             new SubscriptionForFulfillmentSpecification(renewal.SubscriptionId),
             cancellationToken);
         if (subscription is null || subscription.TenantId != renewal.TenantId)
         {
-            throw NonTransient(
+            throw new CannotProcessMessageNonTransientException(
                 $"Renewal '{renewal.Id}' for tenant '{renewal.TenantId}' references subscription '{renewal.SubscriptionId}', which was not found in that tenant.");
-        }
-
-        var identityPayment = subscription.LastSuccessfulPaymentTransactionId is { } identityPaymentId
-            ? await paymentRepository.FirstOrDefaultAsync(
-                new PaymentTransactionByTenantAndIdSpecification(renewal.TenantId, identityPaymentId),
-                cancellationToken)
-            : null;
-        if (identityPayment is null)
-        {
-            throw NonTransient(
-                $"Renewal '{renewal.Id}' for tenant '{renewal.TenantId}' has no authoritative payer identity: subscription '{subscription.Id}' has no successful payment in that tenant.");
         }
 
         var resolution = await contextResolver.ResolveAsync(
             renewal.TenantId,
             renewal.BillingAccountId,
-            identityPayment.StakeholderId,
+            renewal.PayerStakeholderId,
             renewal.CreatedAtUtc,
             cancellationToken);
         if (resolution.Context is not { } context)

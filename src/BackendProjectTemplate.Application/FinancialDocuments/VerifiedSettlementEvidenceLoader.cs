@@ -65,7 +65,7 @@ public sealed class VerifiedSettlementEvidenceLoader(
                 cancellationToken)
             : null;
         var currencyRecord = await currencyRepository.GetByIdAsync(payment.CurrencyId, cancellationToken)
-            ?? throw new InvalidOperationException($"Currency '{payment.CurrencyId}' was not found.");
+            ?? throw new FinancialDocumentIssuanceException($"Currency '{payment.CurrencyId}' was not found.");
 
         try
         {

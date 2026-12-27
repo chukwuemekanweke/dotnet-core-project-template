@@ -130,6 +130,19 @@ customer-facing permission descriptions exist).
 
 ## Subscription notification producers
 
+Financial-document resend reuses the mandatory `SubscriptionInvoice` template as a generic payment-document notice.
+Customer invoice/receipt resend endpoints require a UUID `Idempotency-Key`, derive a stable notification message ID from
+the document/type/key, and enqueue through the outbox. The recipient email and country come from the immutable document
+party snapshot and reference data; request payloads cannot choose a recipient or URL. `FinancialDocumentUrl` is a
+trusted value assembled by `EmailPortalLinkResolver` from the configured user portal base, an allow-listed document
+type and document ID. Concurrent and repeated requests return accepted when the deterministic message ID
+already exists. The outbox unique index arbitrates insertion. The guarantee lasts for the lifetime of the
+outbox row. The application has no scheduled outbox deletion. Operational purges shorten this guarantee.
+Missing, malformed and all-zero keys return 400 `financial_document_resend_idempotency_key_invalid`.
+Unavailable snapshot recipients return 422 `financial_document_resend_recipient_unavailable`.
+Delivery remains audited by
+the normal email notification log.
+
 Subscription producers never build emails themselves. Inside the same transaction as the state change they
 write `SendSubscriptionNotificationCommand(SubscriptionId, Kind)` (`SubscriptionNotificationKinds`):
 `activated` (first paid activation only; renewals are receipts, BE-NOTIF-07), `allocated` (immediate
@@ -181,8 +194,9 @@ where the wallet lives.
 ## Delivery policy and preferences
 
 `ExportReady` is one mandatory generic notification for all export types. Its durable content contains the safe
-export id and display metadata, never an object key or presigned URL. `EmailPortalLinkResolver` derives the trusted
-admin-portal `/exports/{id}` URL. Before transport, the dispatcher reloads the completed, unexpired request and
+export id and display metadata, never an object key or presigned URL. `EmailPortalLinkResolver` derives a trusted
+`/exports/{id}` URL from persisted context: User Portal for customer financial PDFs, Admin Portal for administrative
+financial PDFs and audit exports. Before transport, the dispatcher reloads the completed, unexpired request and
 revalidates current permission, account state, verified email and recipient equality; failures are terminally
 suppressed. A notification retry never regenerates the export.
 

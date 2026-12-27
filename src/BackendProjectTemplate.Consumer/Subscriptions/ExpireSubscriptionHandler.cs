@@ -8,6 +8,7 @@ using BackendProjectTemplate.Domain.Subscriptions;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using BackendProjectTemplate.Domain.Subscriptions.Specifications;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
+using Microsoft.Extensions.Options;
 using SubscriptionAggregate = BackendProjectTemplate.Domain.Subscriptions.Entities.Subscription;
 
 namespace BackendProjectTemplate.Consumer.Subscriptions;
@@ -21,6 +22,7 @@ public sealed class ExpireSubscriptionHandler(
     IRepository<SubscriptionAllocation> allocationRepository,
     IRepository<SubscriptionRenewal> renewalRepository,
     ICommandSender commandSender,
+    IOptions<SubscriptionRenewalOptions> options,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
     IRepository<MessageInbox> messageInboxRepository,
@@ -56,6 +58,31 @@ public sealed class ExpireSubscriptionHandler(
             cancellationToken);
         if (renewal is not null)
         {
+            var collectionDeadline = renewal.ResolveCollectionDeadline(options.Value.GracePeriod);
+            if (collectionDeadline.HasValue && now < collectionDeadline.Value)
+            {
+                await commandSender.ScheduleSendAsync(
+                    new ExpireSubscriptionCommand(subscription.Id, message.ExpectedPeriodEndUtc)
+                    {
+                        TenantId = renewal.TenantId,
+                        StakeholderId = message.StakeholderId,
+                        FlowId = message.FlowId
+                    },
+                    collectionDeadline.Value,
+                    cancellationToken);
+                return;
+            }
+
+            if (renewal.SucceededAttempt is not null &&
+                renewal.Status is not (SubscriptionRenewalStatus.Fulfilled or SubscriptionRenewalStatus.FulfillmentBlocked))
+            {
+                logger.LogWarning(
+                    "Subscription {SubscriptionId} reached its collection deadline after renewal {RenewalId} succeeded but before fulfillment completed; expiry is deferred to the payment fulfillment workflow.",
+                    subscription.Id,
+                    renewal.Id);
+                return;
+            }
+
             if (renewal.HasUnresolvedAttempt)
             {
                 logger.LogWarning(

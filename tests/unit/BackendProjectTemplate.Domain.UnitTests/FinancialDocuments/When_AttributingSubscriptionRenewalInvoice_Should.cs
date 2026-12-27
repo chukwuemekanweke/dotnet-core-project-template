@@ -46,7 +46,7 @@ public sealed class When_AttributingSubscriptionRenewalInvoice_Should
             initialPayment.Id,
             stakeholderId);
         var period = subscription.ActivateFromPayment(purchase, initialPayment.Id, Now.AddMonths(-1), purchase.Id);
-        var renewal = SubscriptionRenewal.Create(subscription, period, Now, TimeSpan.FromDays(7));
+        var renewal = SubscriptionRenewal.Create(subscription, period, stakeholderId, Now, TimeSpan.FromDays(7));
         var payment = PaymentTransaction.Create(
             "renewal",
             PaymentIntent.Subscription,

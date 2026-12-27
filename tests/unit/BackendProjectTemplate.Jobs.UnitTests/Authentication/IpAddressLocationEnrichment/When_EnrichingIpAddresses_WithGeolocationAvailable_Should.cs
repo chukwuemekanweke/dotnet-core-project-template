@@ -26,7 +26,7 @@ public sealed class When_EnrichingIpAddresses_WithGeolocationAvailable_Should
             .BuildServiceProvider();
 
         repository.ListAsync(Arg.Any<ISpecification<IpAddress>>(), Arg.Any<CancellationToken>())
-            .Returns([ipAddress]);
+            .Returns([ipAddress], []);
         geolocationService.GetGeolocationAsync(ipAddress.Value, Arg.Any<CancellationToken>())
             .Returns(new IpGeolocation("Lagos", "Lagos", "Nigeria"));
 

@@ -12,9 +12,23 @@ public sealed class When_CancellingSubscriptionImmediately_WithActiveSubscriptio
     public async Task EndEntitlementPersistHistoryAndCancelOpenRenewals()
     {
         var context = new AdminSubscriptionTestContext();
-        var subscription = context.CreateActiveAllocation();
+        var now = AdminSubscriptionTestContext.Now;
+        var payer = Guid.CreateVersion7();
+        var allocated = context.CreateActiveAllocation();
+        var subscription = Subscription.CreatePending(
+            allocated.TenantId, allocated.BillingAccountId, context.Plan.Id, allocated.BillingInterval,
+            true, now.AddMonths(-1), Guid.CreateVersion7(), payer.ToString());
+        var purchase = SubscriptionPurchase.Create(
+            subscription.TenantId, subscription.BillingAccountId, subscription.Id, context.Plan,
+            subscription.BillingInterval, Guid.CreateVersion7(), payer);
+        subscription.ActivateFromPayment(purchase, purchase.PaymentTransactionId, now.AddMonths(-1), purchase.Id);
         context.ReturnSubscription(subscription);
-        var openRenewal = SubscriptionRenewal.Create(subscription, subscription.Periods.Single(), AdminSubscriptionTestContext.Now, TimeSpan.FromDays(7));
+        var openRenewal = SubscriptionRenewal.Create(
+            subscription,
+            subscription.Periods.Single(),
+            payer,
+            AdminSubscriptionTestContext.Now,
+            TimeSpan.FromDays(7));
         context.RenewalRepository.ListAsync(Arg.Any<ISpecification<SubscriptionRenewal>>(), Arg.Any<CancellationToken>())
             .Returns([openRenewal]);
 

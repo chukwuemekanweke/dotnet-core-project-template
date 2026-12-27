@@ -6,6 +6,7 @@ namespace BackendProjectTemplate.Domain.Subscriptions.Entities;
 public sealed class SubscriptionPurchase : Entity, IAggregateRoot
 {
     public const int MaxPlanCodeLength = SubscriptionPlan.MaxCodeLength;
+    public const int MaxPlanNameLength = SubscriptionPlan.MaxNameLength;
     public const int MaxRequestFingerprintLength = 64;
 
     private SubscriptionPurchase()
@@ -18,6 +19,7 @@ public sealed class SubscriptionPurchase : Entity, IAggregateRoot
         Guid subscriptionId,
         Guid planId,
         string planCode,
+        string planName,
         decimal expectedAmount,
         Guid expectedCurrencyId,
         BillingInterval billingInterval,
@@ -31,6 +33,7 @@ public sealed class SubscriptionPurchase : Entity, IAggregateRoot
         SubscriptionId = subscriptionId;
         PlanId = planId;
         PlanCode = planCode;
+        PlanName = planName;
         ExpectedAmount = expectedAmount;
         ExpectedCurrencyId = expectedCurrencyId;
         BillingInterval = billingInterval;
@@ -45,6 +48,7 @@ public sealed class SubscriptionPurchase : Entity, IAggregateRoot
     public Guid SubscriptionId { get; private set; }
     public Guid PlanId { get; private set; }
     public string PlanCode { get; private set; } = string.Empty;
+    public string? PlanName { get; private set; }
     public decimal ExpectedAmount { get; private set; }
     public Guid ExpectedCurrencyId { get; private set; }
     public BillingInterval BillingInterval { get; private set; }
@@ -80,6 +84,7 @@ public sealed class SubscriptionPurchase : Entity, IAggregateRoot
             subscriptionId,
             plan.Id,
             plan.Code,
+            plan.Name,
             plan.GetPrice(billingInterval),
             plan.CurrencyId,
             billingInterval,

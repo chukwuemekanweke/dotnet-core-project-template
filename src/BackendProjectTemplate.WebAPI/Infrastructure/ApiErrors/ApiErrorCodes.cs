@@ -27,6 +27,7 @@ public static class ApiErrorCodes
 
     /// <summary>Request-pipeline code written by <see cref="CurrentActorMiddleware"/>.</summary>
     public const string TenantHeaderRequired = "tenant_header_required";
+    public const string TenantAccessDenied = "tenant_access_denied";
 
     /// <summary>
     /// Generic code for a status. Only framework boundaries that receive an arbitrary status use this (empty

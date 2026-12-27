@@ -17,9 +17,13 @@ public static class FinancialDocumentResponseMapper
     public static InvoiceDisplayStatus DisplayStatus(InvoiceListItemReadModel invoice, DateTimeOffset nowUtc) =>
         InvoiceDisplayStatusRules.Resolve(invoice.Status, invoice.DueAtUtc, nowUtc);
 
-    public static InvoicePaymentResponse Payment(InvoiceListItemReadModel invoice)
+    public static InvoicePaymentResponse Payment(InvoiceListItemReadModel invoice, DateTimeOffset nowUtc)
     {
-        var availability = InvoicePaymentAvailabilityRules.Resolve(invoice.Status, invoice.SourceType, invoice.Collection);
+        var availability = InvoicePaymentAvailabilityRules.Resolve(
+            invoice.Status,
+            invoice.SourceType,
+            invoice.Collection,
+            nowUtc);
         var collection = invoice.Collection is not null &&
             invoice.Status is InvoiceStatus.Issued or InvoiceStatus.Overdue
                 ? new InvoiceAutomaticCollectionResponse(

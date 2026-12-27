@@ -118,6 +118,7 @@ public sealed class VerifiedSettlementEvidence
                 if (subscriptionRenewal is not null &&
                     (subscriptionRenewal.TenantId != payment.TenantId ||
                      subscriptionRenewal.BillingAccountId != billingAccount.Id ||
+                     subscriptionRenewal.PayerStakeholderId != payment.StakeholderId ||
                      subscriptionRenewal.CurrencyId != payment.CurrencyId ||
                      subscriptionRenewal.ExpectedPrice != payment.Amount ||
                      !subscriptionRenewal.Attempts.Any(attempt => attempt.PaymentTransactionId == payment.Id)))

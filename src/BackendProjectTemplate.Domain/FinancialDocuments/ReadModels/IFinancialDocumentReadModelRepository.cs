@@ -13,6 +13,10 @@ public interface IFinancialDocumentReadModelRepository
         Guid invoiceId,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<InvoiceSummaryStatisticsReadModel>> GetAdminInvoiceStatisticsAsync(
+        AdminInvoiceStatisticsRequest request,
+        CancellationToken cancellationToken);
+
     Task<ReceiptListPage> ListReceiptsAsync(ReceiptListRequest request, CancellationToken cancellationToken);
 
     Task<ReceiptDetailReadModel?> GetReceiptAsync(

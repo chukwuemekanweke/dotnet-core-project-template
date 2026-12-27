@@ -19,6 +19,7 @@ namespace BackendProjectTemplate.WebAPI.Features.Subscriptions.Subscriptions;
 [ApiController]
 [ApiVersion("1.0")]
 [Authorize(Policy = AuthorizationPolicyNames.RequireActiveSession)]
+[RequireTenantMembership]
 [Route(EndpointUrl.Subscriptions.Route)]
 public sealed class SubscriptionsController(
     PurchaseSubscriptionHandler purchaseHandler,

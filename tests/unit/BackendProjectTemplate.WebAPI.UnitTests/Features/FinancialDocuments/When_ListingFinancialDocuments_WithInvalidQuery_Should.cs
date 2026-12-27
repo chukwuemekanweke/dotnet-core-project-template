@@ -53,6 +53,14 @@ public sealed class When_ListingFinancialDocuments_WithInvalidQuery_Should
         new ListAdminInvoicesRequest(PaidFromUtc: Now, PaidToUtc: Now)
     };
 
+    public static TheoryData<GetAdminInvoiceStatisticsRequest> InvalidAdminInvoiceStatisticsQueries => new()
+    {
+        new GetAdminInvoiceStatisticsRequest(CurrencyCode: "US"),
+        new GetAdminInvoiceStatisticsRequest(CurrencyCode: "N1R"),
+        new GetAdminInvoiceStatisticsRequest(IssuedFromUtc: Now, IssuedToUtc: Now),
+        new GetAdminInvoiceStatisticsRequest(IssuedFromUtc: Now, IssuedToUtc: Now.AddMinutes(-1))
+    };
+
     [Theory]
     [MemberData(nameof(InvalidCustomerInvoiceQueries))]
     public async Task RejectInvalidCustomerInvoiceQueries(ListInvoicesRequest request)
@@ -67,6 +75,14 @@ public sealed class When_ListingFinancialDocuments_WithInvalidQuery_Should
     {
         (await context.CreateAdminInvoicesController().List(request, CancellationToken.None)).Result.ShouldBeValidationProblem();
         await context.ReadModels.DidNotReceiveWithAnyArgs().ListInvoicesAsync(default!, default);
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidAdminInvoiceStatisticsQueries))]
+    public async Task RejectInvalidAdminInvoiceStatisticsQueries(GetAdminInvoiceStatisticsRequest request)
+    {
+        (await context.CreateAdminInvoicesController().Summary(request, CancellationToken.None)).Result.ShouldBeValidationProblem();
+        await context.ReadModels.DidNotReceiveWithAnyArgs().GetAdminInvoiceStatisticsAsync(default!, default);
     }
 
     [Fact]

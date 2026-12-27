@@ -46,11 +46,14 @@ using BackendProjectTemplate.Application.Authentication.Features.VerifyStepUpMfa
 using BackendProjectTemplate.Application.Authentication.Features.VerifyTwoFactorEnrollment;
 using BackendProjectTemplate.Application.Authentication.Stakeholders;
 using BackendProjectTemplate.Application.Common.FileUploads;
+using BackendProjectTemplate.Application.Exports;
 using BackendProjectTemplate.Application.Exports.Features.CreateExportDownload;
 using BackendProjectTemplate.Application.Exports.Features.GetExport;
 using BackendProjectTemplate.Application.Exports.Features.RequestAdministrativeAuditExport;
+using BackendProjectTemplate.Application.Exports.Features.RequestFinancialDocumentExport;
 using BackendProjectTemplate.Application.FinancialDocuments;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminInvoice;
+using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminInvoiceStatistics;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetAdminReceipt;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetInvoice;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetReceipt;
@@ -142,6 +145,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<GetAdminInvoiceHandler>();
         services.AddScoped<ListAdminReceiptsHandler>();
         services.AddScoped<GetAdminReceiptHandler>();
+        services.AddScoped<GetAdminInvoiceStatisticsHandler>();
         services.AddScoped<FinancialDocumentReconciliationService>();
         services.AddScoped<GetRegistrationAnalyticsHandler>();
         services.AddScoped<ListRegisteredUsersHandler>();
@@ -149,6 +153,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListActiveUsersHandler>();
         services.AddScoped<ListAdministrativeAuditsHandler>();
         services.AddScoped<RequestAdministrativeAuditExportHandler>();
+        services.AddScoped<ExportRequestCreator>();
+        services.AddScoped<RequestFinancialDocumentExportHandler>();
         services.AddScoped<GetExportHandler>();
         services.AddScoped<CreateExportDownloadHandler>();
         services.AddScoped<StakeholderResolver>();

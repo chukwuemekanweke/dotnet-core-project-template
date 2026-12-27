@@ -52,6 +52,7 @@ public sealed class SubscriptionAllocation : Entity, IAggregateRoot
         BillingAccountId = subscription.BillingAccountId;
         PlanId = plan.Id;
         PlanCode = plan.Code;
+        PlanName = plan.Name;
         NominalPrice = plan.GetPrice(subscription.BillingInterval);
         CurrencyId = plan.CurrencyId;
         BillingInterval = subscription.BillingInterval;
@@ -71,6 +72,7 @@ public sealed class SubscriptionAllocation : Entity, IAggregateRoot
     public Guid BillingAccountId { get; private set; }
     public Guid PlanId { get; private set; }
     public string PlanCode { get; private set; } = string.Empty;
+    public string? PlanName { get; private set; }
 
     /// <summary>Reference price of the plan at allocation time. Never money collected.</summary>
     public decimal NominalPrice { get; private set; }

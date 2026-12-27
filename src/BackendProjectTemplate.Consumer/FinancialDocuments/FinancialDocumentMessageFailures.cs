@@ -28,6 +28,4 @@ public static class FinancialDocumentMessageFailures
             throw new CannotProcessMessageNonTransientException(exception.Message, exception);
         }
     }
-
-    public static CannotProcessMessageNonTransientException NonTransient(string message) => new(message);
 }

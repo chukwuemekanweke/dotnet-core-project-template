@@ -26,7 +26,7 @@ public sealed class When_ProcessingOutboxMessages_WithPendingMessage_Should
             .BuildServiceProvider();
 
         repository.ListAsync(Arg.Any<ISpecification<OutboxMessage>>(), Arg.Any<CancellationToken>())
-            .Returns([message]);
+            .Returns([message], []);
         repository.FirstOrDefaultAsync(Arg.Any<ISpecification<OutboxMessage>>(), Arg.Any<CancellationToken>())
             .Returns((OutboxMessage?)null);
 

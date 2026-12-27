@@ -31,7 +31,8 @@ public sealed class GetInvoiceHandler(
         }
 
         var item = detail.Summary;
-        var displayStatus = FinancialDocumentResponseMapper.DisplayStatus(item, timeProvider.GetUtcNow());
+        var now = timeProvider.GetUtcNow();
+        var displayStatus = FinancialDocumentResponseMapper.DisplayStatus(item, now);
         return new InvoiceDetailResponse(
             item.Id,
             item.Number ?? string.Empty,
@@ -56,7 +57,7 @@ public sealed class GetInvoiceHandler(
             FinancialDocumentResponseMapper.Party(detail.Recipient),
             FinancialDocumentResponseMapper.Lines(detail.Lines),
             FinancialDocumentResponseMapper.TaxBreakdown(detail.Lines),
-            FinancialDocumentResponseMapper.Payment(item),
+            FinancialDocumentResponseMapper.Payment(item, now),
             FinancialDocumentResponseMapper.CustomerPayment(detail.Settlement),
             FinancialDocumentResponseMapper.Reference(item.Receipt),
             FinancialDocumentResponseMapper.Subscription(item.Subscription));

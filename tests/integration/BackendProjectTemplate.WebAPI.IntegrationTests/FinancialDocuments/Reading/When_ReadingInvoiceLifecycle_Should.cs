@@ -1,5 +1,6 @@
 using BackendProjectTemplate.Application.FinancialDocuments.Features.GetInvoice;
 using BackendProjectTemplate.Application.FinancialDocuments.Features.ListInvoices;
+using Microsoft.EntityFrameworkCore;
 using Shouldly;
 
 namespace BackendProjectTemplate.WebAPI.IntegrationTests.FinancialDocuments.Reading;
@@ -75,6 +76,12 @@ public sealed class When_ReadingInvoiceLifecycle_Should(ContainersFixture fixtur
         var renewal = await CreateRenewalAsync();
         await IssueRenewalInvoiceAsync(renewal.RenewalId);
         var invoiceId = (await InvoicesForRenewalAsync(renewal.RenewalId)).ShouldHaveSingleItem().Id;
+        await ExecuteAsync(async dbContext =>
+        {
+            var persistedRenewal = await dbContext.SubscriptionRenewals.SingleAsync(item => item.Id == renewal.RenewalId);
+            persistedRenewal.MarkExhausted(DateTimeOffset.UtcNow);
+            await dbContext.SaveChangesAsync();
+        });
         await VoidInvoiceAsync(invoiceId);
         var client = await SignInAsync(StakeholderId);
 

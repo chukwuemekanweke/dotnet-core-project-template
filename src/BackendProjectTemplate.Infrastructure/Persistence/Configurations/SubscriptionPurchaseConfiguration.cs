@@ -36,6 +36,7 @@ public sealed class SubscriptionPurchaseConfiguration : IEntityTypeConfiguration
             })
             .HasName("AK_SubscriptionPurchases_InvoiceSource");
         builder.Property(purchase => purchase.PlanCode).HasMaxLength(SubscriptionPurchase.MaxPlanCodeLength).IsRequired();
+        builder.Property(purchase => purchase.PlanName).HasMaxLength(SubscriptionPurchase.MaxPlanNameLength);
         builder.Property(purchase => purchase.RequestFingerprint)
             .HasMaxLength(SubscriptionPurchase.MaxRequestFingerprintLength)
             .IsRequired();

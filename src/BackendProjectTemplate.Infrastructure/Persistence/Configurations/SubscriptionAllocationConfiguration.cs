@@ -31,6 +31,7 @@ public sealed class SubscriptionAllocationConfiguration : IEntityTypeConfigurati
 
         builder.HasKey(allocation => allocation.Id);
         builder.Property(allocation => allocation.PlanCode).HasMaxLength(SubscriptionPlan.MaxCodeLength).IsRequired();
+        builder.Property(allocation => allocation.PlanName).HasMaxLength(SubscriptionPlan.MaxNameLength);
         builder.Property(allocation => allocation.NominalPrice).HasPrecision(MonetaryAmount.Precision, MonetaryAmount.Scale).IsRequired();
         builder.Property(allocation => allocation.Reason).HasMaxLength(SubscriptionAllocation.MaxReasonLength).IsRequired();
         builder.Property(allocation => allocation.AllocatedByActorId).HasMaxLength(SubscriptionAllocation.MaxActorIdLength).IsRequired();

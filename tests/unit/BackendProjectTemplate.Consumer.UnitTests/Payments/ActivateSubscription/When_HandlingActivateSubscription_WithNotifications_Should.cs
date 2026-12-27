@@ -77,7 +77,12 @@ public sealed class When_HandlingActivateSubscription_WithNotifications_Should
         var purchase = _context.SeededPurchase!;
         var subscription = _context.SeededSubscription!;
         subscription.ActivateFromPayment(purchase, Guid.CreateVersion7(), _context.Clock.GetUtcNow().AddMonths(-1), purchase.Id);
-        var renewal = SubscriptionRenewal.Create(subscription, subscription.Periods.Single(), _context.Clock.GetUtcNow(), TimeSpan.FromDays(7));
+        var renewal = SubscriptionRenewal.Create(
+            subscription,
+            subscription.Periods.Single(),
+            command.StakeholderId!.Value,
+            _context.Clock.GetUtcNow(),
+            TimeSpan.FromDays(7));
         renewal.StartAttempt(Guid.CreateVersion7(), command.PaymentTransactionId, "renewal-key", _context.Clock.GetUtcNow());
         _context.SubscriptionPurchaseRepository.FirstOrDefaultAsync(Arg.Any<ISpecification<SubscriptionPurchase>>(), Arg.Any<CancellationToken>())
             .Returns((SubscriptionPurchase?)null);

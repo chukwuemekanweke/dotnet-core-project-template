@@ -1,8 +1,8 @@
 namespace BackendProjectTemplate.Application.FinancialDocuments.Reading;
 
 /// <summary>
-/// The subscription operation a document belongs to. <c>PlanName</c> is the plan's current display name (a reference,
-/// not part of the document); the document's own lines carry the historical description.
+/// The subscription operation a document belongs to. Plan code and name come from immutable historical snapshots;
+/// legacy rows return null when a reliable historical value is unavailable.
 /// </summary>
 public sealed record FinancialDocumentSubscriptionResponse(
     Guid SubscriptionId,

@@ -12,6 +12,7 @@ public sealed class When_RunningMigrator_WithDatabaseBeforeFinancialDocumentWork
 {
     private const string FinancialDocumentsMigrationId = "20261210173159_AddFinancialDocumentsDomain";
     private const string RenewalId = "019a9c00-0000-7000-8000-0000000000c1";
+    private const string PaymentId = "019a9c00-0000-7000-8000-0000000000c2";
 
     private readonly MigrationDatabase _database = fixture.CreateDatabase();
 
@@ -42,6 +43,21 @@ public sealed class When_RunningMigrator_WithDatabaseBeforeFinancialDocumentWork
                 ('{RenewalId}', '{SubscriptionParentRows.BillingAccountId}', 1, NOW(), (SELECT "Id" FROM payments."Currencies" WHERE "CurrencyCode" = 'NGN'), 500000, FALSE, 0, 1,
                  '{SubscriptionParentRows.SubscriptionId}', NOW() + INTERVAL '1 month', NOW(),
                  '{SubscriptionParentRows.TenantId}', NOW());
+            INSERT INTO payments."PaymentTransactions" (
+                "Id", "Amount", "CountryId", "CreatedAtUtc", "CompletedAtUtc", "CurrencyId", "InitiatedByUserId",
+                "IsDeleted", "MerchantReference", "PaymentIntent", "PaymentMethodType", "PaymentProviderId", "PaymentStatus",
+                "ProviderPayloadMetadata", "StakeholderId", "TenantId", "UpdatedAtUtc")
+            SELECT '{PaymentId}', 500000, gen_random_uuid(), NOW() - INTERVAL '1 month', NOW() - INTERVAL '1 month',
+                   "Id", gen_random_uuid(), false, 'legacy_renewal_period', 2, 3, gen_random_uuid(), 3, jsonb_build_object(),
+                   '{SubscriptionParentRows.StakeholderId}', '{SubscriptionParentRows.TenantId}', NOW()
+              FROM payments."Currencies" WHERE "CurrencyCode" = 'NGN';
+            INSERT INTO payments."SubscriptionPeriods" (
+                "Id", "SubscriptionId", "PeriodStartUtc", "PeriodEndUtc", "PlanId", "PlanCode", "Price",
+                "CurrencyId", "BillingInterval", "PaymentTransactionId", "ActivationSource", "OperationId",
+                "CreatedAtUtc", "UpdatedAtUtc", "IsDeleted")
+            SELECT gen_random_uuid(), '{SubscriptionParentRows.SubscriptionId}', NOW() - INTERVAL '1 month', NOW(),
+                   {SubscriptionParentRows.BasicPlanIdSql}, 'BASIC', 500000, "Id", 1, '{PaymentId}', 1, gen_random_uuid(),
+                   NOW(), NOW(), false FROM payments."Currencies" WHERE "CurrencyCode" = 'NGN';
             SET session_replication_role = origin;
             """);
     }

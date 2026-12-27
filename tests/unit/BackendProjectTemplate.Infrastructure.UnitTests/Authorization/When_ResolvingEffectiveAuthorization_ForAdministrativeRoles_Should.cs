@@ -29,7 +29,7 @@ public sealed class When_ResolvingEffectiveAuthorization_ForAdministrativeRoles_
         },
         {
             ApplicationRoles.SupportAgent,
-            ["financial-documents.read", "subscriptions.read", "users.read"]
+            ["subscriptions.read", "users.read"]
         }
     };
 

@@ -21,6 +21,7 @@ public sealed class FinancialDocumentReconciliationRequestConfiguration
         builder.HasIndex(request => new { request.Operation, request.SourceId })
             .IsUnique()
             .HasDatabaseName("UX_ReconciliationRequests_Operation_Source");
+        builder.HasIndex(request => request.LastCommandMessageId);
         builder.HasOne<Tenant>().WithMany().HasForeignKey(request => request.TenantId).OnDelete(DeleteBehavior.Restrict);
     }
 }

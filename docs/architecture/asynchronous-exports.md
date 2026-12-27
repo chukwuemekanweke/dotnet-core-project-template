@@ -43,6 +43,23 @@ Administrative audit exports use a request-time upper watermark and descending `
 The watermark bounds concurrent new inserts but is not a strict snapshot, particularly for late commits and
 backdated rows. No database transaction is held during generation or upload.
 
+## Financial document PDFs
+
+`InvoicePdf` and `ReceiptPdf` use the same lifecycle. Customer and administrative invoice/receipt controllers expose
+`POST /api/v1/{resource}/{id}/export` and require a non-empty UUID `Idempotency-Key`. They return `202 Accepted`
+with `exportId`, `status`, and a `Location` for `GET /api/v1/exports/{exportId}`. Keys are requester-scoped across
+all export types; reuse with another document, type, or customer/admin context returns `409`.
+
+Customer access is reconstructed from the authenticated stakeholder, persisted actor tenant, current tenant
+membership, and billing-account query scope. Administrative requests are cross-tenant but require
+`financial-documents.read`. Identity, verified email, ownership, permission, access context, and document access are
+revalidated on replay, generation, completion, notification, status, and download.
+
+Consumer reads the authoritative snapshot, rejects draft invoices, captures one evaluation instant, and renders
+SkiaSharp directly into the bounded temporary-file stream. Synchronous native rendering observes cancellation
+between layout operations but cannot guarantee immediate interruption inside a native call. Artifacts use
+`application/pdf`, `.pdf`, record count `1`, private `invoice-pdf`/`receipt-pdf` prefixes, and common retention.
+
 ## Configuration and deployment
 
 `Exports` configures `RetentionDays`, `RequestExpirationMinutes`, `PresignedDownloadExpiryMinutes`,
@@ -52,8 +69,9 @@ long unfinished work remains eligible; successful completion starts a fresh rete
 file. A signed URL is always capped at that file expiration. Batch size controls resources, never total records.
 `MaximumTemporaryFileSizeBytes` is a 100 MiB host capacity guard, not a record limit; exceeding it
 records a terminal `resource_limit_exceeded` outcome instead of truncating the file.
-Deploy the migration first, then Consumer (command and notification support), Jobs, WebAPI, and finally the admin
-portal redemption route. The private R2 bucket must have public development URLs/custom domains disabled and the
+No additive migration is required for the PDF types. Deploy Consumer first (including the Linux SkiaSharp native
+asset and embedded fonts), then Jobs, WebAPI, Admin Portal copy, and customer request UI only after User Portal
+redemption exists. The private R2 bucket must have public development URLs/custom domains disabled and the
 runtime identities need private put/get/delete permissions. Ensure temporary disk can hold the largest export.
 The Consumer uses only its dedicated `backend-project-template/exports` temporary directory and removes abandoned
 files older than the processing lease. As a final process-crash safeguard, configure an R2 lifecycle rule scoped
@@ -62,12 +80,12 @@ only to the private `exports/` prefix, with an age beyond the maximum supported 
 
 ## Frontend and design-system handoff
 
-The admin portal must replace the synchronous audit GET with the JSON `POST`, show that processing was accepted,
-and add authenticated `/exports/{exportId}` redemption before `ExportReady` email delivery is enabled in a rollout.
-That page should restore the intended URL after sign-in, query export status, call the download endpoint when
-completed, and present expired, failed, forbidden and unavailable states. Regenerate the frontend API client after
-the backend OpenAPI changes. The shared design system should review the generic `ExportReady` email; do not create
-an audit-specific variant.
+The frontend keeps invoice/receipt list/detail and browser Print. “Email PDF” generates a UUID, calls the matching
+POST, and confirms preparation. Shared export API/React Query code should add `InvoicePdf` and `ReceiptPdf`; Admin
+Portal `/exports/{id}` copy becomes generic. User Portal must add its own authenticated `/exports/{id}` route,
+restore the intended URL after sign-in, poll status, and invoke the redirecting download endpoint. Do not enable
+customer UI before that route is deployed, and never buffer PDFs in a portal/BFF. `ExportReady` routes customer
+exports to User Portal and administrative/audit exports to Admin Portal; it never contains a storage URL.
 
 Known limitation: the current storage abstraction uses a single-request streaming PUT. It keeps memory bounded but
 does not yet perform multipart upload; deployments must size request timeouts and temporary disk accordingly.

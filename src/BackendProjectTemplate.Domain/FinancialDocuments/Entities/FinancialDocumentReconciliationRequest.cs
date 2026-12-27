@@ -17,6 +17,7 @@ public sealed class FinancialDocumentReconciliationRequest : Entity, IAggregateR
         Guid tenantId,
         FinancialDocumentReconciliationOperation operation,
         Guid sourceId,
+        Guid commandMessageId,
         DateTimeOffset requestedAtUtc)
     {
         if (tenantId == Guid.Empty)
@@ -37,6 +38,9 @@ public sealed class FinancialDocumentReconciliationRequest : Entity, IAggregateR
         TenantId = tenantId;
         Operation = operation;
         SourceId = sourceId;
+        LastCommandMessageId = commandMessageId != Guid.Empty
+            ? commandMessageId
+            : throw new ArgumentException("Command message id is required.", nameof(commandMessageId));
         RequestCount = 1;
         LastRequestedAtUtc = requestedAtUtc;
     }
@@ -49,17 +53,29 @@ public sealed class FinancialDocumentReconciliationRequest : Entity, IAggregateR
 
     public int RequestCount { get; private set; }
     public DateTimeOffset LastRequestedAtUtc { get; private set; }
+    /// <summary>
+    /// Identifies the most recently enqueued outbox command. Reconciliation must not enqueue an equivalent command
+    /// while this one remains undispatched, regardless of the normal recheck delay.
+    /// </summary>
+    public Guid? LastCommandMessageId { get; private set; }
 
     public static FinancialDocumentReconciliationRequest Create(
         Guid tenantId,
         FinancialDocumentReconciliationOperation operation,
         Guid sourceId,
+        Guid commandMessageId,
         DateTimeOffset requestedAtUtc) =>
-        new(tenantId, operation, sourceId, requestedAtUtc);
+        new(tenantId, operation, sourceId, commandMessageId, requestedAtUtc);
 
-    public void RecordRequest(DateTimeOffset requestedAtUtc)
+    public void RecordRequest(Guid commandMessageId, DateTimeOffset requestedAtUtc)
     {
+        if (commandMessageId == Guid.Empty)
+        {
+            throw new ArgumentException("Command message id is required.", nameof(commandMessageId));
+        }
+
         RequestCount++;
+        LastCommandMessageId = commandMessageId;
         LastRequestedAtUtc = requestedAtUtc;
     }
 }

@@ -77,9 +77,12 @@ public sealed class GenerateExportHandler(
             await FailCurrentAttemptAsync(
                 message.ExportRequestId,
                 processingToken,
-                requester.Status == ExportRequesterValidationStatus.UnsupportedExportType
-                    ? "unsupported_export_type"
-                    : "authorization_revoked",
+                requester.Status switch
+                {
+                    ExportRequesterValidationStatus.UnsupportedExportType => "unsupported_export_type",
+                    ExportRequesterValidationStatus.InvalidParameters => "invalid_parameters",
+                    _ => "authorization_revoked"
+                },
                 cancellationToken);
             return;
         }
@@ -129,6 +132,11 @@ public sealed class GenerateExportHandler(
         catch (ExportResourceLimitExceededException exception)
         {
             await FailCurrentAttemptAsync(message.ExportRequestId, processingToken, "resource_limit_exceeded", cancellationToken);
+            throw new CannotProcessMessageNonTransientException(exception.Message, exception);
+        }
+        catch (ExportGenerationRejectedException exception)
+        {
+            await FailCurrentAttemptAsync(message.ExportRequestId, processingToken, exception.FailureCode, cancellationToken);
             throw new CannotProcessMessageNonTransientException(exception.Message, exception);
         }
         catch
@@ -203,6 +211,15 @@ public sealed class GenerateExportHandler(
             exportRepository.Update(export);
             await _unitOfWork.SaveChangesAsync(persistenceCancellation);
             return;
+        }
+
+        var completionAuthorization = await requesterValidator.ValidateAsync(export, null, persistenceCancellation);
+        if (!completionAuthorization.IsValid)
+        {
+            throw new ExportGenerationRejectedException(
+                completionAuthorization.Status == ExportRequesterValidationStatus.InvalidParameters
+                    ? "invalid_parameters"
+                    : "authorization_revoked");
         }
 
         var fileName = string.Create(

@@ -16,6 +16,7 @@ using BackendProjectTemplate.Domain.Payments.Specifications;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using BackendProjectTemplate.Domain.Subscriptions.Specifications;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
+using Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions;
 using static BackendProjectTemplate.Consumer.FinancialDocuments.FinancialDocumentMessageFailures;
 
 namespace BackendProjectTemplate.Consumer.FinancialDocuments;
@@ -65,7 +66,7 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
             var payment = await paymentRepository.FirstOrDefaultAsync(
                 new PaymentTransactionByTenantAndIdSpecification(message.TenantId, message.PaymentTransactionId),
                 cancellationToken)
-                ?? throw NonTransient(
+                ?? throw new CannotProcessMessageNonTransientException(
                     $"Payment transaction '{message.PaymentTransactionId}' was not found for tenant '{message.TenantId}'.");
             if (!RequiresDocuments(payment))
             {
@@ -81,7 +82,7 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
                     await ProcessSubscriptionPaymentAsync(payment, cancellationToken);
                     break;
                 default:
-                    throw NonTransient(
+                    throw new CannotProcessMessageNonTransientException(
                         $"Unsupported payment intent '{payment.PaymentIntent}' for payment transaction '{payment.Id}' in tenant '{payment.TenantId}'.");
             }
         });
@@ -95,10 +96,10 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
         payment.PaymentStatus switch
         {
             PaymentStatus.Succeeded when payment.CompletedAtUtc.HasValue => true,
-            PaymentStatus.Succeeded => throw NonTransient(
+            PaymentStatus.Succeeded => throw new CannotProcessMessageNonTransientException(
                 $"Payment transaction '{payment.Id}' for tenant '{payment.TenantId}' succeeded without a completion timestamp."),
             PaymentStatus.Underpaid when payment.PaymentIntent == PaymentIntent.WalletTopUp => false,
-            _ => throw NonTransient(
+            _ => throw new CannotProcessMessageNonTransientException(
                 $"Payment transaction '{payment.Id}' for tenant '{payment.TenantId}' is {payment.PaymentStatus} ({payment.PaymentIntent}); only succeeded payments are documented.")
         };
 
@@ -107,7 +108,7 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
         var billingAccount = await billingAccountRepository.FirstOrDefaultAsync(
             new BillingAccountByOwnerSpecification(payment.TenantId, BillingAccountOwnerType.Stakeholder, payment.StakeholderId),
             cancellationToken)
-            ?? throw NonTransient(
+            ?? throw new CannotProcessMessageNonTransientException(
                 $"Wallet payment transaction '{payment.Id}' for tenant '{payment.TenantId}' has no stakeholder billing account for stakeholder '{payment.StakeholderId}'.");
         var resolution = await contextResolver.ResolveAsync(
             payment.TenantId,
@@ -142,7 +143,7 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
             cancellationToken);
         if (renewal is null || renewal.TenantId != payment.TenantId)
         {
-            throw NonTransient(
+            throw new CannotProcessMessageNonTransientException(
                 $"Subscription payment transaction '{payment.Id}' for tenant '{payment.TenantId}' cannot be attributed to a subscription purchase or renewal in that tenant.");
         }
 
@@ -167,7 +168,7 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
 
         // The original payment expiry is the invoice due date; no other instant may stand in for it.
         var dueAtUtc = payment.ExpiresAtUtc
-            ?? throw NonTransient(
+            ?? throw new CannotProcessMessageNonTransientException(
                 $"Initial purchase payment transaction '{payment.Id}' for tenant '{payment.TenantId}' has no expiry to use as its invoice due date.");
         var evidence = await RequireEvidenceAsync(payment, purchase.BillingAccountId, cancellationToken);
         var invoice = await invoiceRepository.FirstOrDefaultAsync(
@@ -228,7 +229,7 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
         CancellationToken cancellationToken)
     {
         var loaded = await evidenceLoader.LoadAsync(payment.TenantId, billingAccountId, payment.Id, cancellationToken);
-        return loaded.Evidence ?? throw NonTransient(loaded.RejectionReason!);
+        return loaded.Evidence ?? throw new CannotProcessMessageNonTransientException(loaded.RejectionReason!);
     }
 
     /// <summary>
@@ -247,7 +248,7 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
                 EnsurePaidBy(invoice, evidence);
                 return;
             case InvoiceStatus.Void:
-                throw NonTransient(
+                throw new CannotProcessMessageNonTransientException(
                     $"Payment transaction '{evidence.PaymentTransactionId}' succeeded after invoice '{invoice.Id}' for tenant '{evidence.TenantId}' was voided; manual reconciliation is required.");
             case InvoiceStatus.Issued:
             case InvoiceStatus.Overdue:
@@ -267,10 +268,10 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
                     return;
                 }
 
-                throw NonTransient(
+                throw new CannotProcessMessageNonTransientException(
                     $"Invoice '{invoice.Id}' for tenant '{evidence.TenantId}' could not be settled by payment transaction '{evidence.PaymentTransactionId}'; it is {committed?.Status.ToString() ?? "missing"}.");
             default:
-                throw NonTransient(
+                throw new CannotProcessMessageNonTransientException(
                     $"Invoice '{invoice.Id}' for tenant '{evidence.TenantId}' is {invoice.Status} and cannot be settled by payment transaction '{evidence.PaymentTransactionId}'.");
         }
     }
@@ -279,7 +280,7 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
     {
         if (invoice.SettlementPaymentTransactionId != evidence.PaymentTransactionId)
         {
-            throw NonTransient(
+            throw new CannotProcessMessageNonTransientException(
                 $"Invoice '{invoice.Id}' for tenant '{evidence.TenantId}' was settled by payment transaction '{invoice.SettlementPaymentTransactionId}', not by '{evidence.PaymentTransactionId}'.");
         }
     }
@@ -330,7 +331,7 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
         _unitOfWork.DiscardChanges();
         if (result is null)
         {
-            throw NonTransient(
+            throw new CannotProcessMessageNonTransientException(
                 $"The receipt for payment transaction '{evidence.PaymentTransactionId}' in tenant '{evidence.TenantId}' could not be issued because its settlement evidence was rejected.");
         }
     }
@@ -350,7 +351,7 @@ public sealed class GenerateFinancialDocumentsForPaymentHandler(
             receipt.AmountReceived != evidence.Amount ||
             receipt.VerifiedPaymentAtUtc != evidence.VerifiedAtUtc)
         {
-            throw NonTransient(
+            throw new CannotProcessMessageNonTransientException(
                 $"Receipt '{receipt.Id}' for payment transaction '{evidence.PaymentTransactionId}' in tenant '{evidence.TenantId}' does not match the payment's verified settlement evidence.");
         }
     }

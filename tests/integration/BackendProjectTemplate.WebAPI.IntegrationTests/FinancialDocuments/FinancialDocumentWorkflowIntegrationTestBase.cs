@@ -236,7 +236,12 @@ public abstract class FinancialDocumentWorkflowIntegrationTestBase(ContainersFix
             initialPayment.Id,
             activatedAtUtc,
             activatedAtUtc);
-        var renewal = SubscriptionRenewal.Create(subscription, period, period.PeriodEndUtc.AddDays(-3), TimeSpan.FromDays(7));
+        var renewal = SubscriptionRenewal.Create(
+            subscription,
+            period,
+            StakeholderId,
+            period.PeriodEndUtc.AddDays(-3),
+            TimeSpan.FromDays(7));
         dbContext.AddRange(subscription, initialPayment, purchase, authorization, renewal);
         await dbContext.SaveChangesAsync();
         return new RenewalSetup(

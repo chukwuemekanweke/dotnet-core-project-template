@@ -29,6 +29,14 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
     <PackageReference Include="OpenTelemetry.Instrumentation.StackExchangeRedis" />
     <PackageReference Include="Polly" />
+    <PackageReference Include="SkiaSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Migrations/ValidateSubscriptionRenewalPayerAttribution.sql"
+                      LogicalName="ValidateSubscriptionRenewalPayerAttribution.sql" />
+    <EmbeddedResource Include="FinancialDocuments/Fonts/NotoSans-*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="FinancialDocuments/Fonts/LICENSE-Noto-Sans.txt" LogicalName="LICENSE-Noto-Sans.txt" />
   </ItemGroup>
 
   <ItemGroup>

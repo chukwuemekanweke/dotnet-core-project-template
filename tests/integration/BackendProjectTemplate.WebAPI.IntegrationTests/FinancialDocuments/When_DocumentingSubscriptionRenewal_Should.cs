@@ -14,6 +14,17 @@ public sealed class When_DocumentingSubscriptionRenewal_Should(ContainersFixture
     : FinancialDocumentWorkflowIntegrationTestBase(fixture)
 {
     [Fact]
+    public async Task RejectAStoredPayerFromAnotherTenant()
+    {
+        var setup = await CreateRenewalAsync();
+        var failure = await Should.ThrowAsync<PostgresException>(() => ExecuteSqlAsync($"""
+            UPDATE payments."SubscriptionRenewals" SET "PayerStakeholderId" = {ForeignStakeholderId}
+             WHERE "Id" = {setup.RenewalId}
+            """));
+        failure.SqlState.ShouldBe(PostgresErrorCodes.ForeignKeyViolation);
+    }
+
+    [Fact]
     public async Task IssueOneInvoiceDueAtTheCollectionDeadline()
     {
         var setup = await CreateRenewalAsync();
@@ -207,16 +218,15 @@ public sealed class When_DocumentingSubscriptionRenewal_Should(ContainersFixture
     }
 
     [Fact]
-    public async Task DeadLetterARenewalWithoutAnAuthoritativePayer()
+    public async Task UseThePayerCapturedWhenTheRenewalWasCreated()
     {
         var setup = await CreateRenewalAsync();
         await ExecuteSqlAsync(
             $"""UPDATE payments."Subscriptions" SET "LastSuccessfulPaymentTransactionId" = NULL WHERE "Id" = {setup.SubscriptionId}""");
 
-        var exception = await ShouldDeadLetterAsync(new IssueSubscriptionRenewalInvoiceCommand(setup.RenewalId) { TenantId = TenantId });
+        await HandleAsync(new IssueSubscriptionRenewalInvoiceCommand(setup.RenewalId) { TenantId = TenantId });
 
-        exception.Message.ShouldContain("payer identity");
-        (await InvoicesForRenewalAsync(setup.RenewalId)).ShouldBeEmpty();
+        (await InvoicesForRenewalAsync(setup.RenewalId)).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -282,13 +292,44 @@ public sealed class When_DocumentingSubscriptionRenewal_Should(ContainersFixture
     }
 
     [Fact]
-    public async Task DeadLetterButNotDocumentALatePaymentAfterVoid()
+    public async Task RejectStartingANewAttemptAfterInvoiceVoid()
     {
         var setup = await CreateRenewalAsync();
         await IssueRenewalInvoiceAsync(setup.RenewalId);
         await MarkRenewalAsync(setup.RenewalId, renewal => renewal.MarkExhausted(DateTimeOffset.UtcNow));
         await VoidRenewalInvoiceAsync(setup.RenewalId);
-        var latePaymentId = await AddRenewalAttemptAsync(setup, AttemptOutcome.Succeeded, markRenewalSucceeded: false);
+
+        var exception = await Should.ThrowAsync<PostgresException>(() => ExecuteSqlAsync(
+            $"""
+            INSERT INTO payments."SubscriptionRenewalAttempts" (
+                "Id", "RenewalId", "AttemptNumber", "RecurringAuthorizationId", "ProviderIdempotencyKey",
+                "Status", "CreatedAtUtc", "UpdatedAtUtc", "IsDeleted")
+            VALUES (gen_random_uuid(), {setup.RenewalId}, 1, {setup.AuthorizationId}, 'attempt-after-void',
+                    1, now(), now(), false)
+            """));
+
+        exception.ConstraintName.ShouldBe("TR_FinancialDocuments_RenewalAttemptCollection");
+        (await InvoicesForRenewalAsync(setup.RenewalId)).ShouldHaveSingleItem().Status.ShouldBe(InvoiceStatus.Void);
+    }
+
+    [Fact]
+    public async Task DeadLetterButPreserveVerifiedSuccessForAnExistingPaymentAfterVoid()
+    {
+        var setup = await CreateRenewalAsync();
+        await IssueRenewalInvoiceAsync(setup.RenewalId);
+        var latePaymentId = await AddRenewalAttemptAsync(setup, AttemptOutcome.Failed);
+        await MarkRenewalAsync(setup.RenewalId, renewal => renewal.MarkExhausted(DateTimeOffset.UtcNow));
+        await VoidRenewalInvoiceAsync(setup.RenewalId);
+        await ExecuteAsync(async dbContext =>
+        {
+            var payment = await dbContext.PaymentTransactions.SingleAsync(item => item.Id == latePaymentId);
+            payment.MarkInitiated($"provider-{latePaymentId:N}", null, null, "provider accepted the earlier request");
+            payment.MarkSucceeded(payment.ProviderReference, "late provider verification", DateTimeOffset.UtcNow);
+            var renewal = await dbContext.SubscriptionRenewals.Include(item => item.Attempts)
+                .SingleAsync(item => item.Id == setup.RenewalId);
+            renewal.Attempts.Single().MarkSucceeded(DateTimeOffset.UtcNow);
+            await dbContext.SaveChangesAsync();
+        });
 
         var exception = await ShouldDeadLetterAsync(PaymentCommand(latePaymentId, TenantId));
         await ReconcileAsync();

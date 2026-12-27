@@ -6,6 +6,7 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Subscriptions.Entities;
 using BackendProjectTemplate.Domain.Subscriptions.Specifications;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
+using Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions;
 using static BackendProjectTemplate.Consumer.FinancialDocuments.FinancialDocumentMessageFailures;
 
 namespace BackendProjectTemplate.Consumer.FinancialDocuments;
@@ -44,7 +45,7 @@ public sealed class IssueSubscriptionRenewalInvoiceHandler(
                 cancellationToken);
             if (renewal is null || renewal.TenantId != message.TenantId)
             {
-                throw NonTransient(
+                throw new CannotProcessMessageNonTransientException(
                     $"Subscription renewal '{message.SubscriptionRenewalId}' was not found for tenant '{message.TenantId}'.");
             }
 

@@ -1,66 +1,42 @@
-using BackendProjectTemplate.Contracts.Commands.Exports;
-using BackendProjectTemplate.Domain.Authentication.Persistence;
-using BackendProjectTemplate.Domain.Common.Auditing;
-using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Exports;
 using BackendProjectTemplate.Domain.Exports.Entities;
-using BackendProjectTemplate.Domain.Exports.Exceptions;
 using BackendProjectTemplate.Domain.Exports.Specifications;
-using BackendProjectTemplate.Domain.Stakeholders.Entities;
-using Microsoft.Extensions.Options;
 
 namespace BackendProjectTemplate.Application.Exports.Features.RequestAdministrativeAuditExport;
 
 public sealed class RequestAdministrativeAuditExportHandler(
-    ICurrentActor currentActor,
-    IRepository<Stakeholder> stakeholderRepository,
-    IAppUserRepository appUserRepository,
+    ExportRequestCreator requestCreator,
     IRepository<ExportRequest> exportRepository,
-    ExportRequesterValidator requesterValidator,
-    ICommandSender commandSender,
-    IUnitOfWork unitOfWork,
-    IOptions<ExportOptions> options,
-    TimeProvider timeProvider)
+    ExportRequesterValidator requesterValidator)
 {
     public async Task<RequestAdministrativeAuditExportResult> HandleAsync(
         RequestAdministrativeAuditExportCommand command,
         CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(currentActor.ActorId, out var stakeholderId))
-        {
-            return new(RequestAdministrativeAuditExportStatus.RequesterUnavailable, null, null);
-        }
-
         if (command.IdempotencyKey == Guid.Empty)
         {
             throw new ArgumentException("A non-empty idempotency key is required.", nameof(command));
         }
 
-        var stakeholder = await stakeholderRepository.GetByIdAsync(stakeholderId, cancellationToken);
-        if (stakeholder is null)
-        {
-            return new(RequestAdministrativeAuditExportStatus.RequesterUnavailable, null, null);
-        }
-        var user = await appUserRepository.GetByIdAsync(stakeholder.AppUserId, cancellationToken);
-        if (user is null || user.IsDeleted || user.IsAdministrativelyLocked)
-        {
-            return new(RequestAdministrativeAuditExportStatus.RequesterUnavailable, null, null);
-        }
-
-        if (!user.EmailConfirmed || string.IsNullOrWhiteSpace(user.Email))
+        var requester = await requestCreator.ResolveRequesterAsync(cancellationToken);
+        if (requester.Status == ExportRequestCreator.RequesterResolutionStatus.VerifiedEmailRequired)
         {
             return new(RequestAdministrativeAuditExportStatus.VerifiedEmailRequired, null, null);
         }
+        if (requester.Status != ExportRequestCreator.RequesterResolutionStatus.Available)
+        {
+            return new(RequestAdministrativeAuditExportStatus.RequesterUnavailable, null, null);
+        }
 
-        var existingResult = await ResolveExistingAsync(stakeholder.Id, command, cancellationToken);
+        var stakeholderId = requester.Stakeholder!.Id;
+        var existingResult = await ResolveExistingAsync(stakeholderId, command, cancellationToken);
         if (existingResult is not null)
         {
             return existingResult;
         }
 
-        var configuredOptions = options.Value;
-        var utcNow = timeProvider.GetUtcNow();
+        var utcNow = requester.UtcNow;
         var parameters = new AdministrativeAuditExportParameters(
             command.Filter.Search,
             command.Filter.Action,
@@ -73,40 +49,24 @@ public sealed class RequestAdministrativeAuditExportHandler(
             command.Filter.ToUtc,
             utcNow,
             new Guid("ffffffff-ffff-ffff-ffff-ffffffffffff"));
-        var export = ExportRequest.Create(
+        var creation = await requestCreator.CreateAndEnqueueAsync(
             ExportType.AdministrativeAudit,
-            user.Id,
-            stakeholder.Id,
-            currentActor.TenantId,
             command.IdempotencyKey,
-            user.Email,
             ExportParametersSerializer.Serialize(parameters),
-            utcNow,
-            utcNow.AddMinutes(configuredOptions.RequestExpirationMinutes));
-        if (!(await requesterValidator.ValidateAsync(export, stakeholder.Id, cancellationToken)).IsValid)
+            requester,
+            cancellationToken);
+        if (creation == ExportRequestCreator.CreationStatus.Forbidden)
         {
             return new(RequestAdministrativeAuditExportStatus.RequesterUnavailable, null, null);
         }
-
-        await exportRepository.AddAsync(export, cancellationToken);
-        await commandSender.SendAsync(new GenerateExportCommand(export.Id)
+        if (creation == ExportRequestCreator.CreationStatus.ConcurrentConflict)
         {
-            StakeholderId = stakeholder.Id,
-            TenantId = stakeholder.TenantId,
-            RequestedAt = utcNow
-        }, cancellationToken);
-        try
-        {
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        catch (ExportRequestOperationConflictException)
-        {
-            unitOfWork.DiscardChanges();
-            return await ResolveExistingAsync(stakeholder.Id, command, cancellationToken)
+            return await ResolveExistingAsync(stakeholderId, command, cancellationToken)
                 ?? throw new InvalidOperationException("The concurrently committed export could not be reloaded.");
         }
 
-        return new RequestAdministrativeAuditExportResult(RequestAdministrativeAuditExportStatus.Accepted, export.Id, export.Status);
+        var export = requester.CreatedExport!;
+        return new(RequestAdministrativeAuditExportStatus.Accepted, export.Id, export.Status);
     }
 
     private async Task<RequestAdministrativeAuditExportResult?> ResolveExistingAsync(
@@ -122,10 +82,27 @@ public sealed class RequestAdministrativeAuditExportHandler(
             return null;
         }
 
+        if (existing.ExportType != ExportType.AdministrativeAudit)
+        {
+            return new(RequestAdministrativeAuditExportStatus.IdempotencyKeyReused, null, null);
+        }
+
+        if (!(await requesterValidator.ValidateAsync(existing, stakeholderId, cancellationToken)).IsValid)
+        {
+            return new(RequestAdministrativeAuditExportStatus.RequesterUnavailable, null, null);
+        }
+
         var parameters = ExportParametersSerializer.Deserialize<AdministrativeAuditExportParameters>(existing.ParametersJson);
-        var existingFilter = new BackendProjectTemplate.Domain.Auditing.ReadModels.AdministrativeAuditFilter(
-            parameters.Search, parameters.Action, parameters.ActorUserId, parameters.TargetType,
-            parameters.TargetId, parameters.TenantId, parameters.CorrelationId, parameters.FromUtc, parameters.ToUtc);
+        var existingFilter = new Domain.Auditing.ReadModels.AdministrativeAuditFilter(
+            parameters.Search,
+            parameters.Action,
+            parameters.ActorUserId,
+            parameters.TargetType,
+            parameters.TargetId,
+            parameters.TenantId,
+            parameters.CorrelationId,
+            parameters.FromUtc,
+            parameters.ToUtc);
         return existingFilter == command.Filter
             ? new(RequestAdministrativeAuditExportStatus.Accepted, existing.Id, existing.Status)
             : new(RequestAdministrativeAuditExportStatus.IdempotencyKeyReused, null, null);
