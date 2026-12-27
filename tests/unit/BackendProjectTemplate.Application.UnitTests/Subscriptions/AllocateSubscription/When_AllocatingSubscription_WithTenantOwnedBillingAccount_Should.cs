@@ -43,6 +43,10 @@ public sealed class When_AllocatingSubscription_WithTenantOwnedBillingAccount_Sh
         await context.CommandSender.DidNotReceive().ScheduleSendAsync(
             Arg.Any<RenewSubscriptionCommand>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
         await context.UnitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        await context.EntitlementLock.Received(1).AcquireAsync(
+            context.TenantBillingAccount.Id,
+            Arg.Any<CancellationToken>());
+        await context.Transaction.Received(1).CommitAsync(Arg.Any<CancellationToken>());
         await context.AuditRecorder.Received(1).RecordAsync(
             Arg.Is<AdministrativeAuditEntry>(entry =>
                 entry.Action == AdministrativeAuditActions.Subscriptions.Allocated &&

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace BackendProjectTemplate.Infrastructure.UnitTests.Configuration;
@@ -223,6 +224,7 @@ public sealed class When_LoadingProductionSecrets_Should
         using var directory = new TemporarySecretDirectory();
         directory.Write("TEST__SECRET", "file-value");
         var builder = CreateBuilder(Environments.Production);
+        builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.AddProductionSecrets(
             "Test.Application",

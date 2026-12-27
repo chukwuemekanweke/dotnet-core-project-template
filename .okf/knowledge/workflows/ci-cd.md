@@ -1,7 +1,7 @@
 ---
 type: workflow
 title: CI/CD Ownership and Shared Toolkit Workflows
-description: Application-vs-devops-toolkit responsibility split, the SHA-pinned ci.yml callers, release image publishing, gated VPS deployment, and known CI pitfalls
+description: Application-vs-devops-toolkit responsibility split, the release-pinned ci.yml callers, release image publishing, gated VPS deployment, and known CI pitfalls
 resource: okf://knowledge/workflows/ci-cd
 tags:
     - constraint
@@ -41,8 +41,8 @@ own tests.
 
 ## Caller rules
 
-- Reference toolkit workflows by full 40-char commit SHA (or a verified immutable release tag once one
-  exists). Never `@main`, never an unverified `@v1`. Keep all callers on the same toolkit revision.
+- Reference toolkit workflows by a verified immutable release tag. Never `@main` or the moving major
+  tag `@v1`. Keep all callers on the same toolkit revision; the current pin is `v1.0.0`.
 - Workflow-level `permissions: {}`; grant each job only what the called workflow declares.
 - Map every secret by name (`nuget-username: ${{ secrets.GH_PKG_USERNAME }}` …). Never
   `secrets: inherit`, never `pull_request_target` with secrets, never runtime application secrets.
@@ -76,7 +76,7 @@ own tests.
   = Docker Hub namespace = repo owner). GitHub drops any job output containing a referenced secret
   ("Skip output … may contain secret"), which emptied the publish matrix at toolkit `4ab2e18`; fixed in
   toolkit `a7a4f80` (#13). `vps-deploy.yml` outputs moved to a secret-free `report` job in `1891bbf` (#14);
-  callers pin `190253e` (release-config-check and the deploy config file, #15) for all four workflows.
+  The first stable toolkit release, `v1.0.0`, includes those fixes and is the shared caller pin.
 
 ## Production deployment
 

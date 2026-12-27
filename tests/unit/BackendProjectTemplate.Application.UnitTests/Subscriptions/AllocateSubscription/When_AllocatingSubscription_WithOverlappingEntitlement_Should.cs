@@ -30,5 +30,7 @@ public sealed class When_AllocatingSubscription_WithOverlappingEntitlement_Shoul
 
         result.Status.ShouldBe(AllocateSubscriptionStatus.EntitlementConflict);
         result.Response.ShouldBeNull();
+        await context.Transaction.Received(1).RollbackAsync(CancellationToken.None);
+        context.UnitOfWork.Received(1).DiscardChanges();
     }
 }

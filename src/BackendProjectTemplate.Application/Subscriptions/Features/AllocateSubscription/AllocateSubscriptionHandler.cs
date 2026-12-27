@@ -27,6 +27,7 @@ public sealed class AllocateSubscriptionHandler(
     IRepository<SubscriptionAggregate> subscriptionRepository,
     IRepository<SubscriptionAllocation> allocationRepository,
     IBillingAccountResolver billingAccountResolver,
+    ISubscriptionEntitlementLock entitlementLock,
     ICommandSender commandSender,
     IAdministrativeAuditRecorder auditRecorder,
     ICustomTelemetryContext customTelemetryContext,
@@ -112,6 +113,19 @@ public sealed class AllocateSubscriptionHandler(
         catch (BillingAccountResolutionException exception)
         {
             return AllocateSubscriptionResult.Failed(AllocateSubscriptionStatus.OwnerTenantMismatch, exception.Message);
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        await entitlementLock.AcquireAsync(billingAccount.Id, cancellationToken);
+
+        // The fast idempotency lookup above can race a request that was waiting for this account lock.
+        // Re-read after acquiring the lock so only one request creates state for an operation key.
+        existing = await allocationRepository.FirstOrDefaultAsync(
+            new SubscriptionAllocationByOperationIdSpecification(command.IdempotencyKey),
+            cancellationToken);
+        if (existing is not null)
+        {
+            return await ReplayAsync(existing, command, cancellationToken);
         }
 
         if (await subscriptionRepository.AnyAsync(
@@ -202,8 +216,10 @@ public sealed class AllocateSubscriptionHandler(
         }
         catch (SubscriptionEntitlementConflictException)
         {
-            // A concurrent request with the same idempotency key inserts its subscription first, so the loser can
-            // fail on the entitlement exclusion constraint before reaching the idempotency index.
+            // A non-administrative writer can still win the database constraint while this transaction is open.
+            // Roll back and clear rejected state before reconciling against committed rows.
+            await transaction.RollbackAsync(CancellationToken.None);
+            unitOfWork.DiscardChanges();
             var winner = await allocationRepository.FirstOrDefaultAsync(
                 new SubscriptionAllocationByOperationIdSpecification(command.IdempotencyKey),
                 cancellationToken);
@@ -213,14 +229,21 @@ public sealed class AllocateSubscriptionHandler(
         }
         catch (SubscriptionAllocationOperationConflictException)
         {
-            // The losing insert stays tracked but carries different keys, so re-querying by the idempotency key
-            // returns the committed winner from the database.
+            await transaction.RollbackAsync(CancellationToken.None);
+            unitOfWork.DiscardChanges();
             var winner = await allocationRepository.FirstOrDefaultAsync(
                 new SubscriptionAllocationByOperationIdSpecification(command.IdempotencyKey),
                 cancellationToken)
                 ?? throw new InvalidOperationException($"Allocation '{command.IdempotencyKey}' could not be reloaded after a concurrent insert.");
             return await ReplayAsync(winner, command, cancellationToken);
         }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
 
         customTelemetryContext.AddCustomEvent(
             Observability.EventNames.Subscriptions.Allocated,

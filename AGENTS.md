@@ -30,14 +30,12 @@ at `.okf/knowledge/` (~22 concepts) — this file is a router into it, not the k
 OKF concepts from it — only read/edit it when a task explicitly asks for documentation work or points
 you at a specific document.
 
-## Verification (always, in this order)
+## Testing and verification
 
-1. `dotnet format BackendProjectTemplate.slnx style --no-restore --verify-no-changes --diagnostics IDE0005`
-2. `dotnet build BackendProjectTemplate.slnx --no-restore`
-3. `dotnet test BackendProjectTemplate.slnx --no-build`
-
-Never run `dotnet build` and `dotnet test` concurrently — parallel execution can leave `testhost`
-processes holding DLL locks and cause transient build failures.
+During implementation, use `scripts/test-local.ps1` to run the smallest relevant project or filtered
+test scope. Before completion, run `.\scripts\test-local.ps1 -Mode Verify`; it formats, builds with two
+MSBuild workers, then runs every test project sequentially. Never overlap build/test phases or start
+multiple full-suite runs. Targeted testing supplements, but does not replace, final full verification.
 
 ## Git output
 
@@ -54,7 +52,7 @@ processes holding DLL locks and cause transient build failures.
   Never reintroduce a default/checked-in production JWT key, runtime secret env vars, or Doppler in the apps.
 - Keep one top-level class, record, struct, interface, or enum per source file. Additional types are
   allowed only when they are nested inside their containing type.
-- CI/CD automation is owned by `devops-toolkit`; this repo holds only thin, SHA-pinned callers and
+- CI/CD automation is owned by `devops-toolkit`; this repo holds only thin, immutable-release-pinned callers and
   application configuration. Query the OKF `ci-cd` concept before changing `.github/`, Dockerfiles, or
   deployment files, and never put secrets in workflow inputs, Docker build args, or config files.
 - Keep this file small — durable rules and explanations belong in `.okf/knowledge/`, not here.

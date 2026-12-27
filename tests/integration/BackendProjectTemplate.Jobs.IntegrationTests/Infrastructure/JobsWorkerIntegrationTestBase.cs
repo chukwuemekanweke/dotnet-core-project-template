@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using System.Runtime.ExceptionServices;
 
 namespace BackendProjectTemplate.Jobs.IntegrationTests.Infrastructure;
 
@@ -49,17 +50,6 @@ public abstract class JobsWorkerIntegrationTestBase : IAsyncLifetime
         }
 
         await _workerHost.StartAsync();
-    }
-
-    protected async Task DisposeWorkerHostAsync()
-    {
-        if (_workerHost is null)
-        {
-            return;
-        }
-
-        await _workerHost.StopAsync();
-        _workerHost.Dispose();
     }
 
     protected async Task MigrateJobsDatabaseAsync()
@@ -109,13 +99,63 @@ public abstract class JobsWorkerIntegrationTestBase : IAsyncLifetime
 
     public virtual async Task DisposeAsync()
     {
-        await DisposeWorkerTestAsync();
-        await DisposeWorkerHostAsync();
+        if (_workerHost is null)
+        {
+            return;
+        }
+
+        var failures = new List<Exception>();
+        var stopped = false;
+        try
+        {
+            await _workerHost.StopAsync();
+            stopped = true;
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+
+        if (stopped)
+        {
+            try
+            {
+                await DisposeWorkerTestAsync();
+            }
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+            }
+        }
+
+        try
+        {
+            _workerHost.Dispose();
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+
+        ThrowTeardownFailures(failures);
     }
 
     protected virtual Task InitializeWorkerTestAsync() => Task.CompletedTask;
 
     protected virtual Task DisposeWorkerTestAsync() => Task.CompletedTask;
+
+    private static void ThrowTeardownFailures(IReadOnlyList<Exception> failures)
+    {
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+
+        if (failures.Count > 1)
+        {
+            throw new AggregateException("Jobs worker teardown failed.", failures);
+        }
+    }
 
     protected abstract void RegisterWorkers(IServiceCollection services, IConfiguration configuration);
 

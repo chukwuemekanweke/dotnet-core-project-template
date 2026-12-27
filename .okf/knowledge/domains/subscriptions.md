@@ -23,6 +23,7 @@ code_refs:
     - src/BackendProjectTemplate.Infrastructure/Migrations/*_AddSubscriptionPlanPricesAndContent.cs
     - src/BackendProjectTemplate.DatabaseMigrator/Scripts/PostDeploy/0002.subscription-plans.postdeploy.sql
     - src/BackendProjectTemplate.Infrastructure/Persistence/SubscriptionLifecyclePersistence.cs
+    - src/BackendProjectTemplate.Infrastructure/Persistence/SubscriptionEntitlementLock.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/SubscriptionAdministrationReadModelRepository.cs
     - src/BackendProjectTemplate.Infrastructure/Persistence/TenantDirectoryReadModelRepository.cs
     - src/BackendProjectTemplate.Domain/Stakeholders/ReadModels/*TenantDirectory*
@@ -248,6 +249,13 @@ type, stakeholder, plan, requested window as sent, source and trimmed reason, ti
 microseconds) matches; any material difference returns 409 `IdempotencyKeyReused`.
 `SubscriptionStatusHistory.Details` stores administrator-supplied justification beside the stable
 machine-readable `Reason` code.
+
+Administrative allocation resolves the BillingAccount before opening its allocation transaction, then
+`ISubscriptionEntitlementLock` acquires a transaction-scoped PostgreSQL advisory lock derived from the full
+BillingAccount id. The handler repeats its idempotency lookup and performs the overlap check while holding that
+lock, preventing concurrent exclusion-index inserts for the same account from deadlocking while preserving the
+database exclusion constraint as the authoritative cross-workflow guard. A rejected save is rolled back and its
+tracked state discarded before committed allocation state is reloaded.
 
 An allocation starting now is Active immediately and schedules `ExpireSubscriptionCommand` at its end. A
 future allocation is `Scheduled` (reserving its window under the exclusion constraint) and schedules
