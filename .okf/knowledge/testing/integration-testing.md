@@ -90,12 +90,15 @@ Reusable resources carry exact checkout, project, dependency, and configuration-
 separate checkouts and generated applications isolated while retaining Testcontainers' own configuration hash.
 Dynamic host ports remain enabled and connection details are resolved after every start. Reuse-enabled database
 names are stable and project-specific (`backend_template_{webapi|consumer|jobs}_tests`); fresh mode keeps its
-GUID-suffixed database names. Existing migrations, seeds, and targeted cleanup still run on every test execution.
+GUID-suffixed database names. Before every reuse-enabled execution, the fixture drops and recreates its stable
+PostgreSQL database and flushes Redis. Consumer and Jobs additionally wait for the Rabbit application to report
+running, then delete and recreate the `/` virtual host and restore the test-user permissions. Existing migrations,
+seeds, and targeted per-test cleanup still run on every test execution.
 The Jobs outbox scenario explicitly removes its GUID-named subscriber queue, dead-letter queue, and dead-letter
 exchange after stopping the subscriber; do not replace that with a broker-wide purge.
 
 Disposing a reusable Testcontainers 4.14 container stops it but retains it for the next compatible run; it is
 not left consuming runtime resources. Reset selects containers by exact ownership labels, verifies those labels,
 and removes only the current checkout's containers and their container-owned anonymous volumes. Switching to a
-branch with incompatible migration history can require an explicit reset; reusable databases are never silently
-deleted or recreated.
+branch with incompatible container configuration can require an explicit reset; the per-run state reset protects
+test isolation but does not replace the script's dirty-session guard or ownership-label checks.

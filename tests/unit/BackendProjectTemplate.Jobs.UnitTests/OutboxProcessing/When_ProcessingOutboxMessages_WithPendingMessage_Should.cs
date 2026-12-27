@@ -34,7 +34,7 @@ public sealed class When_ProcessingOutboxMessages_WithPendingMessage_Should
             NullLogger<OutboxMessageProcessor>.Instance,
             services.GetRequiredService<IServiceScopeFactory>(),
             TimeProvider.System,
-            Options.Create(new OutboxProcessingOptions { BatchSize = 10, PollIntervalSeconds = 1 }),
+            Options.Create(new OutboxProcessingOptions { BatchSize = 10, PollIntervalSeconds = 3600 }),
             signal,
             state);
 

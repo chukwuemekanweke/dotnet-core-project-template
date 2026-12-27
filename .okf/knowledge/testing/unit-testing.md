@@ -38,6 +38,9 @@ Separate unit test projects per production project: `Application.UnitTests`, `Do
 - `NSubstitute` for mocks/substitutes/fakes, `Shouldly` for assertions.
 - Prefer method-local scenario variables over repeated string literals; reuse helper factory methods/test context builders where available.
 - Keep tests focused on the unit's behavior, not infrastructure wiring.
+- Jobs background-service tests that assert one initial iteration must configure a deliberately long poll interval,
+  stop the service after observing that iteration, and retain exact call-count assertions. A short real-time interval
+  makes a second iteration depend on machine load and test-runner scheduling.
 
 ## Coverage requirement
 

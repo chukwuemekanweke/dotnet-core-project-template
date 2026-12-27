@@ -36,7 +36,7 @@ public sealed class When_ProcessingOutboxMessages_WhenDispatchFails_Should
             NullLogger<OutboxMessageProcessor>.Instance,
             services.GetRequiredService<IServiceScopeFactory>(),
             TimeProvider.System,
-            Options.Create(new OutboxProcessingOptions { BatchSize = 10, PollIntervalSeconds = 1, RetryBaseDelaySeconds = 1, MaxRetryDelaySeconds = 60 }),
+            Options.Create(new OutboxProcessingOptions { BatchSize = 10, PollIntervalSeconds = 3600, RetryBaseDelaySeconds = 1, MaxRetryDelaySeconds = 60 }),
             signal,
             state);
 

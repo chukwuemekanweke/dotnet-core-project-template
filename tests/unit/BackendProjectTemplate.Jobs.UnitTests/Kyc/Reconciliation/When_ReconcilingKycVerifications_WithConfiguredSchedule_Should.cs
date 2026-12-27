@@ -43,7 +43,7 @@ public sealed class When_ReconcilingKycVerifications_WithConfiguredSchedule_Shou
             Options.Create(new KycReconciliationOptions
             {
                 BatchSize = 10,
-                PollInterval = TimeSpan.FromSeconds(1),
+                PollInterval = TimeSpan.FromHours(1),
                 StaleThreshold = TimeSpan.FromMinutes(30),
                 RecheckDelay = TimeSpan.FromMinutes(30)
             }),

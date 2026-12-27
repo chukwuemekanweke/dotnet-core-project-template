@@ -51,6 +51,11 @@ public sealed class ContainersFixture : IAsyncLifetime
 
             await Task.WhenAll(Postgres.StartAsync(), Redis.StartAsync());
 
+            if (reuse.Enabled)
+            {
+                await ResetReusableStateAsync(databaseName);
+            }
+
             PostgresConnectionString = Postgres.GetConnectionString();
             RedisConnectionString = Redis.GetConnectionString();
         }
@@ -84,6 +89,29 @@ public sealed class ContainersFixture : IAsyncLifetime
         if (tasks.Count > 0)
         {
             await Task.WhenAll(tasks);
+        }
+    }
+
+    private async Task ResetReusableStateAsync(string databaseName)
+    {
+        var dropDatabase = await Postgres.ExecAsync(
+            ["psql", "--username", "postgres", "--dbname", "postgres", "--set", "ON_ERROR_STOP=1", "--command", $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE);"]);
+        if (dropDatabase.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Unable to reset the reusable PostgreSQL database: {dropDatabase.Stderr}");
+        }
+
+        var createDatabase = await Postgres.ExecAsync(
+            ["psql", "--username", "postgres", "--dbname", "postgres", "--set", "ON_ERROR_STOP=1", "--command", $"CREATE DATABASE \"{databaseName}\";"]);
+        if (createDatabase.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Unable to recreate the reusable PostgreSQL database: {createDatabase.Stderr}");
+        }
+
+        var flushRedis = await Redis.ExecAsync(["redis-cli", "FLUSHALL"]);
+        if (flushRedis.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Unable to reset reusable Redis state: {flushRedis.Stderr}");
         }
     }
 }
