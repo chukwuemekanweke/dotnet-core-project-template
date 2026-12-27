@@ -17,15 +17,37 @@ public sealed class ContainersFixture : IAsyncLifetime
     {
         try
         {
-            var databaseName = $"backend_template_webapi_tests_{Guid.CreateVersion7():N}";
+            var reuse = ReusableContainerConfiguration.Create();
+            var databaseName = reuse.Enabled
+                ? "backend_template_webapi_tests"
+                : $"backend_template_webapi_tests_{Guid.CreateVersion7():N}";
 
-            Postgres = new PostgreSqlBuilder("postgres:15.1")
+            var postgresBuilder = new PostgreSqlBuilder("postgres:15.1")
                 .WithDatabase(databaseName)
                 .WithUsername("postgres")
-                .WithPassword("postgres")
-                .Build();
+                .WithPassword("postgres");
+            var redisBuilder = new RedisBuilder("redis:7.0");
 
-            Redis = new RedisBuilder("redis:7.0").Build();
+            if (reuse.Enabled)
+            {
+                postgresBuilder = postgresBuilder
+                    .WithReuse(true)
+                    .WithLabel("com.backend-template.test-reuse", "true")
+                    .WithLabel("com.backend-template.test-reuse.scope", reuse.Scope)
+                    .WithLabel("com.backend-template.test-reuse.project", reuse.Project)
+                    .WithLabel("com.backend-template.test-reuse.dependency", "postgres")
+                    .WithLabel("com.backend-template.test-reuse.version", reuse.Version);
+                redisBuilder = redisBuilder
+                    .WithReuse(true)
+                    .WithLabel("com.backend-template.test-reuse", "true")
+                    .WithLabel("com.backend-template.test-reuse.scope", reuse.Scope)
+                    .WithLabel("com.backend-template.test-reuse.project", reuse.Project)
+                    .WithLabel("com.backend-template.test-reuse.dependency", "redis")
+                    .WithLabel("com.backend-template.test-reuse.version", reuse.Version);
+            }
+
+            Postgres = postgresBuilder.Build();
+            Redis = redisBuilder.Build();
 
             await Task.WhenAll(Postgres.StartAsync(), Redis.StartAsync());
 
@@ -37,6 +59,11 @@ public sealed class ContainersFixture : IAsyncLifetime
             throw new InvalidOperationException(
                 "Docker is unavailable. WebAPI integration tests require Docker and are never skipped; start Docker and re-run.",
                 exception);
+        }
+        catch
+        {
+            await DisposeAsync();
+            throw;
         }
     }
 

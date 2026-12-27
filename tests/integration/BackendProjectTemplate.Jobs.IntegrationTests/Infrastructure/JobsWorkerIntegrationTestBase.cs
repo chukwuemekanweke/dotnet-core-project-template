@@ -51,17 +51,6 @@ public abstract class JobsWorkerIntegrationTestBase : IAsyncLifetime
         await _workerHost.StartAsync();
     }
 
-    protected async Task DisposeWorkerHostAsync()
-    {
-        if (_workerHost is null)
-        {
-            return;
-        }
-
-        await _workerHost.StopAsync();
-        _workerHost.Dispose();
-    }
-
     protected async Task MigrateJobsDatabaseAsync()
     {
         await using var scope = CreateDbContextScope();
@@ -109,8 +98,20 @@ public abstract class JobsWorkerIntegrationTestBase : IAsyncLifetime
 
     public virtual async Task DisposeAsync()
     {
-        await DisposeWorkerTestAsync();
-        await DisposeWorkerHostAsync();
+        if (_workerHost is null)
+        {
+            return;
+        }
+
+        await _workerHost.StopAsync();
+        try
+        {
+            await DisposeWorkerTestAsync();
+        }
+        finally
+        {
+            _workerHost.Dispose();
+        }
     }
 
     protected virtual Task InitializeWorkerTestAsync() => Task.CompletedTask;

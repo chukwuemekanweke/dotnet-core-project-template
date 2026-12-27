@@ -10,6 +10,7 @@ tags:
 governance: constraint
 code_refs:
     - tests/integration/**
+    - scripts/test-local.ps1
 sources:
     - kind: file
       path: AGENTS.md
@@ -72,4 +73,29 @@ endpoint/handler/background-service covering the most meaningful end-to-end path
 - Concurrency, uniqueness and immutability claims need real PostgreSQL evidence, not substitutes. Use parallel
   handler calls in separate scopes, or hold one transaction open uncommitted while a competing handler blocks, then
   commit it. Also attempt `ExecuteUpdate`, `ExecuteDelete`, raw SQL and detached-entity writes.
-- Consumer and Jobs integration tests currently validate health endpoints and don't create application records, so cleanup there is normally limited to response/host disposal.
+- Consumer and Jobs integration tests cover real handlers and background services in addition to health
+  endpoints. They create application, outbox, messaging, and payment/subscription state, so each scenario
+  must retain targeted cleanup for every record or temporary resource it owns. Worker hosts are stopped
+  before final database cleanup so background processing cannot recreate state during teardown.
+
+## Optional local container reuse
+
+`scripts/test-local.ps1 -Mode Integration -ReuseContainers` enables experimental Testcontainers reuse only
+for WebAPI, Consumer, and Jobs. Direct `dotnet test`, CI, DatabaseMigrator, and Observability always use fresh
+containers. Reuse requires the script-provided checkout scope and active session token; the script holds an
+exclusive lock, marks the session active/clean/dirty, and rejects reuse after a failed or interrupted run
+until `.\scripts\test-local.ps1 -Mode Reset` succeeds.
+
+Reusable resources carry exact checkout, project, dependency, and configuration-version labels. This keeps
+separate checkouts and generated applications isolated while retaining Testcontainers' own configuration hash.
+Dynamic host ports remain enabled and connection details are resolved after every start. Reuse-enabled database
+names are stable and project-specific (`backend_template_{webapi|consumer|jobs}_tests`); fresh mode keeps its
+GUID-suffixed database names. Existing migrations, seeds, and targeted cleanup still run on every test execution.
+The Jobs outbox scenario explicitly removes its GUID-named subscriber queue, dead-letter queue, and dead-letter
+exchange after stopping the subscriber; do not replace that with a broker-wide purge.
+
+Disposing a reusable Testcontainers 4.14 container stops it but retains it for the next compatible run; it is
+not left consuming runtime resources. Reset selects containers by exact ownership labels, verifies those labels,
+and removes only the current checkout's containers and their container-owned anonymous volumes. Switching to a
+branch with incompatible migration history can require an explicit reset; reusable databases are never silently
+deleted or recreated.

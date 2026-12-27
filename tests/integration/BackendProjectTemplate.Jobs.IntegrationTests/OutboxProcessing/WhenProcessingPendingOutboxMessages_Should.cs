@@ -5,8 +5,10 @@ using BackendProjectTemplate.Jobs.IntegrationTests.Infrastructure;
 using BackendProjectTemplate.Jobs.OutboxProcessing;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer.DependencyInjection;
+using Chidelu.Integration.Messaging.RabbitMQ.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using RabbitMQ.Client;
 using Shouldly;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -24,6 +26,7 @@ public sealed class WhenProcessingPendingOutboxMessages_Should
     private ISubscriber _subscriber = default!;
     private Guid _outboxMessageId;
     private Guid _stakeholderId;
+    private string _subscriptionName = string.Empty;
 
     public WhenProcessingPendingOutboxMessages_Should(ContainersFixture fixture)
         : base(fixture)
@@ -78,6 +81,7 @@ public sealed class WhenProcessingPendingOutboxMessages_Should
     protected override async Task DisposeWorkerTestAsync()
     {
         await DisposeSubscriberAsync();
+        await DeleteSubscriberResourcesAsync();
         await DeleteOutboxRecordsAsync();
     }
 
@@ -86,6 +90,7 @@ public sealed class WhenProcessingPendingOutboxMessages_Should
 
     private async Task StartRabbitMqSubscriberAsync()
     {
+        _subscriptionName = $"jobs-outbox-{Guid.CreateVersion7():N}";
         var subscriberConfig = new SubscriberConfig
         {
             ServiceName = "BackendProjectTemplate.Jobs.IntegrationTests",
@@ -94,7 +99,7 @@ public sealed class WhenProcessingPendingOutboxMessages_Should
             UserName = _fixture.RabbitMqUserName,
             Password = _fixture.RabbitMqPassword,
             VirtualHost = _fixture.RabbitMqVirtualHost,
-            SubscriptionName = $"jobs-outbox-{Guid.CreateVersion7():N}",
+            SubscriptionName = _subscriptionName,
             ExchangeName = EventsExchange,
             PrefetchCount = 1,
             MaxRetryCount = 10,
@@ -167,6 +172,32 @@ public sealed class WhenProcessingPendingOutboxMessages_Should
         {
             await _subscriberServices.DisposeAsync();
         }
+    }
+
+    private async Task DeleteSubscriberResourcesAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_subscriptionName))
+        {
+            return;
+        }
+
+        var connectionFactory = new ConnectionFactory
+        {
+            HostName = _fixture.RabbitMqHostName,
+            Port = _fixture.RabbitMqPort,
+            UserName = _fixture.RabbitMqUserName,
+            Password = _fixture.RabbitMqPassword,
+            VirtualHost = _fixture.RabbitMqVirtualHost
+        };
+        await using var connection = await connectionFactory.CreateConnectionAsync();
+        await using var channel = await connection.CreateChannelAsync();
+        var queueName = QueueNameConvention.BuildEventQueueName(_subscriptionName);
+        var deadLetterQueueName = QueueNameConvention.BuildDeadLetterQueueName(queueName);
+        var deadLetterExchangeName = QueueNameConvention.BuildDeadLetterExchangeName(queueName);
+
+        await channel.QueueDeleteAsync(queueName, false, false);
+        await channel.QueueDeleteAsync(deadLetterQueueName, false, false);
+        await channel.ExchangeDeleteAsync(deadLetterExchangeName);
     }
 
     private sealed class CapturingUserCreatedHandler(Channel<UserCreated> channel) : IMessageHandler<UserCreated>

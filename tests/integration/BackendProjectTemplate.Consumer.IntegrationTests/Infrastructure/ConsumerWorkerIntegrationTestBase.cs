@@ -37,8 +37,20 @@ public abstract class ConsumerWorkerIntegrationTestBase : IAsyncLifetime
 
     public virtual async Task DisposeAsync()
     {
-        await DisposeWorkerTestAsync();
-        await DisposeHostAsync();
+        if (_host is null)
+        {
+            return;
+        }
+
+        await _host.StopAsync();
+        try
+        {
+            await DisposeWorkerTestAsync();
+        }
+        finally
+        {
+            _host.Dispose();
+        }
     }
 
     protected IServiceScope CreateScope() => _host.Services.CreateScope();
@@ -49,17 +61,6 @@ public abstract class ConsumerWorkerIntegrationTestBase : IAsyncLifetime
     {
         using var scope = CreateDbContextScope();
         await scope.DbContext.Database.MigrateAsync();
-    }
-
-    protected async Task DisposeHostAsync()
-    {
-        if (_host is null)
-        {
-            return;
-        }
-
-        await _host.StopAsync();
-        _host.Dispose();
     }
 
     protected virtual Task InitializeWorkerTestAsync() => Task.CompletedTask;
