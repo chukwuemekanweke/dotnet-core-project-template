@@ -22,10 +22,6 @@ public sealed class When_HandlingActivateSubscription_WithNewPayment_Should
 
         await context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
 
-        context.CustomTelemetryContext.Received(1).AddCustomEvent("payment.fulfillment.result",
-            Arg.Is<Dictionary<string, string>>(fields =>
-                fields["payment_intent"] == "Subscription" && fields["outcome"] == "Completed"));
-
         capturedActivation.ShouldNotBeNull();
         capturedActivation.PaymentTransactionId.ShouldBe(command.PaymentTransactionId);
         capturedActivation.BillingAccountId.ShouldNotBe(Guid.Empty);

@@ -21,1132 +21,1047 @@
   "id": null,
   "links": [
     {
-      "type": "dashboards",
-      "title": "Payments",
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true,
       "tags": [
         "payments"
       ],
-      "includeVars": true,
-      "keepTime": true,
-      "asDropdown": false
+      "title": "Payments",
+      "type": "dashboards"
     },
     {
+      "targetBlank": true,
+      "title": "Explore logs",
       "type": "link",
+      "url": "/explore?schemaVersion=1&panes=%7B%22payment%22%3A%7B%22datasource%22%3A%22Loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22Loki%22%2C%22type%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D~%5C%22BackendProjectTemplate%5B.%5D%28WebAPI%7CJobs%7CConsumer%29%5C%22%7D%20%7C~%20%5C%22payment%5B.%5D%7Cfulfillment_blocked%5C%22%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+    },
+    {
+      "targetBlank": true,
       "title": "Explore traces",
-      "url": "/explore?left=%5B%22now-1h%22,%22now%22,%22Tempo%22,%7B%7D%5D"
+      "type": "link",
+      "url": "/explore?schemaVersion=1&panes=%7B%22payment%22%3A%7B%22datasource%22%3A%22Tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22Tempo%22%2C%22type%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
     }
   ],
   "panels": [
     {
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
       "id": 1,
-      "type": "text",
+      "options": {
+        "content": "API panels cover WebAPI payment routes. Outbound panels cover default provider hosts on scraped WebAPI and Consumer instances. Jobs exports traces separately. A provider HTTP response does not establish payment status. **No samples** can mean no matching activity or missing logs. Check ingestion and the time range. Query and connection errors require investigation.",
+        "mode": "markdown"
+      },
+      "pluginVersion": "12.0.0",
       "title": "Reading this dashboard",
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 24,
-        "h": 4
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "Provider requests include client retries within one call. Webhooks count handler entries. Checks count stale polls, including repeats. **Inbound HTTP** panels cover all WebAPI providers regardless of filters. **No samples** can mean no matching activity or missing logs. Check ingestion and the time range. Query and connection errors require investigation."
-      }
+      "type": "text"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "description": "Inbound requests per second.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
       "id": 2,
-      "title": "Outbound HTTP calls",
-      "description": "Success means HTTP 2xx. HTTP 408/504 and explicit timeouts are separate from ambiguous cancellations.",
-      "type": "bargauge",
-      "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (provider,outcome)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.provider.request\" | json | __error__=\"\" | custom_event_name=\"payment.provider.request\" | provider=~\"${provider:regex}\" | keep provider,outcome [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}} ? {{outcome}}",
-          "queryType": "instant"
-        }
-      ],
       "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
         }
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 3,
-      "title": "Webhook decisions",
-      "description": "Duplicate and ignored callbacks are distinct from processing exceptions.",
-      "type": "bargauge",
-      "gridPos": {
-        "x": 12,
-        "y": 4,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
+      "pluginVersion": "12.0.0",
       "targets": [
         {
-          "refId": "A",
-          "expr": "sum by (provider,outcome)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.webhook.result\" | json | __error__=\"\" | custom_event_name=\"payment.webhook.result\" | provider=~\"${provider:regex}\" | keep provider,outcome [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}} ? {{outcome}}",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 4,
-      "title": "HTTP success by provider",
-      "description": "Share of classified HTTP calls. Ambiguous cancellations excluded.",
-      "type": "bargauge",
-      "gridPos": {
-        "x": 0,
-        "y": 12,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "100 * ((sum by (provider)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.provider.request\" | json | __error__=\"\" | custom_event_name=\"payment.provider.request\" | provider=~\"${provider:regex}\" | outcome=~\"Success\" | keep provider [$__range]))) or (0 * sum by (provider)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.provider.request\" | json | __error__=\"\" | custom_event_name=\"payment.provider.request\" | provider=~\"${provider:regex}\" | outcome=~\"Success|HttpError|Timeout|Exception\" | keep provider [$__range])))) / (sum by (provider)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.provider.request\" | json | __error__=\"\" | custom_event_name=\"payment.provider.request\" | provider=~\"${provider:regex}\" | outcome=~\"Success|HttpError|Timeout|Exception\" | keep provider [$__range])) > 0)",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}}",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 5,
-      "title": "HTTP failure by provider",
-      "description": "Share of classified HTTP calls. Ambiguous cancellations excluded.",
-      "type": "bargauge",
-      "gridPos": {
-        "x": 12,
-        "y": 12,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "100 * ((sum by (provider)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.provider.request\" | json | __error__=\"\" | custom_event_name=\"payment.provider.request\" | provider=~\"${provider:regex}\" | outcome=~\"HttpError|Timeout|Exception\" | keep provider [$__range]))) or (0 * sum by (provider)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.provider.request\" | json | __error__=\"\" | custom_event_name=\"payment.provider.request\" | provider=~\"${provider:regex}\" | outcome=~\"Success|HttpError|Timeout|Exception\" | keep provider [$__range])))) / (sum by (provider)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.provider.request\" | json | __error__=\"\" | custom_event_name=\"payment.provider.request\" | provider=~\"${provider:regex}\" | outcome=~\"Success|HttpError|Timeout|Exception\" | keep provider [$__range])) > 0)",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}}",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 6,
-      "title": "Outbound HTTP Mean",
-      "description": "Named payment client through response headers including retry policy.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 20,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "avg_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.provider.request\" | json | __error__=\"\" | custom_event_name=\"payment.provider.request\" | provider=~\"${provider:regex}\" | keep provider,duration_ms | unwrap duration_ms | __error__=\"\" [$__interval]) by (provider)",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}}",
-          "queryType": "range"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 7,
-      "title": "Outbound HTTP p95",
-      "description": "Named payment client through response headers including retry policy.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 20,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "quantile_over_time(0.95, {service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.provider.request\" | json | __error__=\"\" | custom_event_name=\"payment.provider.request\" | provider=~\"${provider:regex}\" | keep provider,duration_ms | unwrap duration_ms | __error__=\"\" [$__interval]) by (provider)",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}}",
-          "queryType": "range"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 8,
-      "title": "Outbound HTTP p99",
-      "description": "Named payment client through response headers including retry policy.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 28,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "quantile_over_time(0.99, {service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.provider.request\" | json | __error__=\"\" | custom_event_name=\"payment.provider.request\" | provider=~\"${provider:regex}\" | keep provider,duration_ms | unwrap duration_ms | __error__=\"\" [$__interval]) by (provider)",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}}",
-          "queryType": "range"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 9,
-      "title": "Provider errors and interruptions",
-      "description": "Exceptions and ambiguous cancellations separated from HTTP failures.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 28,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (provider,outcome)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.provider.request\" | json | __error__=\"\" | custom_event_name=\"payment.provider.request\" | provider=~\"${provider:regex}\" | outcome=~\"HttpError|Timeout|Exception|CancelledOrTimeout\" | keep provider,outcome [$__interval]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}} ? {{outcome}}",
-          "queryType": "range"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 10,
-      "title": "Webhook handler entries",
-      "description": "Handler calls only. Save failures are also included in handler exceptions.",
-      "type": "bargauge",
-      "gridPos": {
-        "x": 0,
-        "y": 36,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (provider)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.webhook.started\" | json | __error__=\"\" | custom_event_name=\"payment.webhook.started\" | provider=~\"${provider:regex}\" | keep provider [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}}",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 11,
-      "title": "Webhook save failures",
-      "description": "Handler calls only. Save failures are also included in handler exceptions.",
-      "type": "bargauge",
-      "gridPos": {
-        "x": 12,
-        "y": 36,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (provider)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.webhook.save_failed\" | json | __error__=\"\" | custom_event_name=\"payment.webhook.save_failed\" | provider=~\"${provider:regex}\" | keep provider [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}}",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 12,
-      "title": "Verification attempts",
-      "description": "Provider response before batch persistence. Processing means still pending at check time.",
-      "type": "bargauge",
-      "gridPos": {
-        "x": 0,
-        "y": 44,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (provider,outcome)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.reconciliation.check\" | json | __error__=\"\" | custom_event_name=\"payment.reconciliation.check\" | provider=~\"${provider:regex}\" | keep provider,outcome [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}} ? {{outcome}}",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 13,
-      "title": "Repeat checks",
-      "description": "Previously checked payments only. A previous check need not have failed.",
-      "type": "bargauge",
-      "gridPos": {
-        "x": 12,
-        "y": 44,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (provider,outcome)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.reconciliation.check\" | json | __error__=\"\" | custom_event_name=\"payment.reconciliation.check\" | provider=~\"${provider:regex}\" | repeat_check=\"True\" | keep provider,outcome [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}} ? {{outcome}}",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 14,
-      "title": "Stale checks still processing",
-      "description": "Eligible stale transactions still processing per interval. Repeats count again.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 52,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (provider)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.reconciliation.check\" | json | __error__=\"\" | custom_event_name=\"payment.reconciliation.check\" | provider=~\"${provider:regex}\" | outcome=~\"Processing\" | keep provider [$__interval]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}}",
-          "queryType": "range"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 15,
-      "title": "Verification p95",
-      "description": "Elapsed provider verification per poll.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 52,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "quantile_over_time(0.95, {service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.reconciliation.check\" | json | __error__=\"\" | custom_event_name=\"payment.reconciliation.check\" | provider=~\"${provider:regex}\" | keep provider,duration_ms | unwrap duration_ms | __error__=\"\" [$__interval]) by (provider)",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}}",
-          "queryType": "range"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 16,
-      "title": "Saved reconciliation outcomes",
-      "description": "Only after the entire batch saves.",
-      "type": "bargauge",
-      "gridPos": {
-        "x": 0,
-        "y": 60,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (provider,outcome)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.saved\" | json | __error__=\"\" | custom_event_name=\"payment.saved\" | provider=~\"${provider:regex}\" | outcome=~\"Succeeded|Failed|Expired|Underpaid|Cancelled\" | origin=\"reconciliation\" | keep provider,outcome [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}} ? {{outcome}}",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 17,
-      "title": "Verification failures",
-      "description": "Provider decisions and exceptions by interval.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 60,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (provider,outcome)(count_over_time({service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.reconciliation.check\" | json | __error__=\"\" | custom_event_name=\"payment.reconciliation.check\" | provider=~\"${provider:regex}\" | outcome=~\"Failed|Expired|Underpaid|Exception\" | keep provider,outcome [$__interval]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{provider}} ? {{outcome}}",
-          "queryType": "range"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 18,
-      "title": "Inbound HTTP p95",
-      "description": "API route time, including application work.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 68,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "Prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le,http_route) (rate(http_server_request_duration_seconds_bucket{job=\"backend-template-webapi\",http_route=~\".*(payments|payment-providers).*\"}[$__rate_interval])))",
           "datasource": {
             "type": "prometheus",
             "uid": "Prometheus"
           },
-          "legendFormat": "{{http_route}}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 19,
-      "title": "Inbound HTTP requests",
-      "description": "All payment routes.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 68,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "Prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
+          "editorMode": "code",
           "expr": "sum by (http_route) (rate(http_server_request_duration_seconds_count{job=\"backend-template-webapi\",http_route=~\".*(payments|payment-providers).*\"}[$__rate_interval]))",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "Prometheus"
-          },
-          "legendFormat": "{{http_route}}",
           "instant": false,
-          "range": true
+          "legendFormat": "{{http_route}}",
+          "range": true,
+          "refId": "A"
         }
       ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
+      "title": "Payment API requests",
+      "type": "timeseries"
     },
     {
-      "id": 20,
-      "title": "Inbound HTTP 5xx",
-      "description": "Server errors per second.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 76,
-        "w": 12,
-        "h": 8
-      },
       "datasource": {
         "type": "prometheus",
         "uid": "Prometheus"
       },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (http_route) (rate(http_server_request_duration_seconds_count{job=\"backend-template-webapi\",http_route=~\".*(payments|payment-providers).*\",http_response_status_code=~\"5..\"}[$__rate_interval]))",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "Prometheus"
-          },
-          "legendFormat": "{{http_route}}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {},
+      "description": "Client and server errors including webhook rejection.",
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
-          "noValue": "No samples",
           "color": {
             "mode": "palette-classic"
           },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "blue"
+                "color": "green",
+                "value": null
               }
             ]
-          }
+          },
+          "unit": "reqps"
         },
         "overrides": []
-      }
-    },
-    {
-      "id": 21,
-      "title": "Webhook 400 / 401",
-      "description": "Includes rejections before handler entry.",
-      "type": "timeseries",
+      },
       "gridPos": {
+        "h": 8,
+        "w": 12,
         "x": 12,
-        "y": 76,
-        "w": 12,
-        "h": 8
+        "y": 4
       },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "Prometheus"
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
       },
+      "pluginVersion": "12.0.0",
       "targets": [
         {
-          "refId": "A",
-          "expr": "sum by (http_route) (rate(http_server_request_duration_seconds_count{job=\"backend-template-webapi\",http_route=~\".*payments/webhooks.*\",http_response_status_code=~\"400|401\"}[$__rate_interval]))",
           "datasource": {
             "type": "prometheus",
             "uid": "Prometheus"
           },
-          "legendFormat": "{{http_route}}",
+          "editorMode": "code",
+          "expr": "sum by (http_response_status_code) (rate(http_server_request_duration_seconds_count{job=\"backend-template-webapi\",http_route=~\".*(payments|payment-providers).*\",http_response_status_code=~\"[45]..\"}[$__rate_interval]))",
           "instant": false,
-          "range": true
+          "legendFormat": "{{http_response_status_code}}",
+          "range": true,
+          "refId": "A"
         }
       ],
-      "options": {},
+      "title": "Payment API errors",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "description": "Inbound API latency by route.",
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
-          "noValue": "No samples",
           "color": {
             "mode": "palette-classic"
           },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "blue"
+                "color": "green",
+                "value": null
               }
             ]
-          }
+          },
+          "unit": "s"
         },
         "overrides": []
-      }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "Prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (http_route,le) (rate(http_server_request_duration_seconds_bucket{job=\"backend-template-webapi\",http_route=~\".*(payments|payment-providers).*\"}[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "{{http_route}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Payment API p95",
+      "type": "timeseries"
     },
     {
-      "id": 22,
-      "title": "Webhook results",
-      "description": "Expand log details for trace_id.",
-      "type": "logs",
-      "gridPos": {
-        "x": 0,
-        "y": 84,
-        "w": 24,
-        "h": 8
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
       },
+      "description": "Incoming HTTP rate including callbacks rejected before the handler.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "Prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (http_route) (rate(http_server_request_duration_seconds_count{job=\"backend-template-webapi\",http_route=~\".*payments/webhooks.*\"}[$__rate_interval]))",
+          "instant": false,
+          "legendFormat": "{{http_route}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Webhook requests",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "description": "Outbound HTTP attempts, including client retries.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 20
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "Prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (server_address) (rate(http_client_request_duration_seconds_count{job=~\"backend-template-webapi|backend-template-consumer\",server_address=~\"sandbox-api[.]bachs[.]io|api[.]credodemo[.]com|api[.]sandbox[.]safehavenmfb[.]com\"}[$__rate_interval]))",
+          "instant": false,
+          "legendFormat": "{{server_address}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Provider HTTP requests",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "description": "Outbound HTTP latency by default provider host.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 20
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "Prometheus"
+          },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (server_address,le) (rate(http_client_request_duration_seconds_bucket{job=~\"backend-template-webapi|backend-template-consumer\",server_address=~\"sandbox-api[.]bachs[.]io|api[.]credodemo[.]com|api[.]sandbox[.]safehavenmfb[.]com\"}[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "{{server_address}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Provider HTTP p95",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "description": "HTTP and transport errors classified by the runtime. Inspect exceptions in Tempo.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 28
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "Prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (server_address,error_type,http_response_status_code) (rate(http_client_request_duration_seconds_count{job=~\"backend-template-webapi|backend-template-consumer\",server_address=~\"sandbox-api[.]bachs[.]io|api[.]credodemo[.]com|api[.]sandbox[.]safehavenmfb[.]com\",error_type!=\"\"}[$__rate_interval]) or rate(http_client_request_duration_seconds_count{job=~\"backend-template-webapi|backend-template-consumer\",server_address=~\"sandbox-api[.]bachs[.]io|api[.]credodemo[.]com|api[.]sandbox[.]safehavenmfb[.]com\",http_response_status_code=~\"[45]..\"}[$__rate_interval]))",
+          "instant": false,
+          "legendFormat": "{{server_address}} {{http_response_status_code}} {{error_type}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Provider HTTP errors",
+      "type": "timeseries"
+    },
+    {
       "datasource": {
         "type": "loki",
         "uid": "Loki"
       },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "{service_name=~\"BackendProjectTemplate[.](${service:regex})\"} |= \"payment.webhook.result\" | json | __error__=\"\" | custom_event_name=\"payment.webhook.result\" | provider=~\"${provider:regex}\"",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "",
-          "queryType": "range"
-        }
-      ],
-      "options": {
-        "showTime": true,
-        "wrapLogMessage": true
-      },
+      "description": "Jobs verification observations before batch save. Exceptions and pending replies have no decision event.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
           "color": {
             "mode": "palette-classic"
           },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "blue"
+                "color": "green",
+                "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
-      }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 28
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "Loki"
+          },
+          "editorMode": "code",
+          "expr": "sum by (terminal_state)(count_over_time({service_name=~\"BackendProjectTemplate[.](Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]reconciliation[.](confirmed|failed)\" | keep terminal_state [$__interval]))",
+          "legendFormat": "{{terminal_state}}",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "title": "Reconciliation decisions",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "Successful handler save signals. Bachs covers verified collections only.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 36
+      },
+      "id": 10,
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "Loki"
+          },
+          "editorMode": "code",
+          "expr": "sum by (provider)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]webhook[.]persisted\" | keep provider [$__range]))",
+          "legendFormat": "{{provider}}",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Webhook persistence events",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "Credo and SafeHaven rejection reasons, not database error counts.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 36
+      },
+      "id": 11,
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "Loki"
+          },
+          "editorMode": "code",
+          "expr": "sum by (provider,failure_reason)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]webhook[.]persistence_failed\" | failure_reason!=\"duplicate_processing\" | keep provider,failure_reason [$__range]))",
+          "legendFormat": "{{provider}} ? {{failure_reason}}",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Rejected callbacks",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "Known duplicate webhook IDs on Credo and SafeHaven.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 44
+      },
+      "id": 12,
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "Loki"
+          },
+          "editorMode": "code",
+          "expr": "sum by (provider)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]webhook[.]persistence_failed\" | failure_reason=\"duplicate_processing\" | keep provider [$__range]))",
+          "legendFormat": "{{provider}}",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Duplicate callbacks",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "Terminal verification decisions. A failed batch may repeat.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 44
+      },
+      "id": 13,
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "Loki"
+          },
+          "editorMode": "code",
+          "expr": "sum by (provider,terminal_state)(count_over_time({service_name=~\"BackendProjectTemplate[.](Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]reconciliation[.](confirmed|failed)\" | keep provider,terminal_state [$__range]))",
+          "legendFormat": "{{provider}} ? {{terminal_state}}",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Reconciliation by provider",
+      "type": "bargauge"
     }
   ],
   "refresh": "30s",
@@ -1156,36 +1071,7 @@
     "observability"
   ],
   "templating": {
-    "list": [
-      {
-        "name": "provider",
-        "label": "Provider",
-        "type": "custom",
-        "query": "bachs,credo,safehaven",
-        "includeAll": true,
-        "allValue": ".*",
-        "multi": true,
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        },
-        "options": []
-      },
-      {
-        "name": "service",
-        "label": "Service",
-        "type": "custom",
-        "query": "WebAPI,Jobs,Consumer",
-        "includeAll": true,
-        "allValue": ".*",
-        "multi": true,
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        },
-        "options": []
-      }
-    ]
+    "list": []
   },
   "time": {
     "from": "now-24h",

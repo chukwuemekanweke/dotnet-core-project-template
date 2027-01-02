@@ -1,5 +1,6 @@
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Contracts.Payments;
+using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Services;
@@ -42,11 +43,14 @@ public sealed class When_ReconcilingPayments_WithSuccessfulVerification_Should
             50,
             CancellationToken.None);
 
-        context.CustomTelemetryContext.Received(1).AddCustomEvent("payment.saved",
+        context.CustomTelemetryContext.Received(1).AddCustomEvent(
+            Observability.EventNames.Payments.ReconciliationConfirmed,
             Arg.Is<Dictionary<string, string>>(fields =>
-                fields.Count == 6 && fields["amount_major"] == "1000" && fields["currency_code"] == "NGN" &&
-                fields["provider"] == "credo" && fields["payment_intent"] == "WalletTopUp" &&
-                fields["outcome"] == "Succeeded" && fields["origin"] == "reconciliation"));
+                fields[Observability.PropertyNames.Payments.AmountMajor] == "1000" &&
+                fields[Observability.PropertyNames.Payments.CurrencyCode] == currency.CurrencyCode &&
+                fields[Observability.PropertyNames.Payments.PaymentIntent] == PaymentIntent.WalletTopUp.ToString() &&
+                fields[Observability.PropertyNames.Payments.TerminalState] == PaymentStatus.Succeeded.ToString()));
+
         result.ProcessedCount.ShouldBe(1);
         transaction.PaymentStatus.ShouldBe(PaymentStatus.Succeeded);
         await context.EventPublisher.Received(1).PublishAsync(

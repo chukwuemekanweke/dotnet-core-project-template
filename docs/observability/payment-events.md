@@ -1,43 +1,43 @@
 # Payment observability
 
-[Back to README](../../README.md) ? [Dashboard JSON](../../observability/grafana/dashboards/)
+[Documentation index](../../README.md) ? [Provisioned dashboards](../../observability/grafana/dashboards/)
 
-Use **Payments Overview** for saved checkout activity, **Payments Operations** for HTTP, callbacks and verification, and **Payments Fulfillment** for downstream work. The dashboards use the provisioned `Loki` and `Prometheus` data sources. Follow a trace ID in `Tempo` when sampling retains the trace.
+Use the dashboards to diagnose activity and failures. Logs are best effort. Use persisted payment and financial records for transaction state and accounting.
 
-## How to read the numbers
+## Overview
 
-- Overview groups by **save time**. A success today can belong to yesterday's initiation. A failed checkout counts only when the failure itself was persisted. Direct recurring charges in SubscriptionRenewalCharger have no equivalent post-save signal here. A renewal verified through the common webhook or reconciliation path can appear.
-- Terminal success is 100 ? Succeeded / (Succeeded + Failed + Expired + Underpaid + Cancelled). Cancelled exists in the model but has no active transition here. The ratio is empty without terminal samples. A positive denominator with no successes yields zero. Missing events can skew both counts.
-- Amounts use invariant decimal **major units** from PaymentTransaction.Amount. NGN 1500.50 stays 1500.50. Provider wire conversions happen separately. Initiated sums use Initiated only. Successful sums use Succeeded only, always grouped by currency. Loki unwraps as floating point. Use accounting records for exact reconciliation.
-- Jobs normally checks up to 50 Initiated transactions aged 5 minutes to 48 hours every 30 seconds with a 2-minute recheck delay. A Processing response reports a stale check, possibly one of many. Repeat means a prior recorded check, regardless of result. A thrown verification can abort the batch without recording a check. No query estimates live backlog, distinct repeat offenders, payments older than the scan window or confirmed payments awaiting fulfillment.
-- Fulfillment shows independent counts. A confirmation may precede the selected range, a retry may follow it, and underpaid wallet funding can credit just the collected amount. Renewal activations also count. Delivery duration includes inbox lookup and save, excluding queue time. There is no cohort percentage or end-to-end duration.
-- These are best-effort operational observations. Saves and exports are separate. A crash, lost logs, concurrent writers, replay or exporter duplication can distort results. Existing duplicate guards suppress known repeats. The dashboards do not deduplicate log delivery or add a persistence mechanism.
+The existing telemetry context writes JSON to Loki and attaches events to the current activity. Filter by provider, currency and intent. All includes older observations missing a dimension. A specific selection requires that field.
 
-## Panel sources
-
-CustomTelemetryContext adds activity events and writes JSON logs with `custom_event_name`. Dots in property keys become underscores. The new events use bounded categories and numeric observations. No metric labels are added.
-
-| Panel group | Event or instrument | Emission and interpretation |
+| Event | Emission point | Meaning |
 | --- | --- | --- |
-| Activity, totals, terminal rate, source, confirmations | `payment.saved` | PaymentInitiationService after checkout save or correlated failure cleanup, ProcessBachsWebhookHandler after verified terminal save, PaymentReconciliationService after successful batch save. Fields are provider, currency_code, payment_intent, outcome, origin and amount_major. Pending checks and duplicate receipts never add volume. |
-| Outbound HTTP counts, rates, failures, mean, p95, p99 | `payment.provider.request` | PaymentRequestTelemetryHandler around each named client call, including any internal retry policy, through response headers. Fields are provider, outcome and duration_ms. 2xx is Success. HttpError, Timeout (408, 504 or explicit timeout exception) and Exception are failures. Both percentages exclude CancelledOrTimeout because the client links caller and timeout tokens. A 2xx can still carry a declined payment. |
-| Webhook entries and decisions | `payment.webhook.started`, `payment.webhook.result` | PaymentWebhookTelemetry wraps Bachs, Credo and SafeHaven handlers. Provider and result distinguish Persisted, InvalidSignature, UnidentifiedTransaction, Duplicate, Cancelled and Exception. Persisted is a receipt decision, including supported non-payment events. Ignored receipts may also be stored. |
-| Webhook save failures | `payment.webhook.save_failed` | A non-cancellation exception saving the inbox or associated changes. Included in handler exceptions, so do not sum these panels. |
-| Stale polls, repeat checks, failures and p95 | `payment.reconciliation.check` | Jobs verification return or exception before batch save. Fields are provider, outcome, repeat_check and duration_ms. The separate saved reconciliation panel uses payment.saved with origin reconciliation. |
-| Wallet and subscription delivery totals, trends and p95 | `payment.fulfillment.started`, `payment.fulfillment.result` | BaseMessageHandler for CreditWalletCommand and ActivateSubscriptionCommand. One attempt per entry. Outcome is Completed after successful inbox save, Duplicate for inbox or business replay, Blocked for entitlement conflicts or blocked activation, Failed for exceptions or Cancelled for cancellation. A purchase may have saved before a later inbox failure. Result fields include payment_intent and duration_ms. |
-| Inbound rate, p95, 5xx and webhook 400/401 | `http_server_request_duration_seconds_count` and `_bucket` | ASP.NET Core Prometheus histogram on WebAPI. Rate by http_route, response class via http_response_status_code, p95 by le. Includes malformed requests rejected before handler entry. |
+| `payment.initiated` | PaymentInitiationService after save | Checkout created. Includes provider, currency_code, payment_intent and amount_major. |
+| `payment.initiation_failed` | Same service after correlated failure cleanup saves | An initiation failure, separate from provider verification. Unpersisted attempts may have no event. |
+| `payment.webhook.persisted` | Provider webhook handlers after save | Bachs verified collections now include intent, currency, amount and terminal_state. A pending check has an empty terminal state. Other receipts do not establish payment success. |
+| `payment.reconciliation.confirmed` and `payment.reconciliation.failed` | PaymentReconciliationService **before** the Jobs batch save | Provider decisions with terminal_state, provider, intent, currency and amount. A failed batch can repeat a decision. |
 
-The legacy events remain available. PaymentInitiationService emits `payment.initiated` and `payment.initiation_failed`. Provider-specific handlers emit subsets of `payment.webhook.received`, `payment.webhook.persisted` and `payment.webhook.persistence_failed`. The last can include rejected or duplicate callbacks. Jobs emits `payment.reconciliation.confirmed` and `payment.reconciliation.failed` before persistence. SuccessfulPaymentConfirmedHandler queues commands and emits `payment.credit_wallet` or `payment.activate_subscription`. CreditWalletHandler emits `payment.wallet.created` and `payment.wallet.credited`. ActivateSubscriptionHandler emits `payment.subscription.activated` or subscription purchase/renewal fulfillment-blocked events. These signals are useful for investigation and can precede the final inbox save.
+**Observed success** is 100 ? Succeeded / (Succeeded + Failed + Expired + Underpaid + Cancelled) across terminal verification events in the selected interval. Cancelled is reserved by the model. No terminal observations means no result. A positive denominator without successes gives zero. The Failed stat excludes expirations and underpayments. Initiations, pending checks and duplicate receipts do not enter the ratio. Earlier checkouts can resolve in this interval. Direct recurring charges outside these paths are excluded.
 
-## Local checks
+`amount_major` is invariant decimal text from PaymentTransaction.Amount. NGN 1500.50 means 1500.50 naira. Initiated and observed successful amounts are separate and grouped by currency, provider and intent. Loki sums floating-point samples and skips older events lacking amounts. Lost, repeated or pre-save events can skew totals. These counts cannot measure a payment cohort or current backlog.
 
-From the root, start monitoring only with the following command. To produce live traffic, also run the local hosts and dependencies with sandbox provider configuration as described in the [README](../../README.md).
+## Operations
+
+- **Inbound** uses the WebAPI Prometheus histogram `http_server_request_duration_seconds` by http_route and http_response_status_code. Webhook rates include requests rejected before a handler runs.
+- **Outbound** uses the existing `http_client_request_duration_seconds` histogram by server_address on WebAPI and Consumer. Both histograms use `_count` for requests per second and `_bucket` for p95 seconds. The client panels match the three default sandbox hosts. Adjust the host matcher for custom endpoints. Retries are HTTP attempts. HTTP success does not confirm payment. Check error_type when present and inspect HttpClient spans in Tempo for timeouts and transport errors. Jobs is outside the local scrape configuration.
+- **Webhook diagnostics** supplement the intake rates. Look for Credo and SafeHaven `payment.webhook.received` (after duplicate checks, before save), `payment.webhook.persisted` and `payment.webhook.persistence_failed`. The last describes rejection, including invalid_signature and transaction_not_found_or_unmapped_status. Duplicate IDs use duplicate_processing and have a separate panel. Bachs duplicate and ignored branches have no equivalent rejection event. Inspect API errors and traces for exceptions. These events cannot count database failures.
+- **Reconciliation** groups terminal observations by provider and state. A Processing reply produces neither outcome. The dashboard cannot identify distinct repeat offenders or all stale transactions.
+
+## Fulfillment
+
+SuccessfulPaymentConfirmedHandler stages commands and emits `payment.credit_wallet` or `payment.activate_subscription`. CreditWalletHandler emits `payment.wallet.created` for a new wallet and `payment.wallet.credited` after applying the credit. ActivateSubscriptionHandler emits `payment.subscription.activated` for purchase or renewal. The blocked panel uses `subscription.purchase.fulfillment_blocked` and `subscription.renewal.fulfillment_blocked`.
+
+Command and effect counts are independent. Delays, retries, idempotent exits and partial wallet settlement prevent a reliable completion percentage. Events can precede final inbox persistence. Inspect `CreditWalletCommand_process` and `ActivateSubscriptionCommand_process` error spans for thrown failures. No durable inbox count or end-to-end latency is inferred.
+
+## Local verification
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.local.yml --profile local up -d grafana otel-collector
 ```
 
-1. Open [Grafana](http://localhost:3000), search for Payments and select All. Use a sandbox wallet checkout and subscription purchase. Confirm the checkout appears before the verified outcome. Repeat a callback and compare receipt decisions with saved counts. Check currency series separately.
-2. Check the provider, currency and intent selections individually and together. Service selects the emitting host. Inbound HTTP panels always use the WebAPI scrape job. Fulfillment lacks provider and currency on command deliveries. The local stack has no reliable shared environment dimension.
-3. In Explore, start with `{service_name=~"BackendProjectTemplate[.](WebAPI|Consumer|Jobs)"} |= "payment.saved"`. Generated projects substitute the service prefix and the `backend-template-webapi` scrape job. Expand structured metadata for trace_id and search Tempo for that ID. Consumer spans include `SuccessfulPaymentConfirmed_process`, `CreditWalletCommand_process` and `ActivateSubscriptionCommand_process`. HTTP spans come from ASP.NET Core and HttpClient instrumentation.
-4. For missing samples, widen the interval and check collector logs, OTLP settings and [Prometheus targets](http://localhost:9090/targets). Empty series alone cannot prove inactivity. Check Grafana query inspector for parser, datasource or series-limit errors. Narrow a busy interval before retrying. Tail sampling may discard normal traces even when logs arrive.
+1. Start the local application hosts using the [README](../../README.md). Open [Grafana](http://localhost:3000) and search for Payments. Check [scrape targets](http://localhost:9090/targets).
+2. Initiate a sandbox checkout, verify a success and a failure, replay a callback and check downstream wallet or subscription events. Compare All and individual filters. Confirm currencies stay separate and replays do not create additional Bachs terminal events.
+3. In Loki Explore, use `{service_name="BackendProjectTemplate.WebAPI"} |= "payment."`. Use the generated project prefix when applicable. Expand trace_id and search in Tempo if the trace survived [sampling](tail-sampling.md). For missing samples, check the selected interval, OTLP export and collector logs. Empty results alone cannot prove zero activity. Use the panel inspector for query and connection errors.

@@ -12,6 +12,7 @@ using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Services;
 using BackendProjectTemplate.Domain.Payments.Specifications;
+using System.Globalization;
 
 namespace BackendProjectTemplate.Application.Payments.Features.ProcessBachsWebhook;
 
@@ -31,15 +32,7 @@ public sealed class ProcessBachsWebhookHandler(
 {
     private static readonly ActorContext AnonymousActorContext = new(null, null, string.Empty, string.Empty);
 
-    public Task<ProcessPaymentWebhookResult> HandleAsync(
-        ProcessBachsWebhookCommand command,
-        CancellationToken cancellationToken)
-    {
-        return PaymentWebhookTelemetry.ObserveAsync(customTelemetryContext, PaymentProviderKeys.Bachs,
-            () => ProcessAsync(command, cancellationToken));
-    }
-
-    private async Task<ProcessPaymentWebhookResult> ProcessAsync(
+    public async Task<ProcessPaymentWebhookResult> HandleAsync(
         ProcessBachsWebhookCommand command,
         CancellationToken cancellationToken)
     {
@@ -84,14 +77,14 @@ public sealed class ProcessBachsWebhookHandler(
         if (validation.SignatureValidationStatus != SignatureValidationStatus.Valid)
         {
             inbox.MarkIgnored(KnownWebhookStatusChangeReasons.Shared.InvalidSignature, now);
-            await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             return new ProcessPaymentWebhookResult(WebhookReceiptStatus.InvalidSignature);
         }
 
         if (!IsSupportedEvent(eventName))
         {
             inbox.MarkIgnored(KnownWebhookStatusChangeReasons.Payments.TransactionNotFoundOrUnmappedStatus, now);
-            await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             return new ProcessPaymentWebhookResult(WebhookReceiptStatus.UnidentifiedTransaction);
         }
 
@@ -102,7 +95,7 @@ public sealed class ProcessBachsWebhookHandler(
             if (customerId is null || paymentMethodId is null)
             {
                 inbox.MarkIgnored(KnownWebhookStatusChangeReasons.Payments.TransactionNotFoundOrUnmappedStatus, now);
-                await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
                 return new ProcessPaymentWebhookResult(WebhookReceiptStatus.UnidentifiedTransaction);
             }
 
@@ -112,13 +105,13 @@ public sealed class ProcessBachsWebhookHandler(
             if (authorization is null)
             {
                 inbox.MarkIgnored(KnownWebhookStatusChangeReasons.Payments.TransactionNotFoundOrUnmappedStatus, now);
-                await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
                 return new ProcessPaymentWebhookResult(WebhookReceiptStatus.UnidentifiedTransaction);
             }
 
             authorization.Activate(authorizationProtector.Protect(paymentMethodId), now);
             inbox.MarkProcessed(KnownWebhookStatusChangeReasons.Shared.SignatureVerified, now);
-            await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             return new ProcessPaymentWebhookResult(WebhookReceiptStatus.Persisted);
         }
 
@@ -129,14 +122,14 @@ public sealed class ProcessBachsWebhookHandler(
         if (paymentTransaction is null)
         {
             inbox.MarkIgnored(KnownWebhookStatusChangeReasons.Payments.TransactionNotFoundOrUnmappedStatus, now);
-            await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             return new ProcessPaymentWebhookResult(WebhookReceiptStatus.UnidentifiedTransaction);
         }
 
         if (paymentTransaction.HasReachedTerminalState())
         {
             inbox.MarkDuplicate("payment_transaction_already_terminal", now);
-            await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             return new ProcessPaymentWebhookResult(WebhookReceiptStatus.Duplicate);
         }
 
@@ -158,12 +151,7 @@ public sealed class ProcessBachsWebhookHandler(
 
         await ApplyVerificationAsync(paymentTransaction, verification, now, cancellationToken);
         inbox.MarkProcessed(verification.StatusChangeReason, now);
-        await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
-
-        if (paymentTransaction.HasReachedTerminalState())
-        {
-            customTelemetryContext.RecordPayment(paymentTransaction, PaymentProviderKeys.Bachs, currency.CurrencyCode, "webhook");
-        }
+        await unitOfWork.SaveChangesAsync(cancellationToken);
 
         customTelemetryContext.AddCustomEvent(
             Observability.EventNames.Payments.WebhookPersisted,
@@ -173,6 +161,12 @@ public sealed class ProcessBachsWebhookHandler(
                 additionalProperties: new Dictionary<string, string>
                 {
                     [Observability.PropertyNames.Payments.Provider] = PaymentProviderKeys.Bachs,
+                    [Observability.PropertyNames.Payments.CurrencyCode] = currency.CurrencyCode,
+                    [Observability.PropertyNames.Payments.PaymentIntent] = paymentTransaction.PaymentIntent.ToString(),
+                    [Observability.PropertyNames.Payments.AmountMajor] = paymentTransaction.Amount.ToString(CultureInfo.InvariantCulture),
+                    [Observability.PropertyNames.Payments.TerminalState] = paymentTransaction.HasReachedTerminalState()
+                        ? paymentTransaction.PaymentStatus.ToString()
+                        : string.Empty,
                     [Observability.PropertyNames.Payments.MerchantReference] = paymentTransaction.MerchantReference,
                     [Observability.PropertyNames.Payments.ProviderReference] = paymentTransaction.ProviderReference ?? string.Empty
                 }));

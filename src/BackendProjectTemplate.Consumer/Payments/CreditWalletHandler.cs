@@ -37,7 +37,7 @@ public sealed class CreditWalletHandler(
 {
     public ICurrentActorAccessor CurrentActorAccessor { get; } = currentActorAccessor;
 
-    protected override async Task<FulfillmentOutcome> HandleAsyncInternal(CreditWalletCommand message, CancellationToken cancellationToken)
+    protected override async Task HandleAsyncInternal(CreditWalletCommand message, CancellationToken cancellationToken)
     {
         if (!message.StakeholderId.HasValue)
         {
@@ -49,7 +49,7 @@ public sealed class CreditWalletHandler(
             cancellationToken);
         if (existingWalletTransaction is not null)
         {
-            return FulfillmentOutcome.Duplicate;
+            return;
         }
 
         var payment = await paymentTransactionRepository.GetByIdAsync(message.PaymentTransactionId, cancellationToken);
@@ -132,7 +132,6 @@ public sealed class CreditWalletHandler(
                     [Observability.PropertyNames.Payments.CurrencyCode] = currency.CurrencyCode,
                     [Observability.PropertyNames.Payments.WalletId] = wallet.Id.ToString()
                 }));
-        return FulfillmentOutcome.Completed;
     }
 
     /// <summary>

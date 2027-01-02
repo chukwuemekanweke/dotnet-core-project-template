@@ -10,6 +10,7 @@ using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Services;
 using BackendProjectTemplate.Domain.Payments.Specifications;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
+using System.Globalization;
 
 namespace BackendProjectTemplate.Application.Payments.Features.InitiatePayment;
 
@@ -118,7 +119,7 @@ public sealed class PaymentInitiationService(
             // The payment and its correlation are already committed, so an idempotent replay would otherwise
             // return a payment with no checkout that never concludes. The customer was given nothing to pay, so
             // the payment can never succeed: fail it so the correlated purchase is released.
-            await FailUninitiatedPaymentAsync(paymentTransaction, paymentProvider, currency.CurrencyCode, command.ActorContext, exception);
+            await FailUninitiatedPaymentAsync(paymentTransaction, paymentProvider, command.ActorContext, exception);
             throw;
         }
 
@@ -152,7 +153,6 @@ public sealed class PaymentInitiationService(
         paymentTransaction.SetPaymentMethodType(initiationResult.PaymentMethodType);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        customTelemetryContext.RecordPayment(paymentTransaction, paymentProvider.ProviderKey, currency.CurrencyCode, "checkout");
         customTelemetryContext.AddCustomEvent(
             Observability.EventNames.Payments.Initiated,
             ObservabilityEventProperties.Create(
@@ -165,6 +165,7 @@ public sealed class PaymentInitiationService(
                     [Observability.PropertyNames.Payments.PaymentIntent] = paymentTransaction.PaymentIntent.ToString(),
                     [Observability.PropertyNames.Payments.MerchantReference] = paymentTransaction.MerchantReference,
                     [Observability.PropertyNames.Payments.ProviderReference] = paymentTransaction.ProviderReference ?? string.Empty,
+                    [Observability.PropertyNames.Payments.AmountMajor] = paymentTransaction.Amount.ToString(CultureInfo.InvariantCulture),
                     [Observability.PropertyNames.Payments.CurrencyCode] = currency.CurrencyCode
                 }));
 
@@ -182,7 +183,6 @@ public sealed class PaymentInitiationService(
     private async Task FailUninitiatedPaymentAsync(
         PaymentTransaction paymentTransaction,
         PaymentProvider paymentProvider,
-        string currencyCode,
         ActorContext actorContext,
         Exception providerException)
     {
@@ -206,7 +206,6 @@ public sealed class PaymentInitiationService(
                 cleanupException);
         }
 
-        customTelemetryContext.RecordPayment(paymentTransaction, paymentProvider.ProviderKey, currencyCode, "checkout");
         customTelemetryContext.AddCustomEvent(
             Observability.EventNames.Payments.InitiationFailed,
             ObservabilityEventProperties.Create(

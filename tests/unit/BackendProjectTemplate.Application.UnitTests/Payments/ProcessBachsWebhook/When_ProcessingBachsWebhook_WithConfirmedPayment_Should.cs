@@ -2,6 +2,7 @@ using BackendProjectTemplate.Application.Payments.Features.ProcessBachsWebhook;
 using BackendProjectTemplate.Application.Payments.Features.ProcessPaymentWebhook;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Contracts.Payments;
+using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Services;
@@ -83,6 +84,14 @@ public sealed class When_ProcessingBachsWebhook_WithConfirmedPayment_Should
                 null,
                 null),
             CancellationToken.None);
+
+        context.CustomTelemetryContext.Received(1).AddCustomEvent(
+            Observability.EventNames.Payments.WebhookPersisted,
+            Arg.Is<Dictionary<string, string>>(fields =>
+                fields[Observability.PropertyNames.Payments.AmountMajor] == "2500" &&
+                fields[Observability.PropertyNames.Payments.CurrencyCode] == currency.CurrencyCode &&
+                fields[Observability.PropertyNames.Payments.PaymentIntent] == PaymentIntent.WalletTopUp.ToString() &&
+                fields[Observability.PropertyNames.Payments.TerminalState] == PaymentStatus.Succeeded.ToString()));
 
         result.Status.ShouldBe(WebhookReceiptStatus.Persisted);
         transaction.PaymentStatus.ShouldBe(PaymentStatus.Succeeded);

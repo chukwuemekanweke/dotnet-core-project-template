@@ -17,10 +17,6 @@ public sealed class When_HandlingCreditWallet_WithDuplicatePaymentTransaction_Sh
 
         await context.CreateCreditWalletHandler().HandleAsync(command, CancellationToken.None);
 
-        context.CustomTelemetryContext.Received(1).AddCustomEvent("payment.fulfillment.result",
-            Arg.Is<Dictionary<string, string>>(fields =>
-                fields["payment_intent"] == "WalletTopUp" && fields["outcome"] == "Duplicate"));
-
         await context.UnitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
         await context.WalletRepository.DidNotReceive().AddAsync(Arg.Any<Wallet>(), Arg.Any<CancellationToken>());
         context.WalletRepository.DidNotReceive().Update(Arg.Any<Wallet>());

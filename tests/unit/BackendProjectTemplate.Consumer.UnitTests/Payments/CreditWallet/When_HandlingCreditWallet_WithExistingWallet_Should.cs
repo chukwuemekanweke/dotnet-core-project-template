@@ -30,10 +30,6 @@ public sealed class When_HandlingCreditWallet_WithExistingWallet_Should
 
         await context.CreateCreditWalletHandler().HandleAsync(command, CancellationToken.None);
 
-        context.CustomTelemetryContext.Received(1).AddCustomEvent("payment.fulfillment.result",
-            Arg.Is<Dictionary<string, string>>(fields =>
-                fields["payment_intent"] == "WalletTopUp" && fields["outcome"] == "Completed"));
-
         capturedWallet.ShouldNotBeNull();
         capturedWallet.Balance.ShouldBe(2500.50m);
         capturedTransaction.ShouldNotBeNull();

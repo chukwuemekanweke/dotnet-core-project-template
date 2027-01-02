@@ -21,355 +21,431 @@
   "id": null,
   "links": [
     {
-      "type": "dashboards",
-      "title": "Payments",
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true,
       "tags": [
         "payments"
       ],
-      "includeVars": true,
-      "keepTime": true,
-      "asDropdown": false
+      "title": "Payments",
+      "type": "dashboards"
     },
     {
+      "targetBlank": true,
+      "title": "Explore logs",
       "type": "link",
+      "url": "/explore?schemaVersion=1&panes=%7B%22payment%22%3A%7B%22datasource%22%3A%22Loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22Loki%22%2C%22type%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D~%5C%22BackendProjectTemplate%5B.%5D%28WebAPI%7CJobs%7CConsumer%29%5C%22%7D%20%7C~%20%5C%22payment%5B.%5D%7Cfulfillment_blocked%5C%22%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+    },
+    {
+      "targetBlank": true,
       "title": "Explore traces",
-      "url": "/explore?left=%5B%22now-1h%22,%22now%22,%22Tempo%22,%7B%7D%5D"
+      "type": "link",
+      "url": "/explore?schemaVersion=1&panes=%7B%22payment%22%3A%7B%22datasource%22%3A%22Tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22Tempo%22%2C%22type%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
     }
   ],
   "panels": [
     {
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
       "id": 1,
-      "type": "text",
+      "options": {
+        "content": "Each panel counts independent Consumer events. Dispatch signals precede delivery. Business events can precede the final inbox save. Retries may repeat observations. Inspect failed consumer spans in Tempo. **No samples** can mean no matching activity or missing logs. Check ingestion and the time range. Query and connection errors require investigation.",
+        "mode": "markdown"
+      },
+      "pluginVersion": "12.0.0",
       "title": "Reading this dashboard",
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 24,
-        "h": 4
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "Compare independent throughputs. Confirmations cover saved checkout successes. Consumer attempts include retries, renewal activations and eligible underpaid wallet funding. No cohort or queue depth is implied. **No samples** can mean no matching activity or missing logs. Check ingestion and the time range. Query and connection errors require investigation."
-      }
+      "type": "text"
     },
     {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "SuccessfulPaymentConfirmedHandler staged the command in the outbox.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 4
+      },
       "id": 2,
-      "title": "Wallet confirmed",
-      "description": "Selected window. Completions require successful inbox save. Failures count attempts.",
-      "type": "stat",
-      "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 6,
-        "h": 5
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.saved\" | json | __error__=\"\" | custom_event_name=\"payment.saved\" | payment_intent=\"WalletTopUp\" | outcome=~\"Succeeded\" | keep custom_event_name [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "",
-          "queryType": "instant"
-        }
-      ],
       "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
+          "fields": "",
           "values": false
         },
-        "colorMode": "value",
-        "graphMode": "none"
+        "textMode": "auto"
       },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "Loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](Consumer)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]credit_wallet\" | keep custom_event_name [$__range]))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Wallet command queued",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "Handler recorded the business effect. Final message persistence may still fail.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
           "color": {
             "mode": "thresholds"
           },
+          "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "blue"
+                "color": "blue",
+                "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
-      }
-    },
-    {
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 4
+      },
       "id": 3,
-      "title": "Wallet started",
-      "description": "Selected window. Completions require successful inbox save. Failures count attempts.",
-      "type": "stat",
-      "gridPos": {
-        "x": 6,
-        "y": 4,
-        "w": 6,
-        "h": 5
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.started\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.started\" | payment_intent=\"WalletTopUp\" | keep custom_event_name [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "",
-          "queryType": "instant"
-        }
-      ],
       "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
+          "fields": "",
           "values": false
         },
-        "colorMode": "value",
-        "graphMode": "none"
+        "textMode": "auto"
       },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "Loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](Consumer)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]wallet[.]credited\" | keep custom_event_name [$__range]))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Wallet effect recorded",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "SuccessfulPaymentConfirmedHandler staged the command in the outbox.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
           "color": {
             "mode": "thresholds"
           },
+          "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "blue"
+                "color": "blue",
+                "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
-      }
-    },
-    {
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 4
+      },
       "id": 4,
-      "title": "Wallet completed",
-      "description": "Selected window. Completions require successful inbox save. Failures count attempts.",
-      "type": "stat",
-      "gridPos": {
-        "x": 12,
-        "y": 4,
-        "w": 6,
-        "h": 5
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.result\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.result\" | payment_intent=\"WalletTopUp\" | outcome=~\"Completed\" | keep custom_event_name [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "",
-          "queryType": "instant"
-        }
-      ],
       "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
+          "fields": "",
           "values": false
         },
-        "colorMode": "value",
-        "graphMode": "none"
+        "textMode": "auto"
       },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "Loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](Consumer)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]activate_subscription\" | keep custom_event_name [$__range]))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Subscription command queued",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "Handler recorded the business effect. Final message persistence may still fail.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
           "color": {
             "mode": "thresholds"
           },
+          "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "blue"
+                "color": "blue",
+                "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
-      }
-    },
-    {
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 4
+      },
       "id": 5,
-      "title": "Wallet failed",
-      "description": "Selected window. Completions require successful inbox save. Failures count attempts.",
-      "type": "stat",
-      "gridPos": {
-        "x": 18,
-        "y": 4,
-        "w": 6,
-        "h": 5
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.result\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.result\" | payment_intent=\"WalletTopUp\" | outcome=~\"Failed\" | keep custom_event_name [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "",
-          "queryType": "instant"
-        }
-      ],
       "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
+          "fields": "",
           "values": false
         },
-        "colorMode": "value",
-        "graphMode": "none"
+        "textMode": "auto"
       },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "Loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](Consumer)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]subscription[.]activated\" | keep custom_event_name [$__range]))",
+          "legendFormat": "",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Subscription effect recorded",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "Commands and business effects per interval. Activation includes renewals.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
           "color": {
-            "mode": "thresholds"
+            "mode": "palette-classic"
           },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 1,
-                "color": "red"
+                "color": "green",
+                "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
-      }
-    },
-    {
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
       "id": 6,
-      "title": "Wallet delivery outcomes",
-      "description": "Blocked and duplicate deliveries do not count as completions.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 9,
-        "w": 12,
-        "h": 8
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
       },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
+      "pluginVersion": "12.0.0",
       "targets": [
         {
-          "refId": "A",
-          "expr": "sum by (outcome)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.result\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.result\" | payment_intent=\"WalletTopUp\" | keep outcome [$__interval]))",
           "datasource": {
             "type": "loki",
             "uid": "Loki"
           },
-          "legendFormat": "{{outcome}}",
-          "queryType": "range"
+          "editorMode": "code",
+          "expr": "sum by (custom_event_name)(count_over_time({service_name=~\"BackendProjectTemplate[.](Consumer)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.](credit_wallet|wallet[.]credited|activate_subscription|subscription[.]activated)\" | keep custom_event_name [$__interval]))",
+          "legendFormat": "{{custom_event_name}}",
+          "queryType": "range",
+          "refId": "A"
         }
       ],
-      "options": {},
+      "title": "Wallet and subscription activity",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "Purchase and renewal block reasons. This excludes thrown exceptions.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "blue"
+                "color": "blue",
+                "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
-      }
-    },
-    {
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
       "id": 7,
-      "title": "Wallet result totals",
-      "description": "Counts by outcome including idempotent exits.",
-      "type": "bargauge",
-      "gridPos": {
-        "x": 12,
-        "y": 9,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (outcome)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.result\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.result\" | payment_intent=\"WalletTopUp\" | keep outcome [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{outcome}}",
-          "queryType": "instant"
-        }
-      ],
       "options": {
-        "orientation": "horizontal",
         "displayMode": "gradient",
+        "orientation": "horizontal",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -377,517 +453,22 @@
           "values": false
         }
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 8,
-      "title": "Subscription confirmed",
-      "description": "Selected window. Completions require successful inbox save. Failures count attempts.",
-      "type": "stat",
-      "gridPos": {
-        "x": 0,
-        "y": 17,
-        "w": 6,
-        "h": 5
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
+      "pluginVersion": "12.0.0",
       "targets": [
         {
-          "refId": "A",
-          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.saved\" | json | __error__=\"\" | custom_event_name=\"payment.saved\" | payment_intent=\"Subscription\" | outcome=~\"Succeeded\" | keep custom_event_name [$__range]))",
           "datasource": {
             "type": "loki",
             "uid": "Loki"
           },
-          "legendFormat": "",
-          "queryType": "instant"
+          "editorMode": "code",
+          "expr": "sum by (custom_event_name,failure_reason)(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} |= \"fulfillment_blocked\" | json | __error__=\"\" | custom_event_name=~\"subscription[.](purchase|renewal)[.]fulfillment_blocked\" | keep custom_event_name,failure_reason [$__range]))",
+          "legendFormat": "{{custom_event_name}} ? {{failure_reason}}",
+          "queryType": "instant",
+          "refId": "A"
         }
       ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 9,
-      "title": "Subscription started",
-      "description": "Selected window. Completions require successful inbox save. Failures count attempts.",
-      "type": "stat",
-      "gridPos": {
-        "x": 6,
-        "y": 17,
-        "w": 6,
-        "h": 5
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.started\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.started\" | payment_intent=\"Subscription\" | keep custom_event_name [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 10,
-      "title": "Subscription completed",
-      "description": "Selected window. Completions require successful inbox save. Failures count attempts.",
-      "type": "stat",
-      "gridPos": {
-        "x": 12,
-        "y": 17,
-        "w": 6,
-        "h": 5
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.result\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.result\" | payment_intent=\"Subscription\" | outcome=~\"Completed\" | keep custom_event_name [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 11,
-      "title": "Subscription failed",
-      "description": "Selected window. Completions require successful inbox save. Failures count attempts.",
-      "type": "stat",
-      "gridPos": {
-        "x": 18,
-        "y": 17,
-        "w": 6,
-        "h": 5
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.result\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.result\" | payment_intent=\"Subscription\" | outcome=~\"Failed\" | keep custom_event_name [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 1,
-                "color": "red"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 12,
-      "title": "Subscription delivery outcomes",
-      "description": "Blocked and duplicate deliveries do not count as completions.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 22,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (outcome)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.result\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.result\" | payment_intent=\"Subscription\" | keep outcome [$__interval]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{outcome}}",
-          "queryType": "range"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 13,
-      "title": "Subscription result totals",
-      "description": "Counts by outcome including idempotent exits.",
-      "type": "bargauge",
-      "gridPos": {
-        "x": 12,
-        "y": 22,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (outcome)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.result\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.result\" | payment_intent=\"Subscription\" | keep outcome [$__range]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{outcome}}",
-          "queryType": "instant"
-        }
-      ],
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 14,
-      "title": "Delivery p95",
-      "description": "Handler entry through save or exception. Excludes queue delay.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 30,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "quantile_over_time(0.95, {service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.result\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.result\" | keep payment_intent,duration_ms | unwrap duration_ms | __error__=\"\" [$__interval]) by (payment_intent)",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{payment_intent}}",
-          "queryType": "range"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 15,
-      "title": "Confirmation trend",
-      "description": "Confirmed payment events by intent.",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 12,
-        "y": 30,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (payment_intent)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.saved\" | json | __error__=\"\" | custom_event_name=\"payment.saved\" | outcome=~\"Succeeded\" | keep payment_intent [$__interval]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "{{payment_intent}}",
-          "queryType": "range"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 16,
-      "title": "Delivery results",
-      "description": "Expand log details for trace_id.",
-      "type": "logs",
-      "gridPos": {
-        "x": 0,
-        "y": 38,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "{service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs|Consumer)\"} |= \"payment.fulfillment.result\" | json | __error__=\"\" | custom_event_name=\"payment.fulfillment.result\"",
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "legendFormat": "",
-          "queryType": "range"
-        }
-      ],
-      "options": {
-        "showTime": true,
-        "wrapLogMessage": true
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No samples",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      }
+      "title": "Activation blocked",
+      "type": "bargauge"
     }
   ],
   "refresh": "30s",

@@ -21,15 +21,7 @@ public abstract class ProcessSafeHavenWebhookHandlerBase<TData>(
 {
     private static readonly ActorContext AnonymousActorContext = new(null, null, string.Empty, string.Empty);
 
-    public Task<ProcessPaymentWebhookResult> HandleAsync(
-        ProcessSafeHavenWebhookCommand<TData> command,
-        CancellationToken cancellationToken)
-    {
-        return PaymentWebhookTelemetry.ObserveAsync(customTelemetryContext, PaymentProviderKeys.SafeHaven,
-            () => ProcessAsync(command, cancellationToken));
-    }
-
-    private async Task<ProcessPaymentWebhookResult> ProcessAsync(
+    public async Task<ProcessPaymentWebhookResult> HandleAsync(
         ProcessSafeHavenWebhookCommand<TData> command,
         CancellationToken cancellationToken)
     {
@@ -81,7 +73,7 @@ public abstract class ProcessSafeHavenWebhookHandlerBase<TData>(
         if (validationResult.SignatureValidationStatus == SignatureValidationStatus.Invalid)
         {
             inbox.MarkIgnored(KnownWebhookStatusChangeReasons.Shared.InvalidSignature, now);
-            await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             customTelemetryContext.AddCustomEvent(
                 Observability.EventNames.Payments.WebhookPersistenceFailed,
                 ObservabilityEventProperties.Create(
@@ -95,7 +87,7 @@ public abstract class ProcessSafeHavenWebhookHandlerBase<TData>(
         if (paymentTransaction is null || !webhookDetails.IsSupportedEvent)
         {
             inbox.MarkIgnored(KnownWebhookStatusChangeReasons.Payments.TransactionNotFoundOrUnmappedStatus, now);
-            await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             customTelemetryContext.AddCustomEvent(
                 Observability.EventNames.Payments.WebhookPersistenceFailed,
                 ObservabilityEventProperties.Create(
@@ -105,7 +97,7 @@ public abstract class ProcessSafeHavenWebhookHandlerBase<TData>(
             return new ProcessPaymentWebhookResult(WebhookReceiptStatus.UnidentifiedTransaction);
         }
 
-        await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
         customTelemetryContext.AddCustomEvent(
             Observability.EventNames.Payments.WebhookPersisted,
             ObservabilityEventProperties.Create(

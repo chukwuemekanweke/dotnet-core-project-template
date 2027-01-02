@@ -60,11 +60,9 @@ only when `StakeholderId` is genuinely unavailable. See [[dotnet-style]].
 
 Do not add probabilistic/head sampling logic in Application, WebAPI, Consumer, or Jobs code. If a new failure-handling boundary is added, mark its `Activity` as errored the same way the existing ones do, so local tail sampling keeps it.
 
-## Payment telemetry
+## Payment events
 
-- Use the post-save `payment.saved` event for checkout and verified terminal throughput. Legacy
-  reconciliation events precede the batch save. Keep amounts in major units grouped by currency.
-- Payment command handlers return a delivery-local fulfillment outcome. BaseMessageHandler reports
-  completion only after the inbox save. Keep blocked and duplicate deliveries distinct.
-- Provider HTTP results, webhook receipts and reconciliation checks are operational attempts.
-  Keep these events free of references, raw errors and payloads.
+- Keep payment observations at existing handler boundaries. Initiation and verified Bachs receipts follow
+  their saves. Reconciliation events precede the batch save and consumer events can precede inbox persistence.
+- The structured amount_major property is invariant decimal text in major units. Aggregate by currency_code.
+  Do not treat event counts as durable ledger entries or use correlation identifiers as metric labels.

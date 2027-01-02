@@ -27,10 +27,6 @@ public sealed class When_HandlingActivateSubscription_WithDuplicatePaymentTransa
 
         await context.CreateActivateSubscriptionHandler().HandleAsync(command, CancellationToken.None);
 
-        context.CustomTelemetryContext.Received(1).AddCustomEvent("payment.fulfillment.result",
-            Arg.Is<Dictionary<string, string>>(fields =>
-                fields["payment_intent"] == "Subscription" && fields["outcome"] == "Duplicate"));
-
         await context.UnitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
         // A redelivered activation schedules no second renewal or upcoming-renewal notice.
         await context.CommandSender.DidNotReceiveWithAnyArgs()

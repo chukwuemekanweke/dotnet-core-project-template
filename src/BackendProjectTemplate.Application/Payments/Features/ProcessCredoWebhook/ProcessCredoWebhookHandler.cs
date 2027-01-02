@@ -22,15 +22,7 @@ public sealed class ProcessCredoWebhookHandler(
 {
     private static readonly ActorContext AnonymousActorContext = new(null, null, string.Empty, string.Empty);
 
-    public Task<ProcessPaymentWebhookResult> HandleAsync(
-        ProcessCredoWebhookCommand command,
-        CancellationToken cancellationToken)
-    {
-        return PaymentWebhookTelemetry.ObserveAsync(customTelemetryContext, PaymentProviderKeys.Credo,
-            () => ProcessAsync(command, cancellationToken));
-    }
-
-    private async Task<ProcessPaymentWebhookResult> ProcessAsync(
+    public async Task<ProcessPaymentWebhookResult> HandleAsync(
         ProcessCredoWebhookCommand command,
         CancellationToken cancellationToken)
     {
@@ -90,7 +82,7 @@ public sealed class ProcessCredoWebhookHandler(
         if (validationResult.SignatureValidationStatus == SignatureValidationStatus.Invalid)
         {
             inbox.MarkIgnored(KnownWebhookStatusChangeReasons.Shared.InvalidSignature, now);
-            await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             customTelemetryContext.AddCustomEvent(
                 Observability.EventNames.Payments.WebhookPersistenceFailed,
                 ObservabilityEventProperties.Create(
@@ -107,7 +99,7 @@ public sealed class ProcessCredoWebhookHandler(
         if (paymentTransaction is null || !webhookDetails.IsSupportedEvent)
         {
             inbox.MarkIgnored(KnownWebhookStatusChangeReasons.Payments.TransactionNotFoundOrUnmappedStatus, now);
-            await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             customTelemetryContext.AddCustomEvent(
                 Observability.EventNames.Payments.WebhookPersistenceFailed,
                 ObservabilityEventProperties.Create(
@@ -120,7 +112,7 @@ public sealed class ProcessCredoWebhookHandler(
             return new ProcessPaymentWebhookResult(WebhookReceiptStatus.UnidentifiedTransaction);
         }
 
-        await PaymentWebhookTelemetry.SaveAsync(unitOfWork, customTelemetryContext, paymentProvider.ProviderKey, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
         customTelemetryContext.AddCustomEvent(
             Observability.EventNames.Payments.WebhookPersisted,
             ObservabilityEventProperties.Create(
