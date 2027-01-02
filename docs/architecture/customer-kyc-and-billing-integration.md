@@ -236,3 +236,5 @@ Verdict: CAF-FE-006 is **READY WITH CONFIGURATION** because the API and lifecycl
 environment must set a valid KYCAID return URL and credentials. CAF-FE-007 is **READY WITH CONFIGURATION**
 because customer contracts are complete and Bachs now supports intent-specific correlated return routes, but
 provider credentials, webhook registration and public return URLs remain deployment configuration.
+
+[Documentation index](../../README.md#documentation)

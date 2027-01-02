@@ -68,3 +68,5 @@ them; use `decimalPlaces` only to choose how many fraction digits to display (`2
 XAF). Amounts sent to the API must not have more decimal places than the currency allows; they are rejected
 with `400`, never rounded. Analytics amounts can carry more digits from normalization; see
 [subscription-analytics.md](subscription-analytics.md#monetary-precision).
+
+[Documentation index](../../README.md#documentation)

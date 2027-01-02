@@ -93,3 +93,5 @@ does not yet perform multipart upload; deployments must size request timeouts an
 `RequestedByUserId` is intentionally retained as an Identity snapshot alongside stakeholder ownership. Current
 authorization resolves through `RequestedByStakeholderId` and requires its present `AppUserId` to match the
 snapshot; this prevents a reassigned stakeholder record from inheriting historical exports.
+
+[Documentation index](../../README.md#documentation)

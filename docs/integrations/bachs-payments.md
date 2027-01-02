@@ -76,3 +76,5 @@ each recorded once.
 
 This phase does not support Connect accounts, payouts, refunds, free checkouts, or customer-initiated direct
 charges. Subscription renewal uses the provider-neutral recurring-charge boundary and a consented saved method.
+
+[Documentation index](../../README.md#documentation)

@@ -271,3 +271,5 @@ contract and with older responses:
   account exists.
 - An incoming `X-Flow-Id` that is too long, contains other characters or is sent more than once is replaced
   with a generated id before it reaches logs, spans, audit rows or messages.
+
+[Documentation index](../../README.md#documentation)

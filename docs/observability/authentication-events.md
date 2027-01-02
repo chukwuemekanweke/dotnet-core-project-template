@@ -107,8 +107,8 @@ Current shared source:
 
 The current source-of-truth constants live in:
 
-- [Observability.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Domain/Common/Observability/Observability.cs)
-- [ObservabilityFailureReasons.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Domain/Common/Observability/ObservabilityFailureReasons.cs)
+- [Observability.cs](../../src/BackendProjectTemplate.Domain/Common/Observability/Observability.cs)
+- [ObservabilityFailureReasons.cs](../../src/BackendProjectTemplate.Domain/Common/Observability/ObservabilityFailureReasons.cs)
 
 ## Standard Property Contract
 
@@ -397,24 +397,25 @@ Failure context currently expected:
 
 The main current implementation points are:
 
-- [SignUpHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Application/Authentication/Features/SignUp/SignUpHandler.cs)
-- [GoogleSignUpHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Application/Authentication/Features/GoogleSignUp/GoogleSignUpHandler.cs)
-- [SignUpOtpHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Application/Authentication/Features/SignUpOtp/SignUpOtpHandler.cs)
-- [SignInHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Application/Authentication/Features/SignIn/SignInHandler.cs)
-- [GoogleSignInHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Application/Authentication/Features/GoogleSignIn/GoogleSignInHandler.cs)
-- [RequestPasswordResetHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Application/Authentication/Features/RequestPasswordReset/RequestPasswordResetHandler.cs)
-- [CompletePasswordResetHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Application/Authentication/Features/CompletePasswordReset/CompletePasswordResetHandler.cs)
-- [RefreshSessionHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Application/Authentication/Features/RefreshSession/RefreshSessionHandler.cs)
-- [LogoutSessionHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Application/Authentication/Features/LogoutSession/LogoutSessionHandler.cs)
-- [UpdateProfileHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Application/Stakeholders/Features/UpdateProfile/UpdateProfileHandler.cs)
-- [UploadAvatarHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Application/Stakeholders/Features/UploadAvatar/UploadAvatarHandler.cs)
-- [UserCreatedHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Consumer/Authentication/UserCreatedHandler.cs)
-- [ResetPasswordHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Consumer/Authentication/ResetPasswordHandler.cs)
-- [UserSignInSuccessfulHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Consumer/Authentication/UserSignInSuccessfulHandler.cs)
-- [UserSignInFailedHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Consumer/Authentication/UserSignInFailedHandler.cs)
-- [UserAccessTokenRefreshedHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Consumer/Authentication/UserAccessTokenRefreshedHandler.cs)
-- [CurrentActorMiddleware.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.WebAPI/Infrastructure/CurrentActorMiddleware.cs)
-- [BaseMessageHandler.cs](/C:/Work/Chidelu/BackendProjectTemplate/src/BackendProjectTemplate.Consumer/BaseMessageHandler.cs)
+- [SignUpHandler.cs](../../src/BackendProjectTemplate.Application/Authentication/Features/SignUp/SignUpHandler.cs)
+- [GoogleSignUpHandler.cs](../../src/BackendProjectTemplate.Application/Authentication/Features/GoogleSignUp/GoogleSignUpHandler.cs)
+- [SignUpOtpHandler.cs](../../src/BackendProjectTemplate.Application/Authentication/Features/SignUpOtp/SignUpOtpHandler.cs)
+- [SignInHandler.cs](../../src/BackendProjectTemplate.Application/Authentication/Features/SignIn/SignInHandler.cs)
+- [GoogleSignInHandler.cs](../../src/BackendProjectTemplate.Application/Authentication/Features/GoogleSignIn/GoogleSignInHandler.cs)
+- [RequestPasswordResetHandler.cs](../../src/BackendProjectTemplate.Application/Authentication/Features/RequestPasswordReset/RequestPasswordResetHandler.cs)
+- [CompletePasswordResetHandler.cs](../../src/BackendProjectTemplate.Application/Authentication/Features/CompletePasswordReset/CompletePasswordResetHandler.cs)
+- [RefreshSessionHandler.cs](../../src/BackendProjectTemplate.Application/Authentication/Features/RefreshSession/RefreshSessionHandler.cs)
+- [LogoutSessionHandler.cs](../../src/BackendProjectTemplate.Application/Authentication/Features/LogoutSession/LogoutSessionHandler.cs)
+- [UpdateProfileHandler.cs](../../src/BackendProjectTemplate.Application/Stakeholders/Features/UpdateProfile/UpdateProfileHandler.cs)
+- [CreateAvatarUploadHandler.cs](../../src/BackendProjectTemplate.Application/Stakeholders/Features/CreateAvatarUpload/CreateAvatarUploadHandler.cs)
+- [CompleteAvatarUploadHandler.cs](../../src/BackendProjectTemplate.Application/Stakeholders/Features/CompleteAvatarUpload/CompleteAvatarUploadHandler.cs)
+- [UserCreatedHandler.cs](../../src/BackendProjectTemplate.Consumer/Authentication/UserCreatedHandler.cs)
+- [ResetPasswordHandler.cs](../../src/BackendProjectTemplate.Consumer/Authentication/ResetPasswordHandler.cs)
+- [UserSignInSuccessfulHandler.cs](../../src/BackendProjectTemplate.Consumer/Authentication/UserSignInSuccessfulHandler.cs)
+- [UserSignInFailedHandler.cs](../../src/BackendProjectTemplate.Consumer/Authentication/UserSignInFailedHandler.cs)
+- [UserAccessTokenRefreshedHandler.cs](../../src/BackendProjectTemplate.Consumer/Authentication/UserAccessTokenRefreshedHandler.cs)
+- [CurrentActorMiddleware.cs](../../src/BackendProjectTemplate.WebAPI/Infrastructure/CurrentActorMiddleware.cs)
+- [BaseMessageHandler.cs](../../src/BackendProjectTemplate.Consumer/BaseMessageHandler.cs)
 
 ## Grafana Dashboard Plan
 
@@ -637,3 +638,4 @@ The next observability deliverable after this spec should be one of:
 
 Do not expand custom-event payloads ad hoc while doing that follow-up work. Keep changes aligned with this document unless the observability contract is intentionally revised first.
 
+[Documentation index](../../README.md#documentation)

@@ -112,3 +112,5 @@ The command payload still carries OTP plaintext through outbox, broker, possible
 
 - If Mailtrap accepts a message and saving the `Sent` state then fails, redelivery can send a duplicate email. There is no provider idempotency key or reconciliation. Tracked in https://trello.com/c/fwkBsiRt.
 - Template structure is validated only for the sections that render. A malformed placeholder inside a block that is not rendered is not detected until that block renders. Tracked in https://trello.com/c/pvkZdeo0.
+
+[Documentation index](../../README.md#documentation)

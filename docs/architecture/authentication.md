@@ -2,6 +2,10 @@
 
 The backend uses ASP.NET Core Identity for users, passwords, lockout, email confirmation, external-login associations, authenticator-app TOTP, and recovery codes. Successful authentication creates an `AuthenticationSession`, then issues the normal JWT access token and rotating refresh token. Google authentication and MFA extend this lifecycle; neither creates a separate user or session model.
 
+## Passkeys
+
+The [passkey controller](../../src/BackendProjectTemplate.WebAPI/Features/Authentication/Passkeys/PasskeysController.cs) uses `/api/v1/authentication/passkeys`. Authenticated registration starts with POST `registration-options` and completes with POST `registrations`. Anonymous sign-in uses POST `authentication-options` followed by POST `authentication-completions`. Use the browser credential API between the two requests. Authenticated users can list credentials with GET on the base route and rename or remove a credential with PATCH or DELETE on its credential ID.
+
 ## First factor and authenticated-session boundary
 
 Password or Google verification is only the first factor for an MFA-enabled user. After the existing account, tenant, lockout, and email-confirmation checks succeed, the backend returns `outcome: "two_factor_required"`, an opaque challenge, and its expiry. It does not create an `AuthenticationSession`, issue access or refresh tokens, or publish `UserSignInSuccessful` at that point. Users without MFA continue to receive `outcome: "authenticated"` and the normal token fields.
@@ -97,3 +101,5 @@ such as `user_not_found`, `session_not_found`, `passkey_not_found`, `email_alrea
 `invalid_otp` and `incorrect_current_password` now have their own codes too. Email confirmation returns
 `email_confirmation_failed` for every failure, so the response does not reveal whether an account exists.
 The full catalog is in `api-error-contract.md`.
+
+[Documentation index](../../README.md#documentation)

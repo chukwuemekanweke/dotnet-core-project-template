@@ -74,7 +74,7 @@ explicit operator action. The migrator and the toolkit never do it automatically
 
 ## Running it
 
-- Local: `docker compose up` runs the migrator first. WebAPI, Consumer and Jobs wait for
+- Development Compose runs the migrator first. Use the [local override](../local-development.md#running-workers) for containerized PostgreSQL. WebAPI, Consumer and Jobs wait for
   `service_completed_successfully`. To run it on its own, use
   `docker compose run --rm database-migrator`, or `dotnet run` with `DOTNET_ENVIRONMENT` set to a
   non-Production environment.
@@ -83,3 +83,5 @@ explicit operator action. The migrator and the toolkit never do it automatically
   (`migration-service: database-migrator`) runs it with `docker compose run`, enforces the timeout, and starts
   the rollout only after exit code `0`. It mounts only its own DEVOPS-007 secret generation
   (`ConnectionStrings__PostgresWrite`) at `/run/secrets/app`.
+
+[Documentation index](../../README.md#documentation)

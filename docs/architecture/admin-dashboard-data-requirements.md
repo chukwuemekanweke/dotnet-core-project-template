@@ -129,3 +129,5 @@ request.
   currency; the dashboard shows one series or tile per currency and never sums or converts them.
 - Use provider `id` values from the provider listing as the `paymentProviderId` filter for payment
   analytics; `providerKey` is a stable label, not a filter for those endpoints.
+
+[Documentation index](../../README.md#documentation)

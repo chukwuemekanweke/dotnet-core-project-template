@@ -273,3 +273,5 @@ The wallet transactions list is not enriched; open the top-up detail instead.
 - Partial payments, refunds, credit notes.
 - Overdue notifications.
 - Document references on the wallet transactions list.
+
+[Documentation index](../../README.md#documentation)

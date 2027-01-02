@@ -353,3 +353,5 @@ therefore lag by at most one TTL.
   It does not forecast renewals.
 - Billable allocations, quarterly billing, proration, refunds and exchange-rate conversion do not exist
   in the domain and are not reported.
+
+[Documentation index](../../README.md#documentation)

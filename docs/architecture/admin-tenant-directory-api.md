@@ -101,3 +101,5 @@ Send the selected `id` as `tenantId` to `POST /api/v1/admin/subscriptions/alloca
 stakeholder-owned allocation the stakeholder must belong to that tenant; otherwise the request fails with
 `422`. The acting administrator is recorded separately from the affected tenant in the administrative audit
 log (`actorTenantId` versus `targetTenantId`).
+
+[Documentation index](../../README.md#documentation)

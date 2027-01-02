@@ -65,3 +65,5 @@ Sampling reads span telemetry, not log severity, so handlers must mark spans cor
 WebAPI request spans carry `correlation_id` and `flow.id` as attributes, set by `CurrentActorMiddleware` from the same values the request uses everywhere else. Problem responses return them as `traceId` (`Activity.TraceId`, 32 hex characters, omitted when no trace is active), `correlationId` and `flowId`; see `docs/architecture/api-error-contract.md`. An incoming `X-Flow-Id` is only reused when it is at most 128 characters of `A-Z a-z 0-9 . _ : -`, otherwise a new id is generated.
 
 The existing propagation chain is unchanged: `OutboxWriter` stores `Activity.Current?.Id`, `RabbitMqOutboxMessageDispatcher` starts the `outbox_publish` producer activity parented by that stored ID (so it keeps the same `TraceId` as the original request), and the RabbitMQ publisher/subscriber `ActivitySource`s carry trace context over the wire to the Consumer's `BaseMessageHandler` activity.
+
+[Documentation index](../../README.md#documentation)
