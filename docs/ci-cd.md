@@ -310,7 +310,7 @@ the Mailtrap restore fails for forks. This is a known limitation, and it is not 
 
 ## Toolkit reference pinning
 
-[The workflow](../.github/workflows/ci.yml) pins every reusable workflow to the immutable toolkit release `v1.0.0`. Review the release diff and update all callers together. Validate the PR checks before publishing on main. Keep both deployment gates disabled until the corresponding host and environment are configured. Do not use moving aliases or branch references.
+[The workflow](../.github/workflows/ci.yml) must pin all reusable workflows to one approved immutable toolkit release. This draft uses a temporary integration SHA and is blocked on release. Review the release diff and update all callers together. Validate the PR checks before publishing on main. Keep both deployment gates disabled until the corresponding host and environment are configured. Do not use moving aliases or branch references.
 
 ## Repository access
 
@@ -338,3 +338,38 @@ intermittently in any workflow (see the OKF `ci-cd` concept); a full re-run is t
 until they are fixed.
 
 [Documentation index](../README.md#documentation)
+
+## Grafana Cloud dashboards
+
+Sync is off by default. PRs check [.github/grafana-dashboards.json](../.github/grafana-dashboards.json) and all dashboard JSON offline. On a main push, each sync job needs its own successful, enabled deployment and its own sync flag. It runs after health checks. A failed sync can turn CI red but leaves application deployment status, migrations, restoration and deployment alerts alone.
+
+| Setting | Location | When needed |
+| --- | --- | --- |
+| DEVELOPMENT_GRAFANA_SYNC_ENABLED | Repository variable | Optional, set to `true` for development |
+| PRODUCTION_GRAFANA_SYNC_ENABLED | Repository variable | Optional, set to `true` for production |
+| GRAFANA_URL | Environment variable | Required for enabled targets, e.g. `https://example.grafana.net` |
+| GRAFANA_NAMESPACE | Environment variable | Required, `stacks-<numeric instance ID>` from the stack details |
+| GRAFANA_TARGET | Environment variable | Required, JSON as below |
+| GRAFANA_SERVICE_ACCOUNT_TOKEN | Environment secret | Required, dedicated management token |
+
+Keep the existing DEVELOPMENT_DEPLOY_ENABLED and PRODUCTION_DEPLOY_ENABLED gates independent. Configure the lower-case development or production Environment, restrict it to main and retain approvals. In Grafana Administration create a service account per environment, issue an expiring token and save it directly in GitHub. Grant read on the three data sources, folder read/create and dashboard read/create/write scoped to the managed folder where possible. Remove folder creation after bootstrap. Never reuse OTLP ingestion credentials or send management credentials to the VPS.
+
+Copy source UIDs from Connections / Data sources. Replace these sample UIDs, exact Prometheus job labels and provider hostnames with observed values. Use one hostname per entry without scheme or path. Include additional providers as needed.
+
+```json
+{
+  "isolated": "BackendProjectTemplate - development",
+  "sources": {"Loki": "dev-logs", "Prometheus": "dev-metrics", "Tempo": "dev-traces"},
+  "selectors": {
+    "web": ["BackendProjectTemplate.WebAPI"],
+    "consumer": ["BackendProjectTemplate.Consumer"],
+    "providers": ["sandbox-api.bachs.io", "api.credodemo.com", "api.sandbox.safehavenmfb.com"]
+  }
+}
+```
+
+**Enable only after verifying telemetry isolation.** The isolated field confirms that each source reads only this project and environment. Use the generated project name and exact environment, e.g. `BackendProjectTemplate - production`. Use distinct telemetry tenants behind the sources or separate stacks. Different UIDs pointing to the same unrestricted data do not isolate anything. Both deployments can emit identical service names. Keep sync off if you cannot separate them. Check [telemetry compatibility](observability/overview.md#cloud-dashboard-acceptance) before enabling.
+
+For recovery run **Retry Grafana synchronization** from main and select the enabled environment. It uses the latest verified successful main push deployment for that stack. It cannot select a SHA, publish images or redeploy. A failed, missing or pending latest deployment blocks retry. Resolve deployment uncertainty first. Changes to Environment variables apply on retry. Changes to repository files require a successful deployment containing them. Older releases without the configuration cannot be synced.
+
+Each project and environment gets a stable folder, dashboard IDs and scoped navigation tags. Leave ownership tags and folder membership intact. Inspect job summaries for failures and links. Resolve conflicting ownership manually. Removing a file never deletes the remote resource. Generated projects inherit the workflows, service and scrape job replacements and local dashboards. Set their own stack settings and gates separately.

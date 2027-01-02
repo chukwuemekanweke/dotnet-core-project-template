@@ -32,3 +32,14 @@ Open Grafana Cloud, or local Grafana at `http://localhost:3000` when the `local`
 - `backendprojecttemplate.jobs`
 
 [Documentation index](../../README.md#documentation)
+
+## Cloud dashboard acceptance
+
+[Enable dashboard sync](../ci-cd.md#grafana-cloud-dashboards) separately from OTLP ingestion. Local Compose needs no Cloud settings. Add or edit classic dashboard JSON under the existing dashboards directory. Give new files a unique stable UID, title, panels and explicit local data source UIDs. Keep the UID when editing. Declare new source types and any new label mappings in the dashboard config and update both Environment targets. Use relative links and test the PR check.
+
+Before production, verify the following on an approved test stack.
+
+1. Sync twice and check one folder, unchanged versions and scoped links. Deploy one panel edit and verify only that dashboard changes. Check Explore and payment navigation against a second environment.
+2. Compare HTTP server and client duration count and bucket series in Explore, including job, http_route, http_response_status_code and server_address. [Cloud OTLP mapping](https://grafana.com/docs/grafana-cloud/send-data/otlp/otlp-format-considerations/) can prefix job with the service namespace. Use actual job values and provider hosts. Missing buckets, changed metric names or different labels require a compatibility review.
+3. Check Loki service_name against WebAPI, Consumer and Jobs. Inspect a known event body and structured metadata. Confirm that the JSON parser yields custom_event_name, provider, currency_code, payment_intent and terminal_state without parser errors. A metadata-only pipeline may need different queries. Keep sync disabled until compatible. Test each payment filter, compare a known success and failure, then open a Tempo trace. These are operational views. Use persisted records for accounting.
+4. Check a denied write and manual retry without rollout. Verify no other project's or environment's signals are visible through any configured source.

@@ -1,0 +1,47 @@
+name: Retry Grafana synchronization
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Synchronize the latest successful deployment
+        type: choice
+        required: true
+        options: [development, production]
+
+permissions: {}
+
+jobs:
+  sync-grafana-development:
+    name: Sync development dashboards
+    if: >-
+      inputs.environment == 'development' && github.ref == 'refs/heads/main' &&
+      vars.DEVELOPMENT_GRAFANA_SYNC_ENABLED == 'true'
+    permissions:
+      contents: read
+      deployments: read
+      actions: read
+    uses: chukwuemekanweke/devops-toolkit/.github/workflows/grafana-dashboard-sync.yml@fe1585717361d3a0ae215040a6215f1bddae860b
+    with:
+      validate-only: false
+      environment: development
+      stack-name: backendprojecttemplate-development
+    secrets:
+      GRAFANA_SERVICE_ACCOUNT_TOKEN: ${{ secrets.GRAFANA_SERVICE_ACCOUNT_TOKEN }}
+
+  sync-grafana-production:
+    name: Sync production dashboards
+    if: >-
+      inputs.environment == 'production' && github.ref == 'refs/heads/main' &&
+      vars.PRODUCTION_GRAFANA_SYNC_ENABLED == 'true'
+    permissions:
+      contents: read
+      deployments: read
+      actions: read
+    uses: chukwuemekanweke/devops-toolkit/.github/workflows/grafana-dashboard-sync.yml@fe1585717361d3a0ae215040a6215f1bddae860b
+    with:
+      validate-only: false
+      environment: production
+      stack-name: backendprojecttemplate-production
+    secrets:
+      GRAFANA_SERVICE_ACCOUNT_TOKEN: ${{ secrets.GRAFANA_SERVICE_ACCOUNT_TOKEN }}

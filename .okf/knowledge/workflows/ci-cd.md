@@ -12,6 +12,8 @@ tags:
 governance: constraint
 code_refs:
     - .github/workflows/ci.yml
+    - .github/workflows/grafana-dashboard-sync.yml
+    - .github/grafana-dashboards.json
     - .github/docker-images.json
     - .github/vps-deploy.production.json
     - deploy/stack.env.example
@@ -42,7 +44,7 @@ own tests.
 ## Caller rules
 
 - Reference toolkit workflows by a verified immutable release tag. Never `@main` or the moving major
-  tag `@v1`. Keep all callers on the same toolkit revision; the current pin is `v1.0.0`.
+  tag `@v1`. Keep all callers on the same toolkit revision; a draft integration SHA must be replaced with the approved release before merge.
 - Workflow-level `permissions: {}`; grant each job only what the called workflow declares.
 - Map every secret by name (`nuget-username: ${{ secrets.GH_PKG_USERNAME }}` …). Never
   `secrets: inherit`, never `pull_request_target` with secrets, never runtime application secrets.
@@ -167,3 +169,13 @@ own tests.
   `When_ProcessingOutboxMessages_WithPendingMessage_Should.MarkMessageAsSent` (fails under full-solution
   parallel load, passes in isolation). Legacy history also shows
   admin-payments reporting and passkey-ceremony flakes.
+
+## Grafana dashboard sync
+
+PRs validate classic dashboards offline.
+Post-deployment jobs require successful matching main deployments and repository DEVELOPMENT_GRAFANA_SYNC_ENABLED or PRODUCTION_GRAFANA_SYNC_ENABLED.
+Manual dispatch on main reuses the same toolkit guard and deployed checkout.
+The selected Environment owns GRAFANA_URL, GRAFANA_NAMESPACE, GRAFANA_TARGET and secret GRAFANA_SERVICE_ACCOUNT_TOKEN.
+Use isolated data sources.
+Never put the management token in runtime configuration.
+Keep sync outside deployment health, restoration and alerts.

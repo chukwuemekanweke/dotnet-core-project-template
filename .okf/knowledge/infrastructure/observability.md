@@ -66,3 +66,11 @@ Do not add probabilistic/head sampling logic in Application, WebAPI, Consumer, o
   their saves. Reconciliation events precede the batch save and consumer events can precede inbox persistence.
 - The structured amount_major property is invariant decimal text in major units. Aggregate by currency_code.
   Do not treat event counts as durable ledger entries or use correlation identifiers as metric labels.
+
+## Dashboard portability
+
+Local JSON remains canonical.
+The toolkit maps logical source UIDs, job and provider selectors, tags and links in memory from .github/grafana-dashboards.json and Environment settings.
+Both deployments can emit identical service names.
+Require isolated telemetry sources and verify OTLP log body parsing and metric labels before opt-in.
+See [[ci-cd]].

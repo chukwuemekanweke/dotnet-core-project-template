@@ -1,0 +1,23 @@
+{
+  "project": "BackendProjectTemplate",
+  "directory": "observability/grafana/dashboards",
+  "sources": {
+    "Loki": "loki",
+    "Prometheus": "prometheus",
+    "Tempo": "tempo"
+  },
+  "selectors": {
+    "web": {
+      "label": "job",
+      "value": "backend-template-webapi"
+    },
+    "consumer": {
+      "label": "job",
+      "value": "backend-template-consumer"
+    },
+    "providers": {
+      "label": "server_address",
+      "value": "sandbox-api[.]bachs[.]io|api[.]credodemo[.]com|api[.]sandbox[.]safehavenmfb[.]com"
+    }
+  }
+}
