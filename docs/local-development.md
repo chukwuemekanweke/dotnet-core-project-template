@@ -15,23 +15,38 @@ The default [Compose file](../docker-compose.yml) expects managed infrastructure
 
 ## Run with the SDK
 
-Expose just the data services. The development hosts use localhost with PostgreSQL on 5433 and Redis on 6379. Configure the package feed in your shell first.
+Configure the package feed in your shell. The SDK defaults use PostgreSQL on localhost port 5433 and Redis on 6379. Check that connection overrides point to your local services. Run the migrator from its project directory so it finds `appsettings.json` and the migration scripts.
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.local.yml --profile local up -d --wait postgres redis
 dotnet restore
 dotnet build --no-restore -m:2
-dotnet run --no-build --project src/BackendProjectTemplate.DatabaseMigrator
+cd src/BackendProjectTemplate.DatabaseMigrator
+dotnet run --no-build --no-launch-profile -- --environment Container
+```
+
+Wait for the migrator to exit with code 0. Then start WebAPI in a new terminal at the solution root. Leave `DOTNET_ENVIRONMENT` unset so the `http` profile selects `Development`.
+
+```sh
 dotnet run --no-build --project src/BackendProjectTemplate.WebAPI --launch-profile http
 ```
 
-Wait for exit code 0 from the migrator before starting the API. View [Scalar](http://localhost:5000/scalar) and [OpenAPI](http://localhost:5000/openapi/v1.json). Start RabbitMQ for SDK workers, then run each host in its own terminal.
+View [Scalar](http://localhost:5000/scalar) and [OpenAPI](http://localhost:5000/openapi/v1.json). For background work, open a new terminal at the solution root and start RabbitMQ and Consumer.
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.local.yml --profile local up -d --wait rabbitmq
-dotnet run --no-build --project src/BackendProjectTemplate.Jobs
-dotnet run --no-build --project src/BackendProjectTemplate.Consumer
+cd src/BackendProjectTemplate.Consumer
+dotnet run --no-build --no-launch-profile -- --environment Container --urls http://localhost:5002
 ```
+
+Start Jobs in another terminal at the solution root.
+
+```sh
+cd src/BackendProjectTemplate.Jobs
+dotnet run --no-build --no-launch-profile -- --environment Container --urls http://localhost:5003
+```
+
+The migrator and workers bypass launch profiles and pass `--environment Container` directly to the host. This avoids both Production's file-based secrets and the [Development dependency validation failures](architecture/production-configuration.md). Both workers use the local RabbitMQ defaults on port 5672. No provider credentials are needed for basic startup.
 
 ## Running workers
 
@@ -42,7 +57,15 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml --profile local
 docker compose -f docker-compose.yml -f docker-compose.local.yml --profile local run --rm --build database-migrator
 ```
 
-The broker uses port 5672. Open [RabbitMQ Management](http://localhost:15672) for queues. Consumer and Jobs expose `/health/readiness` and `/health/liveness` on host ports 8082 and 8083 respectively. For the complete stack run the following.
+Open [RabbitMQ Management](http://localhost:15672) for queues. Check health at `http://localhost:<port>` using the paths below. Compose publishes each application's internal HTTP port 8080 on a separate host port.
+
+| Host | SDK port | Compose host port | Health paths |
+| --- | --- | --- | --- |
+| WebAPI | 5000 | 8080 | `/health` |
+| Consumer | 5002 | 8082 | `/health/readiness`, `/health/liveness` |
+| Jobs | 5003 | 8083 | `/health/readiness`, `/health/liveness` |
+
+For the complete stack run the following.
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.local.yml --profile local up -d --build
@@ -75,6 +98,7 @@ bash docker-compose.local.sh Local
 | Symptom | Check |
 | --- | --- |
 | Restore fails with 401 or NU1301 | Confirm package read access and the credential source used by the SDK or Compose. Avoid printing environment variables. |
+| Address already in use | Check `docker ps` and `netstat -ano` (Windows) or `lsof -iTCP -sTCP:LISTEN` (macOS/Linux). Stop a duplicate host or choose a free worker port with `--urls` and use it for health checks. |
 | API container does not start | Inspect `docker compose -f docker-compose.yml -f docker-compose.local.yml --profile local ps -a` and the database-migrator logs. Follow [migration recovery](architecture/database-migrations.md#failure-recovery). |
 | Cannot reach local infrastructure | Verify both Compose files, the local profile and free host ports. Use container service names inside Compose and localhost from SDK hosts. |
 | API returns 400 with `tenant_header_required` | Set `X-Tenant-Id` to the development tenant UUID. Protected routes still require authentication. For membership-restricted routes, the tenant must match the signed-in stakeholder. |
