@@ -42,6 +42,11 @@ public sealed class When_ReconcilingPayments_WithSuccessfulVerification_Should
             50,
             CancellationToken.None);
 
+        context.CustomTelemetryContext.Received(1).AddCustomEvent("payment.saved",
+            Arg.Is<Dictionary<string, string>>(fields =>
+                fields.Count == 6 && fields["amount_major"] == "1000" && fields["currency_code"] == "NGN" &&
+                fields["provider"] == "credo" && fields["payment_intent"] == "WalletTopUp" &&
+                fields["outcome"] == "Succeeded" && fields["origin"] == "reconciliation"));
         result.ProcessedCount.ShouldBe(1);
         transaction.PaymentStatus.ShouldBe(PaymentStatus.Succeeded);
         await context.EventPublisher.Received(1).PublishAsync(

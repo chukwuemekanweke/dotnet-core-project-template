@@ -5,9 +5,11 @@ using BackendProjectTemplate.Domain.Common.Exceptions;
 using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
+using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Services;
 using BackendProjectTemplate.Domain.Payments.Specifications;
+using System.Diagnostics;
 
 namespace BackendProjectTemplate.Application.Payments.Features.ReconcilePayments;
 
@@ -43,6 +45,7 @@ public sealed class PaymentReconciliationService(
         }
 
         var now = timeProvider.GetUtcNow();
+        var checkedPayments = new List<(PaymentTransaction Payment, string Provider, string Currency)>();
         foreach (var transaction in transactions)
         {
             var currency = await currencyRepository.GetByIdAsync(transaction.CurrencyId, cancellationToken)
@@ -56,15 +59,36 @@ public sealed class PaymentReconciliationService(
                 ?? throw new PaymentProviderResolutionException(
                     $"No payment provider service is registered for '{paymentProvider.ProviderKey}'.");
 
-            var verificationResult = await paymentProviderService.VerifyPaymentAsync(
-                new PaymentProviderVerificationRequest(
-                    transaction.MerchantReference,
-                    transaction.ProviderReference,
-                    transaction.Amount,
-                    currency.CurrencyCode,
-                transaction.PaymentIntent,
-                transaction.ProviderPayloadMetadata.ContainsKey("renewal_attempt_id")),
-                cancellationToken);
+            var started = Stopwatch.GetTimestamp();
+            var outcome = "Exception";
+            PaymentProviderVerificationResult verificationResult;
+            try
+            {
+                verificationResult = await paymentProviderService.VerifyPaymentAsync(
+                    new PaymentProviderVerificationRequest(
+                        transaction.MerchantReference,
+                        transaction.ProviderReference,
+                        transaction.Amount,
+                        currency.CurrencyCode,
+                        transaction.PaymentIntent,
+                        transaction.ProviderPayloadMetadata.ContainsKey("renewal_attempt_id")),
+                    cancellationToken);
+                outcome = verificationResult.VerificationStatus.ToString();
+            }
+            catch (OperationCanceledException)
+            {
+                outcome = "Cancelled";
+                throw;
+            }
+            finally
+            {
+                customTelemetryContext.RecordPaymentEvent("payment.reconciliation.check", new()
+                {
+                    ["provider"] = paymentProvider.ProviderKey,
+                    ["outcome"] = outcome,
+                    ["repeat_check"] = transaction.LastStatusCheckAtUtc.HasValue.ToString()
+                }, started);
+            }
 
             switch (verificationResult.VerificationStatus)
             {
@@ -154,9 +178,18 @@ public sealed class PaymentReconciliationService(
             }
 
             transaction.RecordStatusCheck(now);
+            checkedPayments.Add((transaction, paymentProvider.ProviderKey, currency.CurrencyCode));
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        foreach (var (payment, provider, currency) in checkedPayments)
+        {
+            if (payment.HasReachedTerminalState())
+            {
+                customTelemetryContext.RecordPayment(payment, provider, currency, "reconciliation");
+            }
+        }
+
         return new ReconcilePaymentsResult(transactions.Count);
     }
 

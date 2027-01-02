@@ -1,3 +1,5 @@
+using BackendProjectTemplate.Domain.Common.Observability;
+using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Services;
 using BackendProjectTemplate.Infrastructure.Http;
 using BackendProjectTemplate.Infrastructure.Payments.Bachs;
@@ -26,12 +28,16 @@ public static class ServiceCollectionExtensions
         {
             client.BaseAddress = new Uri(bachsOptions.BaseUrl);
             client.Timeout = TimeSpan.FromSeconds(10);
-        });
+        })
+        .AddHttpMessageHandler(sp => new PaymentRequestTelemetryHandler(
+            sp.GetRequiredService<ICustomTelemetryContext>(), PaymentProviderKeys.Bachs));
         services.AddHttpClient(PaymentHttpClientNames.BachsRead, client =>
         {
             client.BaseAddress = new Uri(bachsOptions.BaseUrl);
             client.Timeout = TimeSpan.FromSeconds(10);
         })
+        .AddHttpMessageHandler(sp => new PaymentRequestTelemetryHandler(
+            sp.GetRequiredService<ICustomTelemetryContext>(), PaymentProviderKeys.Bachs))
         .AddPolicyHandler(HttpRetryPolicies.CreateTransientRetryPolicy());
 
         services.AddHttpClient(PaymentHttpClientNames.SafeHaven, client =>
@@ -39,12 +45,16 @@ public static class ServiceCollectionExtensions
             client.BaseAddress = new Uri(safeHavenOptions.BaseUrl);
             client.Timeout = TimeSpan.FromSeconds(10);
         })
+        .AddHttpMessageHandler(sp => new PaymentRequestTelemetryHandler(
+            sp.GetRequiredService<ICustomTelemetryContext>(), PaymentProviderKeys.SafeHaven))
         .AddPolicyHandler(HttpRetryPolicies.CreateTransientRetryPolicy());
         services.AddHttpClient(PaymentHttpClientNames.Credo, client =>
         {
             client.BaseAddress = new Uri(credoOptions.BaseUrl);
             client.Timeout = TimeSpan.FromSeconds(10);
         })
+        .AddHttpMessageHandler(sp => new PaymentRequestTelemetryHandler(
+            sp.GetRequiredService<ICustomTelemetryContext>(), PaymentProviderKeys.Credo))
         .AddPolicyHandler(HttpRetryPolicies.CreateTransientRetryPolicy());
 
         services.AddScoped<ISafeHavenClient, SafeHavenClient>();

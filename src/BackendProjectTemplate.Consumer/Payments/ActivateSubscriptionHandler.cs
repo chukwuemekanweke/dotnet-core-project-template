@@ -41,14 +41,14 @@ public sealed class ActivateSubscriptionHandler(
 
     public ICurrentActorAccessor CurrentActorAccessor { get; } = currentActorAccessor;
 
-    protected override async Task HandleAsyncInternal(ActivateSubscriptionCommand message, CancellationToken cancellationToken)
+    protected override async Task<FulfillmentOutcome> HandleAsyncInternal(ActivateSubscriptionCommand message, CancellationToken cancellationToken)
     {
         var existingActivation = await subscriptionActivationRepository.FirstOrDefaultAsync(
             new SubscriptionActivationByPaymentTransactionSpecification(message.PaymentTransactionId),
             cancellationToken);
         if (existingActivation is not null)
         {
-            return;
+            return FulfillmentOutcome.Duplicate;
         }
 
         var payment = await paymentTransactionRepository.GetByIdAsync(message.PaymentTransactionId, cancellationToken);
@@ -73,8 +73,7 @@ public sealed class ActivateSubscriptionHandler(
             cancellationToken);
         if (purchase is null)
         {
-            await FulfillRenewalAsync(payment, message, cancellationToken);
-            return;
+            return await FulfillRenewalAsync(payment, message, cancellationToken);
         }
 
         try
@@ -108,7 +107,7 @@ public sealed class ActivateSubscriptionHandler(
             if (subscription.Status != SubscriptionStatus.Pending)
             {
                 BlockPurchase(purchase, subscription, message, SubscriptionFulfillmentBlockReasons.SubscriptionNotPending, occurredAtUtc);
-                return;
+                return FulfillmentOutcome.Blocked;
             }
 
             var (entitlementStartUtc, entitlementEndUtc) = subscription.ProjectPaidEntitlement(purchase, occurredAtUtc);
@@ -122,7 +121,7 @@ public sealed class ActivateSubscriptionHandler(
                     cancellationToken))
             {
                 BlockPurchase(purchase, subscription, message, SubscriptionFulfillmentBlockReasons.EntitlementConflict, occurredAtUtc);
-                return;
+                return FulfillmentOutcome.Blocked;
             }
         }
 
@@ -198,7 +197,7 @@ public sealed class ActivateSubscriptionHandler(
                 message,
                 SubscriptionFulfillmentBlockReasons.EntitlementConflict,
                 Clock.GetUtcNow());
-            return;
+            return FulfillmentOutcome.Blocked;
         }
 
         CustomTelemetryContext.AddCustomEvent(
@@ -211,6 +210,7 @@ public sealed class ActivateSubscriptionHandler(
                     [Observability.PropertyNames.Payments.PaymentReference] = message.MerchantReference,
                     [Observability.PropertyNames.Payments.CurrencyId] = message.CurrencyId.ToString()
                 }));
+        return FulfillmentOutcome.Completed;
     }
 
     private async Task ScheduleUpcomingRenewalNoticeAsync(
@@ -262,7 +262,7 @@ public sealed class ActivateSubscriptionHandler(
                 }));
     }
 
-    private async Task FulfillRenewalAsync(
+    private async Task<FulfillmentOutcome> FulfillRenewalAsync(
         PaymentTransaction payment,
         ActivateSubscriptionCommand message,
         CancellationToken cancellationToken)
@@ -274,7 +274,7 @@ public sealed class ActivateSubscriptionHandler(
                 $"No subscription purchase or renewal was found for payment '{payment.Id}'.");
         if (renewal.Status is SubscriptionRenewalStatus.Fulfilled or SubscriptionRenewalStatus.FulfillmentBlocked)
         {
-            return;
+            return FulfillmentOutcome.Duplicate;
         }
 
         var attempt = renewal.Attempts.Single(candidate => candidate.PaymentTransactionId == payment.Id);
@@ -323,7 +323,7 @@ public sealed class ActivateSubscriptionHandler(
                         [Observability.PropertyNames.Subscriptions.SubscriptionId] = subscription.Id.ToString(),
                         [Observability.PropertyNames.Subscriptions.RenewalId] = renewal.Id.ToString()
                     }));
-            return;
+            return FulfillmentOutcome.Blocked;
         }
 
         var period = subscription.RenewFromPayment(renewal, payment.Id, occurredAtUtc, renewal.Id);
@@ -357,5 +357,6 @@ public sealed class ActivateSubscriptionHandler(
                     [Observability.PropertyNames.Payments.CurrencyId] = message.CurrencyId.ToString(),
                     [Observability.PropertyNames.Subscriptions.RenewalId] = renewal.Id.ToString()
                 }));
+        return FulfillmentOutcome.Completed;
     }
 }

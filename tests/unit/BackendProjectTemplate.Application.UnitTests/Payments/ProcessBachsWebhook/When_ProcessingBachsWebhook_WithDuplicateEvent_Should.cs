@@ -54,6 +54,9 @@ public sealed class When_ProcessingBachsWebhook_WithDuplicateEvent_Should
                 null),
             CancellationToken.None);
 
+        context.CustomTelemetryContext.DidNotReceive().AddCustomEvent("payment.saved", Arg.Any<Dictionary<string, string>>());
+        context.CustomTelemetryContext.Received(1).AddCustomEvent("payment.webhook.result",
+            Arg.Is<Dictionary<string, string>>(fields => fields["outcome"] == "Duplicate"));
         result.Status.ShouldBe(WebhookReceiptStatus.Duplicate);
         await context.EventPublisher.DidNotReceiveWithAnyArgs().PublishAsync<SuccessfulPaymentConfirmed>(default!, default);
         await context.UnitOfWork.DidNotReceiveWithAnyArgs().SaveChangesAsync(default);

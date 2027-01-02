@@ -1,4 +1,5 @@
 using BackendProjectTemplate.Contracts.Commands;
+using BackendProjectTemplate.Contracts.Commands.Payments;
 using BackendProjectTemplate.Contracts.Common;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Domain.Common.Auditing;
@@ -6,6 +7,7 @@ using BackendProjectTemplate.Domain.Common.Messaging;
 using BackendProjectTemplate.Domain.Common.Messaging.Specifications;
 using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Common.Persistence;
+using BackendProjectTemplate.Domain.Payments;
 using Chidelu.Integration.Messaging.RabbitMQ.Consumer;
 using Chidelu.Integration.Messaging.RabbitMQ.Core.Exceptions;
 using System.Diagnostics;
@@ -33,19 +35,54 @@ public abstract class BaseMessageHandler<TMessage>(
     {
         using var activity = ActivitySource.StartActivity($"{typeof(TMessage).Name}_process", ActivityKind.Consumer);
 
+        var intent = message switch
+        {
+            CreditWalletCommand => "WalletTopUp",
+            ActivateSubscriptionCommand => "Subscription",
+            _ => null
+        };
+        var started = Stopwatch.GetTimestamp();
+        if (intent is not null)
+        {
+            CustomTelemetryContext.RecordPaymentEvent("payment.fulfillment.started", new() { ["payment_intent"] = intent });
+        }
+
         try
         {
-            await HandleAsyncCore(message, cancellationToken);
+            var outcome = await HandleAsyncCore(message, cancellationToken);
+            if (intent is not null && outcome.HasValue)
+            {
+                RecordResult(intent, outcome.Value.ToString(), started);
+            }
         }
         catch (Exception exception)
         {
+            if (intent is not null)
+            {
+                RecordResult(intent, exception is OperationCanceledException ? "Cancelled" : "Failed", started);
+            }
+
             activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
             activity?.AddException(exception);
             throw;
         }
     }
 
-    private async Task HandleAsyncCore(TMessage message, CancellationToken cancellationToken)
+    private void RecordResult(string intent, string outcome, long started) =>
+        CustomTelemetryContext.RecordPaymentEvent("payment.fulfillment.result", new()
+        {
+            ["payment_intent"] = intent,
+            ["outcome"] = outcome
+        }, started);
+
+    protected enum FulfillmentOutcome
+    {
+        Completed = 1,
+        Duplicate = 2,
+        Blocked = 3
+    }
+
+    private async Task<FulfillmentOutcome?> HandleAsyncCore(TMessage message, CancellationToken cancellationToken)
     {
         CustomTelemetryContext.SetProperty(Observability.PropertyNames.Common.MessageType, typeof(TMessage).Name);
         var messageId = GetMessageId(message);
@@ -115,7 +152,7 @@ public abstract class BaseMessageHandler<TMessage>(
                 messageId,
                 messageType);
 
-            return;
+            return FulfillmentOutcome.Duplicate;
         }
 
         foreach (var telemetryParameter in GetTelemetryParameters(message))
@@ -123,11 +160,14 @@ public abstract class BaseMessageHandler<TMessage>(
             CustomTelemetryContext.SetProperty(telemetryParameter.Key, telemetryParameter.Value);
         }
 
-        await HandleAsyncInternal(message, cancellationToken);
+        // Payment handlers return a delivery-local result. Publish it only after the inbox save succeeds.
+        var handling = HandleAsyncInternal(message, cancellationToken);
+        await handling;
 
         var inbox = MessageInbox.Create(messageId, messageType, timeProvider.GetUtcNow());
         await messageInboxRepository.AddAsync(inbox, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        return handling is Task<FulfillmentOutcome> fulfillment ? await fulfillment : null;
     }
 
     protected virtual IEnumerable<(string Key, string Value)> GetTelemetryParameters(TMessage message) => [];
