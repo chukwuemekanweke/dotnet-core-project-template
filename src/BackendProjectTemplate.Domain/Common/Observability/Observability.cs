@@ -57,6 +57,7 @@ public static class Observability
             public const string CurrencyId = "currency_id";
             public const string CurrencyCode = "currency_code";
             public const string WalletId = "wallet_id";
+            public const string AmountMajor = "amount_major";
             public const string TerminalState = "terminal_state";
         }
 

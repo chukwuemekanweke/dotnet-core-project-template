@@ -19,22 +19,45 @@
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
   "id": null,
-  "links": [],
+  "links": [
+    {
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [
+        "payments"
+      ],
+      "title": "Payments",
+      "type": "dashboards"
+    },
+    {
+      "targetBlank": true,
+      "title": "Explore logs",
+      "type": "link",
+      "url": "/explore?schemaVersion=1&panes=%7B%22payment%22%3A%7B%22datasource%22%3A%22Loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22Loki%22%2C%22type%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D~%5C%22BackendProjectTemplate%5B.%5D%28WebAPI%7CJobs%7CConsumer%29%5C%22%7D%20%7C~%20%5C%22payment%5B.%5D%7Cfulfillment_blocked%5C%22%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+    },
+    {
+      "targetBlank": true,
+      "title": "Explore traces",
+      "type": "link",
+      "url": "/explore?schemaVersion=1&panes=%7B%22payment%22%3A%7B%22datasource%22%3A%22Tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22Tempo%22%2C%22type%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+    }
+  ],
   "panels": [
     {
       "gridPos": {
-        "h": 5,
+        "h": 4,
         "w": 24,
         "x": 0,
         "y": 0
       },
       "id": 1,
       "options": {
-        "content": "## Payments Overview\nBusiness-event panels in this dashboard are backed by the payment custom telemetry already emitted by the payment initiation, webhook, reconciliation, and fulfillment flows.\n\n### Queryable payment events today\n- `payment.initiated`\n- `payment.webhook.received`\n- `payment.webhook.persisted`\n- `payment.webhook.persistence_failed`\n- `payment.reconciliation.confirmed`\n- `payment.reconciliation.failed`\n- `payment.credit_wallet`\n- `payment.wallet.created`\n- `payment.wallet.credited`\n- `payment.activate_subscription`\n- `payment.subscription.activated`",
+        "content": "Initiation follows checkout save. Terminal observations combine verified Bachs receipts after save and Jobs decisions **before batch save**. Counts may include retries. Use persisted records for financial totals. **No samples** can mean no matching activity or missing logs. Check ingestion and the time range. Query and connection errors require investigation.",
         "mode": "markdown"
       },
       "pluginVersion": "12.0.0",
-      "title": "Current Payment Event Scope",
+      "title": "Reading this dashboard",
       "type": "text"
     },
     {
@@ -42,17 +65,19 @@
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "Saved checkouts during this period.",
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
           "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
               }
             ]
@@ -62,15 +87,15 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 4,
+        "h": 5,
+        "w": 6,
         "x": 0,
-        "y": 5
+        "y": 4
       },
       "id": 2,
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
@@ -90,13 +115,13 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.initiated\" [$__range]))",
+          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]initiated\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | keep custom_event_name [$__range]))",
           "legendFormat": "",
-          "queryType": "range",
+          "queryType": "instant",
           "refId": "A"
         }
       ],
-      "title": "Payments Initiated",
+      "title": "Checkouts initiated",
       "type": "stat"
     },
     {
@@ -104,17 +129,19 @@
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "Verified Succeeded decisions, including earlier checkouts.",
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
           "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
               }
             ]
@@ -124,15 +151,15 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 4,
-        "x": 4,
-        "y": 5
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 4
       },
       "id": 3,
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
@@ -152,13 +179,13 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.webhook.persisted\" [$__range]))",
+          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.](webhook[.]persisted|reconciliation[.](confirmed|failed))\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | terminal_state=~\"Succeeded\" | keep custom_event_name [$__range]))",
           "legendFormat": "",
-          "queryType": "range",
+          "queryType": "instant",
           "refId": "A"
         }
       ],
-      "title": "Webhooks Persisted",
+      "title": "Success observed",
       "type": "stat"
     },
     {
@@ -166,18 +193,24 @@
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "Failed decisions only. Expired and Underpaid are separate states.",
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
           "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "color": "green",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
               }
             ]
           },
@@ -186,15 +219,15 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 4,
-        "x": 8,
-        "y": 5
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 4
       },
       "id": 4,
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
@@ -214,13 +247,13 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.Jobs\"} | json | custom_event_name=\"payment.reconciliation.confirmed\" [$__range]))",
+          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.](webhook[.]persisted|reconciliation[.](confirmed|failed))\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | terminal_state=~\"Failed\" | keep custom_event_name [$__range]))",
           "legendFormat": "",
-          "queryType": "range",
+          "queryType": "instant",
           "refId": "A"
         }
       ],
-      "title": "Reconciliations Confirmed",
+      "title": "Failure observed",
       "type": "stat"
     },
     {
@@ -228,35 +261,37 @@
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "Succeeded / terminal observations. A positive denominator with no successes gives zero. No denominator gives no result.",
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
           "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
               }
             ]
           },
-          "unit": "short"
+          "unit": "percent"
         },
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 4,
-        "x": 12,
-        "y": 5
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 4
       },
       "id": 5,
       "options": {
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
@@ -276,13 +311,13 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.wallet.credited\" [$__range]))",
+          "expr": "100 * ((sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.](webhook[.]persisted|reconciliation[.](confirmed|failed))\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | terminal_state=~\"Succeeded\" | keep custom_event_name [$__range]))) or (0 * sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.](webhook[.]persisted|reconciliation[.](confirmed|failed))\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | terminal_state=~\"Succeeded|Failed|Expired|Underpaid|Cancelled\" | keep custom_event_name [$__range])))) / (sum(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.](webhook[.]persisted|reconciliation[.](confirmed|failed))\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | terminal_state=~\"Succeeded|Failed|Expired|Underpaid|Cancelled\" | keep custom_event_name [$__range])) > 0)",
           "legendFormat": "",
-          "queryType": "range",
+          "queryType": "instant",
           "refId": "A"
         }
       ],
-      "title": "Wallet Top-Ups Fulfilled",
+      "title": "Terminal success observed",
       "type": "stat"
     },
     {
@@ -290,130 +325,7 @@
         "type": "loki",
         "uid": "Loki"
       },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 4,
-        "x": 16,
-        "y": 5
-      },
-      "id": 6,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto"
-      },
-      "pluginVersion": "12.0.0",
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.subscription.activated\" [$__range]))",
-          "legendFormat": "",
-          "queryType": "range",
-          "refId": "A"
-        }
-      ],
-      "title": "Subscriptions Fulfilled",
-      "type": "stat"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "Prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "reqps"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 4,
-        "x": 20,
-        "y": 5
-      },
-      "id": 7,
-      "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "auto"
-      },
-      "pluginVersion": "12.0.0",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "Prometheus"
-          },
-          "editorMode": "code",
-          "expr": "sum(rate(http_server_request_duration_seconds_count{job=\"backend-template-webapi\",http_route=~\".*(payments|payment-providers).*\"}[$__rate_interval]))",
-          "legendFormat": "",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "Payment Request Rate",
-      "type": "stat"
-    },
-    {
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
+      "description": "Saved initiations per interval by intent.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -452,6 +364,7 @@
             }
           },
           "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -466,12 +379,12 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 9,
+        "h": 8,
         "w": 12,
         "x": 0,
-        "y": 13
+        "y": 9
       },
-      "id": 8,
+      "id": 6,
       "options": {
         "legend": {
           "calcs": [],
@@ -493,13 +406,13 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "sum by (payment_intent) (count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.initiated\" | payment_intent=~\".+\" [$__interval]))",
+          "expr": "sum by (payment_intent)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]initiated\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | keep payment_intent [$__interval]))",
           "legendFormat": "{{payment_intent}}",
           "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Payments Initiated By Intent",
+      "title": "Initiations over time",
       "type": "timeseries"
     },
     {
@@ -507,6 +420,7 @@
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "Terminal observations per interval. Processing responses excluded.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -545,6 +459,7 @@
             }
           },
           "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -559,23 +474,142 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 9,
+        "h": 8,
         "w": 12,
         "x": 12,
-        "y": 13
+        "y": 9
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "Loki"
+          },
+          "editorMode": "code",
+          "expr": "sum by (terminal_state)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.](webhook[.]persisted|reconciliation[.](confirmed|failed))\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | terminal_state=~\"Succeeded|Failed|Expired|Underpaid|Cancelled\" | keep terminal_state [$__interval]))",
+          "legendFormat": "{{terminal_state}}",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "title": "Verification decisions",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "Counts by provider and payment intent.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 17
+      },
+      "id": 8,
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "pluginVersion": "12.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "Loki"
+          },
+          "editorMode": "code",
+          "expr": "sum by (provider,payment_intent)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]initiated\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | keep provider,payment_intent [$__range]))",
+          "legendFormat": "{{provider}} ? {{payment_intent}}",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "title": "Initiated by provider and intent",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "Loki"
+      },
+      "description": "Approximate amount grouped by currency, provider and intent. Older logs without amounts excluded.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 2,
+          "noValue": "No samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 17
       },
       "id": 9,
       "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "multi",
-          "sort": "none"
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
         }
       },
       "pluginVersion": "12.0.0",
@@ -586,85 +620,32 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.webhook.received\" [$__interval]))",
-          "legendFormat": "Webhook Received",
-          "queryType": "range",
+          "expr": "sum by (currency_code,provider,payment_intent)(sum_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]initiated\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | currency_code!=\"\" | amount_major!=\"\" | keep currency_code,provider,payment_intent,amount_major | unwrap amount_major | __error__=\"\" [$__range]))",
+          "legendFormat": "{{currency_code}} ? {{provider}} ? {{payment_intent}}",
+          "queryType": "instant",
           "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.webhook.persisted\" [$__interval]))",
-          "legendFormat": "Webhook Persisted",
-          "queryType": "range",
-          "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.webhook.persistence_failed\" [$__interval]))",
-          "legendFormat": "Webhook Persist Failure",
-          "queryType": "range",
-          "refId": "C"
         }
       ],
-      "title": "Webhook Intake Pipeline",
-      "type": "timeseries"
+      "title": "Initiated ? major units",
+      "type": "bargauge"
     },
     {
       "datasource": {
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "Counts by provider and payment intent.",
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
               }
             ]
@@ -674,23 +655,20 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 9,
+        "h": 8,
         "w": 12,
         "x": 0,
-        "y": 22
+        "y": 25
       },
       "id": 10,
       "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "multi",
-          "sort": "none"
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
         }
       },
       "pluginVersion": "12.0.0",
@@ -701,118 +679,74 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.Jobs\"} | json | custom_event_name=\"payment.reconciliation.confirmed\" [$__interval]))",
-          "legendFormat": "Confirmed",
-          "queryType": "range",
+          "expr": "sum by (provider,payment_intent)(count_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.](webhook[.]persisted|reconciliation[.](confirmed|failed))\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | terminal_state=~\"Succeeded\" | keep provider,payment_intent [$__range]))",
+          "legendFormat": "{{provider}} ? {{payment_intent}}",
+          "queryType": "instant",
           "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.Jobs\"} | json | custom_event_name=\"payment.reconciliation.failed\" [$__interval]))",
-          "legendFormat": "Failed",
-          "queryType": "range",
-          "refId": "B"
         }
       ],
-      "title": "Reconciliation Outcomes",
-      "type": "timeseries"
+      "title": "Successful observations by provider and intent",
+      "type": "bargauge"
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "Prometheus"
+        "type": "loki",
+        "uid": "Loki"
       },
+      "description": "Approximate amount grouped by currency, provider and intent. Older logs without amounts excluded.",
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
+          "decimals": 2,
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
               }
             ]
           },
-          "unit": "ms"
+          "unit": "none"
         },
         "overrides": []
       },
       "gridPos": {
-        "h": 9,
+        "h": 8,
         "w": 12,
         "x": 12,
-        "y": 22
+        "y": 25
       },
       "id": 11,
       "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "multi",
-          "sort": "none"
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
         }
       },
       "pluginVersion": "12.0.0",
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "Prometheus"
+            "type": "loki",
+            "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"backend-template-webapi\",http_route=~\".*(payments|payment-providers).*\"}[$__rate_interval])))",
-          "legendFormat": "Payment Route p95",
-          "range": true,
+          "expr": "sum by (currency_code,provider,payment_intent)(sum_over_time({service_name=~\"BackendProjectTemplate[.](WebAPI|Jobs)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.](webhook[.]persisted|reconciliation[.](confirmed|failed))\" | provider=~\"${provider:regex}\" | currency_code=~\"${currency:regex}\" | payment_intent=~\"${intent:regex}\" | terminal_state=~\"Succeeded\" | currency_code!=\"\" | amount_major!=\"\" | keep currency_code,provider,payment_intent,amount_major | unwrap amount_major | __error__=\"\" [$__range]))",
+          "legendFormat": "{{currency_code}} ? {{provider}} ? {{payment_intent}}",
+          "queryType": "instant",
           "refId": "A"
         }
       ],
-      "title": "Payment Route p95 Latency",
-      "type": "timeseries"
+      "title": "Successful observations ? major units",
+      "type": "bargauge"
     }
   ],
   "refresh": "30s",
@@ -822,7 +756,50 @@
     "observability"
   ],
   "templating": {
-    "list": []
+    "list": [
+      {
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "includeAll": true,
+        "label": "Provider",
+        "multi": true,
+        "name": "provider",
+        "options": [],
+        "query": "bachs,credo,safehaven",
+        "type": "custom"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "includeAll": true,
+        "label": "Currency",
+        "multi": true,
+        "name": "currency",
+        "options": [],
+        "query": "EUR,GBP,GHS,KES,NGN,USD,XAF,XOF,ZAR",
+        "type": "custom"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "includeAll": true,
+        "label": "Intent",
+        "multi": true,
+        "name": "intent",
+        "options": [],
+        "query": "WalletTopUp,Subscription",
+        "type": "custom"
+      }
+    ]
   },
   "time": {
     "from": "now-24h",
@@ -832,6 +809,6 @@
   "timezone": "",
   "title": "Payments Overview",
   "uid": "payments-overview",
-  "version": 1,
+  "version": 2,
   "weekStart": ""
 }

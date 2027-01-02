@@ -1,6 +1,7 @@
 using BackendProjectTemplate.Application.Payments.Features.InitiatePayment;
 using BackendProjectTemplate.Contracts.Payments;
 using BackendProjectTemplate.Domain.Common.Auditing;
+using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Services;
@@ -49,8 +50,15 @@ public sealed class When_InitiatingPayment_WithSupportedProviderAndCurrency_Shou
         context.PaymentProviderServices.Add(paymentProviderService);
 
         var result = await context.CreateInitiatePaymentHandler().HandleAsync(
-            new InitiatePaymentCommand(1250m, currency.Id, PaymentIntent.WalletTopUp, provider.Id, new ActorContext(stakeholder.Id, tenantId, Guid.CreateVersion7().ToString("N"), Guid.CreateVersion7().ToString("N"))),
+            new InitiatePaymentCommand(1250.50m, currency.Id, PaymentIntent.WalletTopUp, provider.Id, new ActorContext(stakeholder.Id, tenantId, Guid.CreateVersion7().ToString("N"), Guid.CreateVersion7().ToString("N"))),
             CancellationToken.None);
+
+        context.CustomTelemetryContext.Received(1).AddCustomEvent(
+            Observability.EventNames.Payments.Initiated,
+            Arg.Is<Dictionary<string, string>>(fields =>
+                fields[Observability.PropertyNames.Payments.AmountMajor] == "1250.50" &&
+                fields[Observability.PropertyNames.Payments.CurrencyCode] == currency.CurrencyCode &&
+                fields[Observability.PropertyNames.Payments.PaymentIntent] == PaymentIntent.WalletTopUp.ToString()));
 
         result.PaymentStatus.ShouldBe(PaymentStatus.Initiated);
         result.PaymentProviderId.ShouldBe(provider.Id);

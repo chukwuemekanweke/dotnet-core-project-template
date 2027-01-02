@@ -19,22 +19,45 @@
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
   "id": null,
-  "links": [],
+  "links": [
+    {
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [
+        "payments"
+      ],
+      "title": "Payments",
+      "type": "dashboards"
+    },
+    {
+      "targetBlank": true,
+      "title": "Explore logs",
+      "type": "link",
+      "url": "/explore?schemaVersion=1&panes=%7B%22payment%22%3A%7B%22datasource%22%3A%22Loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22Loki%22%2C%22type%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D~%5C%22BackendProjectTemplate%5B.%5D%28WebAPI%7CJobs%7CConsumer%29%5C%22%7D%20%7C~%20%5C%22payment%5B.%5D%7Cfulfillment_blocked%5C%22%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+    },
+    {
+      "targetBlank": true,
+      "title": "Explore traces",
+      "type": "link",
+      "url": "/explore?schemaVersion=1&panes=%7B%22payment%22%3A%7B%22datasource%22%3A%22Tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22Tempo%22%2C%22type%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
+    }
+  ],
   "panels": [
     {
       "gridPos": {
-        "h": 5,
+        "h": 4,
         "w": 24,
         "x": 0,
         "y": 0
       },
       "id": 1,
       "options": {
-        "content": "## Payments Fulfillment\nThis dashboard focuses on the last-mile business outcome of each payment intent.\n\n### Fulfillment formulas\n- Wallet top-up fulfilled % = `payment.wallet.credited / payment.initiated{payment_intent=\"WalletTopUp\"}`\n- Subscription fulfilled % = `payment.subscription.activated / payment.initiated{payment_intent=\"Subscription\"}`\n- Wallet execution completion % = `payment.wallet.credited / payment.credit_wallet`\n- Subscription execution completion % = `payment.subscription.activated / payment.activate_subscription`",
+        "content": "Each panel counts independent Consumer events. Dispatch signals precede delivery. Business events can precede the final inbox save. Retries may repeat observations. Inspect failed consumer spans in Tempo. **No samples** can mean no matching activity or missing logs. Check ingestion and the time range. Query and connection errors require investigation.",
         "mode": "markdown"
       },
       "pluginVersion": "12.0.0",
-      "title": "Fulfillment Scope",
+      "title": "Reading this dashboard",
       "type": "text"
     },
     {
@@ -42,43 +65,37 @@
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "SuccessfulPaymentConfirmedHandler staged the command in the outbox.",
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
           "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "blue",
                 "value": null
-              },
-              {
-                "color": "orange",
-                "value": 80
-              },
-              {
-                "color": "green",
-                "value": 95
               }
             ]
           },
-          "unit": "percent"
+          "unit": "short"
         },
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "h": 5,
         "w": 6,
         "x": 0,
-        "y": 5
+        "y": 4
       },
       "id": 2,
       "options": {
         "colorMode": "background",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
@@ -98,13 +115,13 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "100 * sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.wallet.credited\" [$__range])) / sum(count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.initiated\" | payment_intent=\"WalletTopUp\" [$__range]))",
+          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](Consumer)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]credit_wallet\" | keep custom_event_name [$__range]))",
           "legendFormat": "",
-          "queryType": "range",
+          "queryType": "instant",
           "refId": "A"
         }
       ],
-      "title": "Wallet Top-Up Fulfilled %",
+      "title": "Wallet command queued",
       "type": "stat"
     },
     {
@@ -112,43 +129,37 @@
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "Handler recorded the business effect. Final message persistence may still fail.",
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
           "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "blue",
                 "value": null
-              },
-              {
-                "color": "orange",
-                "value": 80
-              },
-              {
-                "color": "green",
-                "value": 95
               }
             ]
           },
-          "unit": "percent"
+          "unit": "short"
         },
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "h": 5,
         "w": 6,
         "x": 6,
-        "y": 5
+        "y": 4
       },
       "id": 3,
       "options": {
         "colorMode": "background",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
@@ -168,13 +179,13 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "100 * sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.subscription.activated\" [$__range])) / sum(count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.initiated\" | payment_intent=\"Subscription\" [$__range]))",
+          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](Consumer)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]wallet[.]credited\" | keep custom_event_name [$__range]))",
           "legendFormat": "",
-          "queryType": "range",
+          "queryType": "instant",
           "refId": "A"
         }
       ],
-      "title": "Subscription Fulfilled %",
+      "title": "Wallet effect recorded",
       "type": "stat"
     },
     {
@@ -182,43 +193,37 @@
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "SuccessfulPaymentConfirmedHandler staged the command in the outbox.",
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
           "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "blue",
                 "value": null
-              },
-              {
-                "color": "orange",
-                "value": 90
-              },
-              {
-                "color": "green",
-                "value": 99
               }
             ]
           },
-          "unit": "percent"
+          "unit": "short"
         },
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "h": 5,
         "w": 6,
         "x": 12,
-        "y": 5
+        "y": 4
       },
       "id": 4,
       "options": {
         "colorMode": "background",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
@@ -238,13 +243,13 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "100 * sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.wallet.credited\" [$__range])) / sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.credit_wallet\" [$__range]))",
+          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](Consumer)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]activate_subscription\" | keep custom_event_name [$__range]))",
           "legendFormat": "",
-          "queryType": "range",
+          "queryType": "instant",
           "refId": "A"
         }
       ],
-      "title": "Wallet Execution Completion %",
+      "title": "Subscription command queued",
       "type": "stat"
     },
     {
@@ -252,43 +257,37 @@
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "Handler recorded the business effect. Final message persistence may still fail.",
       "fieldConfig": {
         "defaults": {
           "color": {
             "mode": "thresholds"
           },
           "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "blue",
                 "value": null
-              },
-              {
-                "color": "orange",
-                "value": 90
-              },
-              {
-                "color": "green",
-                "value": 99
               }
             ]
           },
-          "unit": "percent"
+          "unit": "short"
         },
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "h": 5,
         "w": 6,
         "x": 18,
-        "y": 5
+        "y": 4
       },
       "id": 5,
       "options": {
         "colorMode": "background",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "orientation": "auto",
         "reduceOptions": {
@@ -308,13 +307,13 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "100 * sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.subscription.activated\" [$__range])) / sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.activate_subscription\" [$__range]))",
+          "expr": "sum(count_over_time({service_name=~\"BackendProjectTemplate[.](Consumer)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.]subscription[.]activated\" | keep custom_event_name [$__range]))",
           "legendFormat": "",
-          "queryType": "range",
+          "queryType": "instant",
           "refId": "A"
         }
       ],
-      "title": "Subscription Execution Completion %",
+      "title": "Subscription effect recorded",
       "type": "stat"
     },
     {
@@ -322,6 +321,7 @@
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "Commands and business effects per interval. Activation includes renewals.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -360,6 +360,7 @@
             }
           },
           "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -374,10 +375,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 10,
+        "h": 8,
         "w": 12,
         "x": 0,
-        "y": 13
+        "y": 9
       },
       "id": 6,
       "options": {
@@ -401,35 +402,13 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.initiated\" | payment_intent=\"WalletTopUp\" [$__interval]))",
-          "legendFormat": "WalletTopUp Initiated",
+          "expr": "sum by (custom_event_name)(count_over_time({service_name=~\"BackendProjectTemplate[.](Consumer)\"} |= \"payment.\" | json | __error__=\"\" | custom_event_name=~\"payment[.](credit_wallet|wallet[.]credited|activate_subscription|subscription[.]activated)\" | keep custom_event_name [$__interval]))",
+          "legendFormat": "{{custom_event_name}}",
           "queryType": "range",
           "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.credit_wallet\" [$__interval]))",
-          "legendFormat": "Credit Wallet Dispatched",
-          "queryType": "range",
-          "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.wallet.credited\" [$__interval]))",
-          "legendFormat": "Wallet Credited",
-          "queryType": "range",
-          "refId": "C"
         }
       ],
-      "title": "Wallet Top-Up Fulfillment Flow",
+      "title": "Wallet and subscription activity",
       "type": "timeseries"
     },
     {
@@ -437,49 +416,18 @@
         "type": "loki",
         "uid": "Loki"
       },
+      "description": "Purchase and renewal block reasons. This excludes thrown exceptions.",
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
               }
             ]
@@ -489,23 +437,20 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 10,
+        "h": 8,
         "w": 12,
         "x": 12,
-        "y": 13
+        "y": 9
       },
       "id": 7,
       "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "multi",
-          "sort": "none"
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
         }
       },
       "pluginVersion": "12.0.0",
@@ -516,222 +461,14 @@
             "uid": "Loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.initiated\" | payment_intent=\"Subscription\" [$__interval]))",
-          "legendFormat": "Subscription Initiated",
-          "queryType": "range",
-          "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.activate_subscription\" [$__interval]))",
-          "legendFormat": "Activate Subscription Dispatched",
-          "queryType": "range",
-          "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.subscription.activated\" [$__interval]))",
-          "legendFormat": "Subscription Activated",
-          "queryType": "range",
-          "refId": "C"
-        }
-      ],
-      "title": "Subscription Fulfillment Flow",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "percent"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 10,
-        "w": 12,
-        "x": 0,
-        "y": 23
-      },
-      "id": 8,
-      "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "multi",
-          "sort": "none"
-        }
-      },
-      "pluginVersion": "12.0.0",
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "editorMode": "code",
-          "expr": "100 * sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.wallet.credited\" [$__interval])) / sum(count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.initiated\" | payment_intent=\"WalletTopUp\" [$__interval]))",
-          "legendFormat": "Wallet Top-Up Fulfilled %",
-          "queryType": "range",
+          "expr": "sum by (custom_event_name,failure_reason)(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} |= \"fulfillment_blocked\" | json | __error__=\"\" | custom_event_name=~\"subscription[.](purchase|renewal)[.]fulfillment_blocked\" | keep custom_event_name,failure_reason [$__range]))",
+          "legendFormat": "{{custom_event_name}} ? {{failure_reason}}",
+          "queryType": "instant",
           "refId": "A"
         }
       ],
-      "title": "Wallet Top-Up Fulfillment Rate Over Time",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "loki",
-        "uid": "Loki"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "percent"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 10,
-        "w": 12,
-        "x": 12,
-        "y": 23
-      },
-      "id": 9,
-      "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "multi",
-          "sort": "none"
-        }
-      },
-      "pluginVersion": "12.0.0",
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "Loki"
-          },
-          "editorMode": "code",
-          "expr": "100 * sum(count_over_time({service_name=\"BackendProjectTemplate.Consumer\"} | json | custom_event_name=\"payment.subscription.activated\" [$__interval])) / sum(count_over_time({service_name=\"BackendProjectTemplate.WebAPI\"} | json | custom_event_name=\"payment.initiated\" | payment_intent=\"Subscription\" [$__interval]))",
-          "legendFormat": "Subscription Fulfilled %",
-          "queryType": "range",
-          "refId": "A"
-        }
-      ],
-      "title": "Subscription Fulfillment Rate Over Time",
-      "type": "timeseries"
+      "title": "Activation blocked",
+      "type": "bargauge"
     }
   ],
   "refresh": "30s",
@@ -751,6 +488,6 @@
   "timezone": "",
   "title": "Payments Fulfillment",
   "uid": "payments-fulfillment",
-  "version": 1,
+  "version": 2,
   "weekStart": ""
 }

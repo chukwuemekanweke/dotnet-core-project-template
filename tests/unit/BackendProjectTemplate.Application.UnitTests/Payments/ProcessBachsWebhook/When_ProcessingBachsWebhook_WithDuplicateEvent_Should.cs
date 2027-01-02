@@ -2,6 +2,7 @@ using BackendProjectTemplate.Application.Payments.Features.ProcessBachsWebhook;
 using BackendProjectTemplate.Application.Payments.Features.ProcessPaymentWebhook;
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Contracts.Payments;
+using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Services;
@@ -53,6 +54,9 @@ public sealed class When_ProcessingBachsWebhook_WithDuplicateEvent_Should
                 null,
                 null),
             CancellationToken.None);
+
+        context.CustomTelemetryContext.DidNotReceive().AddCustomEvent(
+            Observability.EventNames.Payments.WebhookPersisted, Arg.Any<Dictionary<string, string>>());
 
         result.Status.ShouldBe(WebhookReceiptStatus.Duplicate);
         await context.EventPublisher.DidNotReceiveWithAnyArgs().PublishAsync<SuccessfulPaymentConfirmed>(default!, default);

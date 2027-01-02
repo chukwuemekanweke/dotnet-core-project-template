@@ -10,6 +10,7 @@ using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Services;
 using BackendProjectTemplate.Domain.Payments.Specifications;
 using BackendProjectTemplate.Domain.Stakeholders.Entities;
+using System.Globalization;
 
 namespace BackendProjectTemplate.Application.Payments.Features.InitiatePayment;
 
@@ -164,6 +165,7 @@ public sealed class PaymentInitiationService(
                     [Observability.PropertyNames.Payments.PaymentIntent] = paymentTransaction.PaymentIntent.ToString(),
                     [Observability.PropertyNames.Payments.MerchantReference] = paymentTransaction.MerchantReference,
                     [Observability.PropertyNames.Payments.ProviderReference] = paymentTransaction.ProviderReference ?? string.Empty,
+                    [Observability.PropertyNames.Payments.AmountMajor] = paymentTransaction.Amount.ToString(CultureInfo.InvariantCulture),
                     [Observability.PropertyNames.Payments.CurrencyCode] = currency.CurrencyCode
                 }));
 

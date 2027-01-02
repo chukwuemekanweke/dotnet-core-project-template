@@ -1,5 +1,6 @@
 using BackendProjectTemplate.Contracts.Events;
 using BackendProjectTemplate.Contracts.Payments;
+using BackendProjectTemplate.Domain.Common.Observability;
 using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Services;
@@ -41,6 +42,14 @@ public sealed class When_ReconcilingPayments_WithSuccessfulVerification_Should
             context.Clock.GetUtcNow().AddMinutes(-2),
             50,
             CancellationToken.None);
+
+        context.CustomTelemetryContext.Received(1).AddCustomEvent(
+            Observability.EventNames.Payments.ReconciliationConfirmed,
+            Arg.Is<Dictionary<string, string>>(fields =>
+                fields[Observability.PropertyNames.Payments.AmountMajor] == "1000" &&
+                fields[Observability.PropertyNames.Payments.CurrencyCode] == currency.CurrencyCode &&
+                fields[Observability.PropertyNames.Payments.PaymentIntent] == PaymentIntent.WalletTopUp.ToString() &&
+                fields[Observability.PropertyNames.Payments.TerminalState] == PaymentStatus.Succeeded.ToString()));
 
         result.ProcessedCount.ShouldBe(1);
         transaction.PaymentStatus.ShouldBe(PaymentStatus.Succeeded);

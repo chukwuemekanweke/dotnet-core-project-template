@@ -59,3 +59,10 @@ only when `StakeholderId` is genuinely unavailable. See [[dotnet-style]].
 ## Constraint
 
 Do not add probabilistic/head sampling logic in Application, WebAPI, Consumer, or Jobs code. If a new failure-handling boundary is added, mark its `Activity` as errored the same way the existing ones do, so local tail sampling keeps it.
+
+## Payment events
+
+- Keep payment observations at existing handler boundaries. Initiation and verified Bachs receipts follow
+  their saves. Reconciliation events precede the batch save and consumer events can precede inbox persistence.
+- The structured amount_major property is invariant decimal text in major units. Aggregate by currency_code.
+  Do not treat event counts as durable ledger entries or use correlation identifiers as metric labels.

@@ -12,6 +12,7 @@ using BackendProjectTemplate.Domain.Payments;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Services;
 using BackendProjectTemplate.Domain.Payments.Specifications;
+using System.Globalization;
 
 namespace BackendProjectTemplate.Application.Payments.Features.ProcessBachsWebhook;
 
@@ -160,6 +161,12 @@ public sealed class ProcessBachsWebhookHandler(
                 additionalProperties: new Dictionary<string, string>
                 {
                     [Observability.PropertyNames.Payments.Provider] = PaymentProviderKeys.Bachs,
+                    [Observability.PropertyNames.Payments.CurrencyCode] = currency.CurrencyCode,
+                    [Observability.PropertyNames.Payments.PaymentIntent] = paymentTransaction.PaymentIntent.ToString(),
+                    [Observability.PropertyNames.Payments.AmountMajor] = paymentTransaction.Amount.ToString(CultureInfo.InvariantCulture),
+                    [Observability.PropertyNames.Payments.TerminalState] = paymentTransaction.HasReachedTerminalState()
+                        ? paymentTransaction.PaymentStatus.ToString()
+                        : string.Empty,
                     [Observability.PropertyNames.Payments.MerchantReference] = paymentTransaction.MerchantReference,
                     [Observability.PropertyNames.Payments.ProviderReference] = paymentTransaction.ProviderReference ?? string.Empty
                 }));

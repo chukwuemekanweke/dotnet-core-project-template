@@ -8,6 +8,7 @@ using BackendProjectTemplate.Domain.Common.Persistence;
 using BackendProjectTemplate.Domain.Payments.Entities;
 using BackendProjectTemplate.Domain.Payments.Services;
 using BackendProjectTemplate.Domain.Payments.Specifications;
+using System.Globalization;
 
 namespace BackendProjectTemplate.Application.Payments.Features.ReconcilePayments;
 
@@ -92,7 +93,8 @@ public sealed class PaymentReconciliationService(
                             transaction.StakeholderId,
                             additionalProperties: CreateReconciliationProperties(
                                 paymentProvider.ProviderKey,
-                                transaction.MerchantReference,
+                                transaction,
+                                currency.CurrencyCode,
                                 Contracts.Payments.PaymentStatus.Succeeded.ToString())));
                     break;
                 case PaymentProviderVerificationStatus.Failed when transaction.PaymentStatus != Contracts.Payments.PaymentStatus.Failed:
@@ -110,7 +112,8 @@ public sealed class PaymentReconciliationService(
                             verificationResult.FailureReason,
                             CreateReconciliationProperties(
                                 paymentProvider.ProviderKey,
-                                transaction.MerchantReference,
+                                transaction,
+                                currency.CurrencyCode,
                                 Contracts.Payments.PaymentStatus.Failed.ToString())));
                     break;
                 case PaymentProviderVerificationStatus.Expired when transaction.PaymentStatus != Contracts.Payments.PaymentStatus.Expired:
@@ -127,7 +130,8 @@ public sealed class PaymentReconciliationService(
                             verificationResult.FailureReason,
                             CreateReconciliationProperties(
                                 paymentProvider.ProviderKey,
-                                transaction.MerchantReference,
+                                transaction,
+                                currency.CurrencyCode,
                                 Contracts.Payments.PaymentStatus.Expired.ToString())));
                     break;
                 case PaymentProviderVerificationStatus.Underpaid:
@@ -146,7 +150,8 @@ public sealed class PaymentReconciliationService(
                             verificationResult.FailureReason,
                             CreateReconciliationProperties(
                                 paymentProvider.ProviderKey,
-                                transaction.MerchantReference,
+                                transaction,
+                                currency.CurrencyCode,
                                 Contracts.Payments.PaymentStatus.Underpaid.ToString())));
                     break;
                 case PaymentProviderVerificationStatus.Processing:
@@ -162,12 +167,16 @@ public sealed class PaymentReconciliationService(
 
     private static Dictionary<string, string> CreateReconciliationProperties(
         string provider,
-        string paymentReference,
+        PaymentTransaction transaction,
+        string currencyCode,
         string terminalState) =>
         new()
         {
             [Observability.PropertyNames.Payments.Provider] = provider,
-            [Observability.PropertyNames.Payments.PaymentReference] = paymentReference,
+            [Observability.PropertyNames.Payments.PaymentReference] = transaction.MerchantReference,
+            [Observability.PropertyNames.Payments.PaymentIntent] = transaction.PaymentIntent.ToString(),
+            [Observability.PropertyNames.Payments.CurrencyCode] = currencyCode,
+            [Observability.PropertyNames.Payments.AmountMajor] = transaction.Amount.ToString(CultureInfo.InvariantCulture),
             [Observability.PropertyNames.Payments.TerminalState] = terminalState
         };
 }
