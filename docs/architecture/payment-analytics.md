@@ -61,3 +61,5 @@ transaction identifies a currency. PostgreSQL-backed tests verify the generated 
 parameterized half-open filters, SQL grouping/conditional aggregation and all four provider-translated
 calendar expressions. The integration dataset is intentionally small and is not representative enough
 for meaningful `EXPLAIN (ANALYZE, BUFFERS)` benchmarking, so no additional index is claimed or added.
+
+[Documentation index](../../README.md#documentation)

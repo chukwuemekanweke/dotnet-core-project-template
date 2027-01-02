@@ -14,3 +14,5 @@ Historical registration and active-user counts remain after stakeholder soft del
 The `users.analytics.read` permission protects all four endpoints and is initially assigned only to the Administrator role. Aggregate responses use tenant- and range-specific Redis cache keys; registration results cache for two minutes and active-user results for one minute. Cache failures fall back to PostgreSQL. Lists are not cached. Both lists use cursor pagination: `limit` is 1–100 (default 20), and the previous page's `nextCursor` is sent back as `cursor`. Responses carry `items` and `nextCursor` (`null` on the last page) with no total count. Registrations are ordered by sign-up time, active users by last activity, newest first, with the stakeholder ID as tie-breaker.
 
 Current-day activity is eventually consistent because qualifying observations are delivered through the transactional outbox and aggregated asynchronously by the Consumer. Analytics endpoints are excluded from user-activity observation so opening a report does not inflate engagement.
+
+[Documentation index](../../README.md#documentation)

@@ -304,3 +304,5 @@ Current-permissions coverage (`Authentication/Permissions/` integration tests an
 response, unions, ordering, unknown roles, a grant and then a revocation seen through one unchanged access
 token, missing/invalid/expired tokens, revoked/expired sessions, deleted/locked accounts, no step-up
 requirement, `no-store`, and a `500` (never an empty `200`) when Identity fails.
+
+[Documentation index](../../README.md#documentation)

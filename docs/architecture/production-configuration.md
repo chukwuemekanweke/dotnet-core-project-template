@@ -119,3 +119,5 @@ For an optional integration, keep its non-secret enabled flag outside Doppler an
 requirements only when that flag is true. The runtime feature must use the same flag; merely registering a
 provider in DI is not sufficient. Host requirement lists are evaluated before KeyPerFile is added, so an
 enablement flag must come from JSON, environment variables, or the command line — never from a secret file.
+
+[Documentation index](../../README.md#documentation)

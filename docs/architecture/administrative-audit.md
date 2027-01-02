@@ -243,3 +243,5 @@ keep existing clients working.
   recommended as a secondary orphan safeguard.
 - There is no historical backfill. The journal starts empty at deployment, and earlier actions are only in the
   domain-specific history tables.
+
+[Documentation index](../../README.md#documentation)

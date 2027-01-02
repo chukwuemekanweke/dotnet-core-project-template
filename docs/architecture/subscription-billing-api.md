@@ -191,3 +191,5 @@ Upgrades, downgrades, proration, refunds, invoices, receipts, and immediate cust
 For Bachs, configure intent-specific return routes under
 `Payments:Bachs:ReturnUrls:SubscriptionPurchase`. The backend appends the persisted purchase ID to both the
 success and cancellation URL. A browser return does not change payment or subscription state.
+
+[Documentation index](../../README.md#documentation)

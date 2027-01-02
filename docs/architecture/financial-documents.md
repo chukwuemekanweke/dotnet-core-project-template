@@ -279,3 +279,5 @@ Automatic issuance stays disabled until these are approved per tenant or for the
 - The activation instant for each issuer profile (no historical backfill).
 - How external-business-operation invoices bind to a payment, and any receipt purpose beyond `OriginalVerifiedPayment`.
 - Authorization scopes and privacy redaction for owner and administrative reads.
+
+[Documentation index](../../README.md#documentation)

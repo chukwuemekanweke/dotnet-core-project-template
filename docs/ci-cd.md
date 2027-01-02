@@ -20,13 +20,15 @@ tests and release. Don't copy toolkit logic into this repository.
 ## `ci.yml`
 
 `.github/workflows/ci.yml` (**CI/CD (.NET 10)**) runs on pull requests, pushes to `main`, and manual
-dispatch. It deploys only from `main`, and only once production deployment is enabled.
+dispatch. Only pushes to `main` can deploy. Development and production have independent gates.
 
 | Job | When | What it does |
 |---|---|---|
 | `shared-ci` | Every event | Calls the toolkit's `dotnet-ci.yml`: restore, `IDE0005` format check, Release build, unit and integration tests with TRX and coverage, combined Cobertura/HTML report |
 | `release-config` | Every event | Calls the toolkit's `release-config-check.yml` (see [Release configuration check](#release-configuration-check)) |
+| `release-config-development` | Every event | Checks the development stack registry, configuration and Compose example |
 | `publish-images` | Push to `main` | Calls the toolkit's `docker-publish.yml` (see [Release images](#release-images)) |
+| `deploy-development` | Push to `main` with `DEVELOPMENT_DEPLOY_ENABLED` set to `true` | Deploys the published images to the development VPS |
 | `deploy-production` | Push to `main`, **only when `PRODUCTION_DEPLOY_ENABLED` is `true`** | Calls the toolkit's `vps-deploy.yml` (see [Production deployment](#production-deployment)) |
 | `notify-deployment-failure` | When `deploy-production` fails or is cancelled | Posts a sanitized alert to `DEPLOY_ALERT_WEBHOOK_URL` |
 
@@ -78,8 +80,8 @@ repository that no automated check enforces; keep them by review.
 
 ### Publishing
 
-`publish-images` calls `docker-publish.yml` at the same pinned toolkit SHA as `shared-ci`. It runs only
-for `push` events on `main`, and only after `shared-ci` and `release-config` pass.
+`publish-images` calls `docker-publish.yml` at the same pinned toolkit release as `shared-ci`. It runs only
+for `push` events on `main`, and only after `shared-ci` and both release configuration checks pass.
 Pull requests and manual dispatches never publish.
 
 - **Deployment id** is `github.sha`. The toolkit tags every image `release-<sha>` and refuses to push a
@@ -113,6 +115,10 @@ Images are pushed before they are scanned. If a component fails after another ha
 then land a new commit on `main` to get a new deployment id. Never delete or move a `release-*` tag to
 retry.
 
+## Development deployment
+
+After image publication, `deploy-development` and `deploy-production` both depend on `publish-images`. Neither requires the other to finish. Configure [development deployment settings](../.github/vps-deploy.development.json), the [development registry](../deploy/vps-deploy-stack.development.json), [Compose](../deploy/compose.development.yml) and [stack example](../deploy/stack.development.env.example) together. Use the development GitHub Environment and its own host credentials. The failure notification job watches production only.
+
 ## Production deployment
 
 > **Status: off.** `deploy-production` is skipped until the repository variable
@@ -122,7 +128,7 @@ retry.
 ### What happens on a deploy
 
 `deploy-production` needs `publish-images`, so it only ever deploys a release whose four digests were
-published and verified in the same run. It calls the toolkit's `vps-deploy.yml` at the pinned SHA, which runs
+published and verified in the same run. It calls the toolkit's `vps-deploy.yml` at the pinned release, which runs
 in the protected `production` GitHub Environment and then, on the VPS:
 
 1. validates the request, the release manifest and the host's stack registration;
@@ -304,19 +310,7 @@ the Mailtrap restore fails for forks. This is a known limitation, and it is not 
 
 ## Toolkit reference pinning
 
-The toolkit has no published release tag yet, so callers pin a reviewed full commit SHA (currently
-`190253ec766e10185629ef3e6e123bf3d603aadf`, toolkit `main` with `release-config-check.yml` and the
-deployment configuration file, #15).
-The toolkit checks out its helper scripts from the exact called commit (`job.workflow_sha`), so the
-workflow and its scripts always match. To upgrade:
-
-1. Review the toolkit diff between the pinned SHA and the candidate.
-2. Update the `uses:` SHA in every caller together, so all callers stay on one coherent baseline.
-3. Confirm CI passes on the pull request, and that the next push to `main` publishes and verifies.
-4. Switch to an immutable release tag once one is published. Adopt a moving `v1` alias only after it
-   is formally published and validated.
-
-Never reference `@main` or an unpublished tag.
+[The workflow](../.github/workflows/ci.yml) pins every reusable workflow to the immutable toolkit release `v1.0.0`. Review the release diff and update all callers together. Validate the PR checks before publishing on main. Keep both deployment gates disabled until the corresponding host and environment are configured. Do not use moving aliases or branch references.
 
 ## Repository access
 
@@ -342,3 +336,5 @@ combines them by that name, so a failed-jobs-only re-run leaves the earlier atte
 combined TRX and coverage artifacts. Several WebAPI integration tests are timing-sensitive and fail
 intermittently in any workflow (see the OKF `ci-cd` concept); a full re-run is the expected recovery
 until they are fixed.
+
+[Documentation index](../README.md#documentation)

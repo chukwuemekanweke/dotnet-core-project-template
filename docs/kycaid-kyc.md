@@ -95,3 +95,5 @@ References: [form integration](https://docs.kycaid.com/guides/form-integration),
 [retrieve form URL](https://docs.kycaid.com/objects/forms/retrieve-form-url),
 [get verification](https://docs.kycaid.com/objects/verifications/verification-get), and
 [callback integrity](https://docs.kycaid.com/callbacks/callback-integrity-verification).
+
+[Documentation index](../README.md#documentation)

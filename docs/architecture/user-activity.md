@@ -35,3 +35,5 @@ The reporting calendar is UTC by design. `ActivityDate` is derived from the UTC 
 when the observation is created (or when an existing sign-in event is consumed). There is no server-local,
 configurable, or tenant-specific timezone conversion, so deployment configuration cannot silently move
 activity between reporting dates. Previously persisted dates are never recalculated.
+
+[Documentation index](../../README.md#documentation)

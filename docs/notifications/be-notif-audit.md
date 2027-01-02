@@ -213,3 +213,5 @@ renewal suppresses outstanding reminders, so a customer gets at most one heads-u
 not complete, the follow-up reminders.
 
 Trello cards stay in DOING until their PRs are merged and tests verified.
+
+[Documentation index](../../README.md#documentation)
