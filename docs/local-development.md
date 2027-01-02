@@ -77,6 +77,7 @@ bash docker-compose.local.sh Local
 | Restore fails with 401 or NU1301 | Confirm package read access and the credential source used by the SDK or Compose. Avoid printing environment variables. |
 | API container does not start | Inspect `docker compose -f docker-compose.yml -f docker-compose.local.yml --profile local ps -a` and the database-migrator logs. Follow [migration recovery](architecture/database-migrations.md#failure-recovery). |
 | Cannot reach local infrastructure | Verify both Compose files, the local profile and free host ports. Use container service names inside Compose and localhost from SDK hosts. |
+| API returns 400 with `tenant_header_required` | Set `X-Tenant-Id` to the development tenant UUID. Protected routes still require authentication. For membership-restricted routes, the tenant must match the signed-in stakeholder. |
 | Confirmation without business completion | Check Jobs readiness, broker queues, Consumer readiness and [payment events](observability/payment-events.md). |
 | Dashboard empty | Check the [observability pipeline](observability/overview.md) and the time range. API-only mode omits the collector. |
 | Tests fail before a scenario starts | Run `docker info`, check available memory and image access, then rerun the affected [test project](testing.md). |
